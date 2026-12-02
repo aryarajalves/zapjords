@@ -42,51 +42,25 @@ const HistoryModal = ({
   bulkResendProgress,
   setBulkResendProgress,
   handleUpdateCustomFieldsMapping,
+  historyPagination,
 }) => {
-  const [stressTestFilter, setStressTestFilter] = React.useState(false);
-  const [webhookHistoryDeliveryFilter, setWebhookHistoryDeliveryFilter] = React.useState('');
-  const [webhookHistoryDateFilter, setWebhookHistoryDateFilter] = React.useState('');
+  const [localStressTestFilter, setLocalStressTestFilter] = React.useState(false);
+  const [localDeliveryFilter, setLocalDeliveryFilter] = React.useState('');
+  const [localDateFilter, setLocalDateFilter] = React.useState('');
 
   if (!isOpen || !integration) return null;
 
+  const stressTestFilter = historyPagination ? historyPagination.stressTestFilter : localStressTestFilter;
+  const setStressTestFilter = historyPagination ? historyPagination.setStressTestFilter : setLocalStressTestFilter;
+  const webhookHistoryDeliveryFilter = historyPagination ? historyPagination.deliveryFilter : localDeliveryFilter;
+  const setWebhookHistoryDeliveryFilter = historyPagination ? historyPagination.setDeliveryFilter : setLocalDeliveryFilter;
+  const webhookHistoryDateFilter = historyPagination ? historyPagination.dateFilter : localDateFilter;
+  const setWebhookHistoryDateFilter = historyPagination ? historyPagination.setDateFilter : setLocalDateFilter;
+
   const historyArray = Array.isArray(webhookHistory) ? webhookHistory : [];
-  const filtered = historyArray.filter(item => {
-    // 1. Filtro por status (compara event_type)
-    if (webhookHistoryStatusFilter && item?.event_type !== webhookHistoryStatusFilter) {
-      return false;
-    }
-    // 2. Filtro por mapeamento
-    if (webhookHistoryMappingFilter) {
-      const isUnmapped = item.status === 'skipped' && (
-        item.error_message?.toLowerCase().includes('mapeamento') ||
-        item.error_message?.toLowerCase().includes('mapping')
-      );
-      if (webhookHistoryMappingFilter === 'mapped' && isUnmapped) return false;
-      if (webhookHistoryMappingFilter === 'unmapped' && !isUnmapped) return false;
-    }
-    // 3. Filtro Teste de Escala
-    if (stressTestFilter && !item?.processed_data?.is_stress_test) return false;
-    // 4. Filtro Entrega WhatsApp (Privado)
-    if (webhookHistoryDeliveryFilter) {
-      const delivery = item?.whatsapp_delivery;
-      if (webhookHistoryDeliveryFilter === 'delivered' && !delivery?.delivered) return false;
-      if (webhookHistoryDeliveryFilter === 'pending' && !['sent', 'queued'].includes(delivery?.status)) return false;
-      if (webhookHistoryDeliveryFilter === 'failed' && !['failed', 'cancelled'].includes(delivery?.status)) return false;
-    }
-    // 5. Filtro Data de Recebimento (YYYY-MM-DD no fuso local)
-    if (webhookHistoryDateFilter && item?.created_at) {
-      const d = new Date(item.created_at);
-      if (!Number.isNaN(d.getTime())) {
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        if (`${yyyy}-${mm}-${dd}` !== webhookHistoryDateFilter) return false;
-      }
-    }
-    return true;
-  });
-  const totalPages = Math.ceil(filtered.length / (historyPageSize || 20));
-  const paginated = filtered.slice((historyCurrentPage - 1) * historyPageSize, historyCurrentPage * historyPageSize);
+  const totalCount = historyPagination ? historyPagination.total : historyArray.length;
+  const totalPages = historyPagination ? (historyPagination.totalPages || 1) : Math.max(1, Math.ceil(historyArray.length / (historyPageSize || 20)));
+  const eventTypes = historyPagination?.eventTypes || [];
 
   return createPortal(
     <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 md:p-10 animate-in fade-in duration-500">
@@ -125,6 +99,7 @@ const HistoryModal = ({
           setWebhookHistoryDeliveryFilter={setWebhookHistoryDeliveryFilter}
           webhookHistoryDateFilter={webhookHistoryDateFilter}
           setWebhookHistoryDateFilter={setWebhookHistoryDateFilter}
+          eventTypes={eventTypes}
         />
 
         <div className="flex-1 overflow-y-auto p-8 bg-gray-50/30 dark:bg-[#0b1120]/20">
@@ -133,7 +108,7 @@ const HistoryModal = ({
               <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
               <span className="text-gray-500 animate-pulse font-medium">Carregando histórico...</span>
             </div>
-          ) : filtered.length === 0 ? (
+          ) : historyArray.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-24 gap-4 opacity-60">
               <FiSearch size={48} className="text-gray-300 dark:text-gray-700 mb-2" />
               <div className="text-center">
@@ -171,7 +146,7 @@ const HistoryModal = ({
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between mb-2 px-1">
-                <span className="text-[10px] text-gray-500 font-medium">{filtered.length} registro(s)</span>
+                <span className="text-[10px] text-gray-500 font-medium">{totalCount} registro(s)</span>
                 <div className="flex items-center gap-3">
                   <span className="text-[10px] text-gray-500">Exibir:</span>
                   <select
@@ -186,7 +161,7 @@ const HistoryModal = ({
                 </div>
               </div>
               
-              {paginated.map((item) => (
+              {historyArray.map((item) => (
                 <HistoryItemCard 
                   key={item?.id}
                   item={item}

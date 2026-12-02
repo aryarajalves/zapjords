@@ -136,6 +136,8 @@ export default function BlockedContactsModular() {
                 contacts={hook.contacts}
                 filteredContacts={hook.filteredContacts}
                 paginatedContacts={hook.paginatedContacts}
+                totalResults={hook.total}
+                availableReasons={hook.availableReasons}
                 searchTerm={hook.searchTerm}
                 setSearchTerm={hook.setSearchTerm}
                 reasonFilter={hook.reasonFilter}

@@ -86,10 +86,32 @@ export const useTagManagement = ({
             const excludeParams = excludedTags.length > 0
                 ? '&' + excludedTags.map(t => `exclude_tag=${encodeURIComponent(t)}`).join('&')
                 : '';
-            const res = await fetchWithAuth(`${API_URL}/leads?${tagParams}&tag_mode=${tagMode}${excludeParams}&limit=10000`, {}, activeClient.id);
-            if (res && res.ok) {
+            const pageSize = 100;
+            const maxPages = 100;
+            const rawItems = [];
+            let fetchOk = true;
+
+            for (let p = 0; p < maxPages; p++) {
+                const skip = p * pageSize;
+                const res = await fetchWithAuth(
+                    `${API_URL}/leads?${tagParams}&tag_mode=${tagMode}${excludeParams}&skip=${skip}&limit=${pageSize}`,
+                    {},
+                    activeClient.id
+                );
+                if (!res || !res.ok) {
+                    fetchOk = false;
+                    break;
+                }
                 const data = await res.json();
-                const rawItems = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+                const batch = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+                rawItems.push(...batch);
+                const totalAvailable = typeof data?.total === 'number' ? data.total : rawItems.length;
+                if (batch.length < pageSize || rawItems.length >= totalAvailable) {
+                    break;
+                }
+            }
+
+            if (fetchOk) {
                 
                 const incoming = rawItems
                     .filter(lead => lead && lead.phone)

@@ -1,7 +1,8 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Header, status, Body
+from fastapi import APIRouter, Depends, HTTPException, Header, status, Body, Query
+import math
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -275,16 +276,19 @@ def sync_pipeline_history_endpoint(
 @router.get("/pipelines/{pipeline_id}/board", response_model=schemas_crm.SalesPipelineBoardResponse)
 def get_pipeline_board(
     pipeline_id: int,
+    stage_limit: int = Query(50, ge=1, le=100),
     client_id: int = Depends(get_client_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_user)
 ):
     """Retorna o quadro Kanban completo com estágios, oportunidades, janela 24h e não lidas por usuário."""
+    stage_limit = max(1, min(stage_limit, 100)) if isinstance(stage_limit, int) else 50
     return crm_service.build_pipeline_board_data(
         db=db,
         client_id=client_id,
         pipeline_id=pipeline_id,
-        current_user=current_user
+        current_user=current_user,
+        stage_limit=stage_limit,
     )
 
 
@@ -479,17 +483,18 @@ def get_deal_by_phone(
 @router.get("/deals/{deal_id}/history", response_model=schemas_crm.SalesDealHistoryResponse)
 def get_deal_history(
     deal_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=100),
     client_id: int = Depends(get_client_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_user)
 ):
     """
-    Retorna a linha do tempo consolidada do lead/deal:
-    - Criação da oportunidade no funil
-    - Movimentações de coluna com carimbos de data/hora
-    - Disparos de WhatsApp e E-mail direcionados ao contato
-    - Venda confirmada ou motivo da perda
+    Retorna a linha do tempo consolidada do lead/deal com paginação nas atividades.
     """
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 50
+
     deal = db.query(SalesDeal).filter(
         SalesDeal.id == deal_id,
         SalesDeal.client_id == client_id
@@ -504,11 +509,18 @@ def get_deal_history(
 
     timeline_items = []
 
-    # 1. Atividades registradas em sales_deal_activities
-    activities = db.query(SalesDealActivity).filter(
+    # 1. Atividades registradas em sales_deal_activities (paginadas)
+    act_query = db.query(SalesDealActivity).filter(
         SalesDealActivity.deal_id == deal_id,
         SalesDealActivity.client_id == client_id
-    ).order_by(SalesDealActivity.created_at.desc()).all()
+    )
+    total_activities = act_query.count()
+    activities = (
+        act_query.order_by(SalesDealActivity.created_at.desc(), SalesDealActivity.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
 
     for act in activities:
         timeline_items.append({
@@ -551,13 +563,13 @@ def get_deal_history(
             "metadata": {}
         })
 
-    # 2. Consultar disparos de WhatsApp e E-mail direcionados a este contato
+    # 2. Consultar disparos de WhatsApp e E-mail direcionados a este contato (apenas na página 1)
     digits = "".join(filter(str.isdigit, deal.contact_phone or ""))
-    if len(digits) >= 8:
+    if page == 1 and len(digits) >= 8:
         triggers = db.query(ScheduledTrigger).filter(
             ScheduledTrigger.client_id == client_id,
             ScheduledTrigger.contact_phone.like(f"%{digits[-8:]}")
-        ).order_by(ScheduledTrigger.created_at.desc()).limit(30).all()
+        ).order_by(ScheduledTrigger.created_at.desc(), ScheduledTrigger.id.desc()).limit(30).all()
 
         for trg in triggers:
             proc_data = trg.processed_data or {}
@@ -591,6 +603,7 @@ def get_deal_history(
     # Ordenar toda a timeline pela data decrescente (mais recente no topo)
     timeline_items.sort(key=lambda x: x["timestamp"], reverse=True)
 
+    total_pages = max(1, math.ceil(total_activities / limit)) if limit else 1
     return {
         "deal_id": deal.id,
         "contact_name": deal.contact_name,
@@ -602,7 +615,12 @@ def get_deal_history(
         "stage_entered_at": deal.stage_entered_at,
         "won_at": deal.won_at,
         "deal_status": deal.status,
-        "timeline": timeline_items
+        "timeline": timeline_items,
+        "total": total_activities,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "has_more": (page * limit) < total_activities,
     }
 
 
@@ -690,6 +708,8 @@ def bulk_add_contacts_to_pipeline(
 class KanbanContactsQueryPayload(BaseModel):
     pipeline_ids: List[int]
     stage_ids: Optional[List[int]] = None
+    page: int = Field(1, ge=1)
+    limit: int = Field(100, ge=1, le=100)
 
 @router.post("/deals/contacts-query")
 def query_kanban_contacts(
@@ -699,11 +719,13 @@ def query_kanban_contacts(
     current_user: User = Depends(require_user)
 ):
     """
-    Retorna a lista de contatos únicos presentes nos pipelines e estágios selecionados do Kanban.
-    Permite filtrar por múltiplos pipelines e múltiplas colunas (ou todas as colunas de cada pipeline).
+    Retorna a lista paginada de contatos presentes nos pipelines e estágios selecionados do Kanban.
     """
     if not payload.pipeline_ids:
-        return {"items": [], "total": 0}
+        return {"items": [], "total": 0, "page": 1, "limit": 100, "total_pages": 1, "has_more": False}
+
+    page = max(1, payload.page) if isinstance(payload.page, int) else 1
+    limit = max(1, min(payload.limit, 100)) if isinstance(payload.limit, int) else 100
 
     query = db.query(SalesDeal).filter(
         SalesDeal.client_id == client_id,
@@ -713,7 +735,13 @@ def query_kanban_contacts(
     if payload.stage_ids and len(payload.stage_ids) > 0:
         query = query.filter(SalesDeal.stage_id.in_(payload.stage_ids))
 
-    deals = query.order_by(SalesDeal.updated_at.desc()).all()
+    total = query.count()
+    deals = (
+        query.order_by(SalesDeal.updated_at.desc(), SalesDeal.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
 
     seen_phones = set()
     contacts = []
@@ -744,7 +772,12 @@ def query_kanban_contacts(
             "status": d.status or "open"
         })
 
+    total_pages = max(1, math.ceil(total / limit)) if limit else 1
     return {
         "items": contacts,
-        "total": len(contacts)
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "has_more": (page * limit) < total,
     }

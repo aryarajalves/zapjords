@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { API_URL } from '../../../config';
 import { fetchWithAuth } from '../../../AuthContext';
 import { toast } from 'react-hot-toast';
+import { fetchChildrenHelper } from '../../../components/TriggerHistory/utils/triggerHistoryUtils';
 
 export function useDispatchHistory(activeClient) {
   const [dispatchHistory, setDispatchHistory] = useState([]);
@@ -11,6 +12,7 @@ export function useDispatchHistory(activeClient) {
   const [dispatchSearch, setDispatchSearch] = useState('');
   const [dispatchEventFilter, setDispatchEventFilter] = useState('');
   const [dispatchTypeFilter, setDispatchTypeFilter] = useState('');
+  const [dispatchChannelFilter, setDispatchChannelFilter] = useState('');
   const [dispatchStatusFilter, setDispatchStatusFilter] = useState('');
   const [dispatchTemplateFilter, setDispatchTemplateFilter] = useState('');
   const [distinctTemplates, setDistinctTemplates] = useState([]);
@@ -30,12 +32,13 @@ export function useDispatchHistory(activeClient) {
   const [isBlocking, setIsBlocking] = useState({});
   const [isBulkBlocking, setIsBulkBlocking] = useState(false);
 
-  const fetchDispatches = useCallback(async (integrationId, page = 1, limit = 20, search = '', event = '', start = '', end = '', type = '', template = '', status = '', isSilent = false) => {
+  const fetchDispatches = useCallback(async (integrationId, page = 1, limit = 20, search = '', event = '', start = '', end = '', type = '', template = '', status = '', isSilent = false, channel = '') => {
     if (!activeClient || !integrationId) return;
     if (!isSilent) setLoadingDispatchHistory(true);
     try {
+      const channelParam = channel ? `&channel=${encodeURIComponent(channel)}` : '';
       const res = await fetchWithAuth(
-        `${API_URL}/webhook-integrations/${integrationId}/dispatches?page=${page}&limit=${limit}&search=${search}&event_type=${event}&start_date=${start}&end_date=${end}&type=${type}&template_filter=${template}&status=${status}`,
+        `${API_URL}/webhook-integrations/${integrationId}/dispatches?page=${page}&limit=${limit}&search=${search}&event_type=${event}&start_date=${start}&end_date=${end}&type=${type}&template_filter=${template}&status=${status}${channelParam}`,
         {},
         activeClient.id
       );
@@ -150,23 +153,9 @@ export function useDispatchHistory(activeClient) {
     }
   };
   
-  const fetchChildren = useCallback(async (trigger) => {
-    setChildrenModal({ isOpen: true, triggerId: trigger.id, triggerName: trigger.template_name || trigger.funnel?.name || 'Disparo', children: [], isLoading: true });
-    try {
-      const res = await fetchWithAuth(`${API_URL}/triggers/${trigger.id}/children`, {}, activeClient?.id);
-      if (res.ok) {
-        const data = await res.json();
-        setChildrenModal(prev => ({ ...prev, children: data, isLoading: false }));
-      } else {
-        const errorData = await res.json().catch(() => ({}));
-        toast.error(`Erro ${res.status}: ${errorData.detail || "Falha ao buscar funis iniciados"}`);
-        setChildrenModal(prev => ({ ...prev, isLoading: false }));
-      }
-    } catch (err) {
-      toast.error("Erro de conexão ao buscar funis iniciados");
-      setChildrenModal(prev => ({ ...prev, isLoading: false }));
-    }
-  }, [activeClient]);
+  const fetchChildren = useCallback(async (trigger, filterType = 'all', silent = false, opts = {}) => {
+    await fetchChildrenHelper(trigger, activeClient?.id, setChildrenModal, filterType, silent, opts);
+  }, [activeClient?.id]);
 
   const handleBlockDispatchContact = async (item) => {
     if (!item?.contact_phone) {
@@ -318,6 +307,8 @@ export function useDispatchHistory(activeClient) {
     setDispatchEventFilter,
     dispatchTypeFilter,
     setDispatchTypeFilter,
+    dispatchChannelFilter,
+    setDispatchChannelFilter,
     dispatchStatusFilter,
     setDispatchStatusFilter,
     dispatchTemplateFilter,

@@ -25,6 +25,8 @@ export default function EmailHistoryTab() {
 
   const {
     history,
+    total,
+    totalUnfiltered,
     loading,
     fetchHistory,
     pageSize,
@@ -73,8 +75,8 @@ export default function EmailHistoryTab() {
         setFilterDateTo={setFilterDateTo}
         hasFilters={hasFilters}
         clearFilters={clearFilters}
-        filteredCount={filteredHistory.length}
-        totalCount={history.length}
+        filteredCount={total}
+        totalCount={totalUnfiltered}
       />
 
       <EmailHistoryTable
@@ -91,6 +93,8 @@ export default function EmailHistoryTab() {
         totalPages={totalPages}
         startIndex={startIndex}
         endIndex={endIndex}
+        total={total}
+        totalUnfiltered={totalUnfiltered}
       />
 
       <DeleteDispatchModal

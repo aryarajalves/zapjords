@@ -86,7 +86,7 @@ def list_logs(
 
     total = query.count()
     offset = (page - 1) * limit
-    logs = query.order_by(models.InstagramLog.created_at.desc()).offset(offset).limit(limit).all()
+    logs = query.order_by(models.InstagramLog.created_at.desc(), models.InstagramLog.id.desc()).offset(offset).limit(limit).all()
 
     # Formatar datas para strings ISO legíveis
     formatted_logs = []

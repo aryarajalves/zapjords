@@ -69,6 +69,7 @@ class WebhookEvent(Base):
     __table_args__ = (
         Index("ix_webhook_events_webhook_status", "webhook_id", "status"),
         Index("ix_webhook_events_webhook_external", "webhook_id", "external_id"),
+        Index("ix_webhook_events_webhook_created_id", "webhook_id", "created_at", "id"),
     )
 
     id = Column(Integer, primary_key=True, index=True)

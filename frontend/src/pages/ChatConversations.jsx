@@ -63,6 +63,7 @@ export default function ChatConversations({ onClose, onNavigate }) {
     const {
         showRightSidebar, setShowRightSidebar,
         showTemplateModal, setShowTemplateModal,
+        showMcpAccessModal, setShowMcpAccessModal,
         retryTemplateMessage, setRetryTemplateMessage,
         isMaximizedInputOpen, setIsMaximizedInputOpen,
         showFunnelModal, setShowFunnelModal,
@@ -192,6 +193,8 @@ export default function ChatConversations({ onClose, onNavigate }) {
                 chatOps={chatOps}
                 showTemplateModal={showTemplateModal}
                 setShowTemplateModal={setShowTemplateModal}
+                showMcpAccessModal={showMcpAccessModal}
+                setShowMcpAccessModal={setShowMcpAccessModal}
                 retryTemplateMessage={retryTemplateMessage}
                 setRetryTemplateMessage={setRetryTemplateMessage}
                 isMaximizedInputOpen={isMaximizedInputOpen}
@@ -319,6 +322,7 @@ export default function ChatConversations({ onClose, onNavigate }) {
                             isLoadingMedia={engine.isLoadingMedia}
                             isMediaModalOpen={engine.isMediaModalOpen}
                             setIsMediaModalOpen={engine.setIsMediaModalOpen}
+                            loadConversationMedia={engine.loadConversationMedia}
                             getFirstName={getFirstName}
                             activeClientId={activeClient?.id}
                             conversations={engine.conversations}
@@ -334,6 +338,7 @@ export default function ChatConversations({ onClose, onNavigate }) {
                             onClose={() => setShowRightSidebar(false)}
                             onOpenCrm={() => setIsCrmModalOpen(true)}
                             onOpenSendTemplate={() => setShowTemplateModal(true)}
+                            onOpenMcpAccess={() => setShowMcpAccessModal(true)}
                         />
                     )}
                 </div>

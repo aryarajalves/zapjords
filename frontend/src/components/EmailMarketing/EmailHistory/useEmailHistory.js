@@ -1,11 +1,15 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { API_URL } from '../../../config';
+import { API_URL, WS_URL } from '../../../config';
 import { useClient } from '../../../contexts/ClientContext';
+import { isTokenExpired, handleSessionExpired } from '../../../utils/tokenUtils';
 
 export function useEmailHistory() {
   const { activeClient } = useClient();
   const [history, setHistory] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalUnfiltered, setTotalUnfiltered] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [pageSize, setPageSize] = useState(20);
   const [currentPage, setCurrentPage] = useState(1);
@@ -16,39 +20,70 @@ export function useEmailHistory() {
 
   // --- Filtros ---
   const [filterSearch, setFilterSearch] = useState('');   // por nome de campanha / assunto
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');   // '' = todos
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
 
-  const getHeaders = () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(filterSearch);
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [filterSearch]);
+
+  const getHeaders = useCallback(() => {
     const token = localStorage.getItem('token');
     return {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
       'X-Client-ID': activeClient?.id ? String(activeClient.id) : ''
     };
-  };
+  }, [activeClient?.id]);
 
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async () => {
     if (!activeClient) return;
     try {
       setLoading(true);
-      const res = await fetch(`${API_URL}/email/history?limit=500`, { headers: getHeaders() });
+      const params = new URLSearchParams({
+        page: String(currentPage),
+        limit: String(pageSize)
+      });
+      if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim());
+      if (filterStatus) params.append('status', filterStatus);
+      if (filterDateFrom) params.append('date_from', filterDateFrom);
+      if (filterDateTo) params.append('date_to', filterDateTo);
+
+      const res = await fetch(`${API_URL}/email/history?${params.toString()}`, { headers: getHeaders() });
       if (res.ok) {
         const data = await res.json();
-        setHistory(data || []);
-        setCurrentPage(1);
+        if (Array.isArray(data)) {
+          setHistory(data);
+          setTotal(data.length);
+          setTotalUnfiltered(data.length);
+          setTotalPages(1);
+        } else {
+          const items = data.items || [];
+          setHistory(items);
+          setTotal(data.total ?? items.length);
+          setTotalUnfiltered(data.total_unfiltered ?? data.total ?? items.length);
+          setTotalPages(data.total_pages || 1);
+        }
       }
     } catch (err) {
       console.error("Erro ao carregar histórico de e-mails:", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeClient, currentPage, pageSize, debouncedSearch, filterStatus, filterDateFrom, filterDateTo, getHeaders]);
+
+  const fetchHistoryRef = useRef(fetchHistory);
+  fetchHistoryRef.current = fetchHistory;
 
   useEffect(() => {
     fetchHistory();
-  }, [activeClient]);
+  }, [fetchHistory]);
 
   // WebSocket Realtime Sync
   useEffect(() => {
@@ -57,10 +92,11 @@ export function useEmailHistory() {
     let ws = null;
     try {
       const token = localStorage.getItem('token');
-      const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.hostname;
-      const port = '8000';
-      const wsUrl = `${wsProtocol}//${host}:${port}/ws?token=${token}`;
+      if (isTokenExpired(token)) {
+        handleSessionExpired();
+        return;
+      }
+      const wsUrl = `${WS_URL}/ws?token=${token}`;
 
       ws = new WebSocket(wsUrl);
 
@@ -89,7 +125,7 @@ export function useEmailHistory() {
                   return item;
                 });
               } else {
-                fetchHistory();
+                fetchHistoryRef.current();
                 return prevHistory;
               }
             });
@@ -119,6 +155,9 @@ export function useEmailHistory() {
       if (res.ok) {
         toast.success("Registro de disparo deletado com sucesso!");
         setHistory(prev => prev.filter(item => item.id !== deleteTarget.id));
+        setTotal(prev => Math.max(0, prev - 1));
+        setTotalUnfiltered(prev => Math.max(0, prev - 1));
+        fetchHistoryRef.current();
       } else {
         const errData = await res.json().catch(() => ({}));
         toast.error(errData.detail || "Erro ao deletar registro.");
@@ -132,60 +171,29 @@ export function useEmailHistory() {
     }
   };
 
-  // Filtros aplicados
-  const filteredHistory = useMemo(() => {
-    return history.filter(item => {
-      if (filterStatus && item.status !== filterStatus) return false;
-
-      if (filterSearch.trim()) {
-        const q = filterSearch.trim().toLowerCase();
-        const inTitle = (item.title || '').toLowerCase().includes(q);
-        const inSubject = (item.subject || '').toLowerCase().includes(q);
-        const inTag = (item.tag_name || '').toLowerCase().includes(q);
-        if (!inTitle && !inSubject && !inTag) return false;
-      }
-
-      if (filterDateFrom || filterDateTo) {
-        let str = String(item.created_at || '');
-        if (!str.endsWith('Z') && !str.includes('+') && !/-\d{2}:\d{2}$/.test(str)) str += 'Z';
-        const itemDate = new Date(str);
-
-        if (filterDateFrom) {
-          const fromDate = new Date(filterDateFrom + 'T00:00:00-03:00');
-          if (itemDate < fromDate) return false;
-        }
-        if (filterDateTo) {
-          const toDate = new Date(filterDateTo + 'T23:59:59-03:00');
-          if (itemDate > toDate) return false;
-        }
-      }
-
-      return true;
-    });
-  }, [history, filterStatus, filterSearch, filterDateFrom, filterDateTo]);
-
   const hasFilters = Boolean(filterSearch || filterStatus || filterDateFrom || filterDateTo);
 
   const clearFilters = () => {
     setFilterSearch('');
+    setDebouncedSearch('');
     setFilterStatus('');
     setFilterDateFrom('');
     setFilterDateTo('');
     setCurrentPage(1);
   };
 
-  // Resetar para página 1 quando filtros mudarem
+  // Resetar para página 1 quando filtros não-debounced mudarem
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterSearch, filterStatus, filterDateFrom, filterDateTo]);
+  }, [filterStatus, filterDateFrom, filterDateTo]);
 
-  const totalPages = Math.ceil(filteredHistory.length / pageSize) || 1;
-  const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, filteredHistory.length);
-  const currentHistory = filteredHistory.slice(startIndex, endIndex);
+  const startIndex = total > 0 ? (currentPage - 1) * pageSize : 0;
+  const endIndex = Math.min(startIndex + history.length, total);
 
   return {
     history,
+    total,
+    totalUnfiltered,
     loading,
     fetchHistory,
     pageSize,
@@ -204,12 +212,12 @@ export function useEmailHistory() {
     setFilterDateFrom,
     filterDateTo,
     setFilterDateTo,
-    filteredHistory,
+    filteredHistory: history,
     hasFilters,
     clearFilters,
     totalPages,
     startIndex,
     endIndex,
-    currentHistory
+    currentHistory: history
   };
 }

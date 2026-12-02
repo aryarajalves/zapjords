@@ -24,6 +24,8 @@ const DispatchHistoryModal = ({
   setDispatchEventFilter,
   dispatchTypeFilter,
   setDispatchTypeFilter,
+  dispatchChannelFilter = '',
+  setDispatchChannelFilter = () => {},
   dispatchStatusFilter,
   setDispatchStatusFilter,
   dispatchStartDate,
@@ -83,7 +85,9 @@ const DispatchHistoryModal = ({
         dispatchEndDate,
         dispatchTypeFilter,
         dispatchTemplateFilter,
-        dispatchStatusFilter
+        dispatchStatusFilter,
+        false,
+        dispatchChannelFilter
       );
     }
   }, [
@@ -98,6 +102,7 @@ const DispatchHistoryModal = ({
     dispatchTypeFilter,
     dispatchTemplateFilter,
     dispatchStatusFilter,
+    dispatchChannelFilter,
     fetchDispatches
   ]);
 
@@ -140,7 +145,9 @@ const DispatchHistoryModal = ({
       dispatchEndDate,
       dispatchTypeFilter,
       dispatchTemplateFilter,
-      dispatchStatusFilter
+      dispatchStatusFilter,
+      false,
+      dispatchChannelFilter
     );
   };
 
@@ -165,6 +172,8 @@ const DispatchHistoryModal = ({
             setDispatchPage={setDispatchPage}
             dispatchTypeFilter={dispatchTypeFilter}
             setDispatchTypeFilter={setDispatchTypeFilter}
+            dispatchChannelFilter={dispatchChannelFilter}
+            setDispatchChannelFilter={setDispatchChannelFilter}
             dispatchStatusFilter={dispatchStatusFilter}
             setDispatchStatusFilter={setDispatchStatusFilter}
             dispatchStartDate={dispatchStartDate}

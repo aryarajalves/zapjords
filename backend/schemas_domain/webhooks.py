@@ -64,6 +64,12 @@ class WebhookEventMappingBase(BaseModel):
     bussola_invite_role: Optional[str] = Field("client", description="Função atribuída no convite (client ou admin)")
     bussola_validity_type: Optional[str] = Field("never", description="Tipo de validade do convite (never, 24h, 48h, 72h)")
     bussola_custom_api_key: Optional[str] = Field(None, description="API Key opcional da Bússola para este gatilho")
+    bussola_access_days: Optional[int] = Field(None, description="Dias de acesso à IA após o cadastro (null = vitalício)")
+    bussola_request_limit_mode: Optional[str] = Field("strict", description="Modo de limite de requisições da IA (strict ou quota_then_daily)")
+    bussola_max_total_requests: Optional[int] = Field(None, description="Limite máximo total / franquia inicial de leituras com IA (null = ilimitado)")
+    bussola_daily_request_limit: Optional[int] = Field(None, description="Limite diário de leituras com IA (null = ilimitado)")
+    bussola_allow_multiple_profiles: Optional[bool] = Field(False, description="Liberar cadastro de múltiplas pessoas (perfis extras)")
+    bussola_max_extra_profiles: Optional[int] = Field(None, description="Máximo de perfis extras quando múltiplos perfis ativo (null = ilimitado)")
     
     # Mover / Criar Contato no Kanban de Vendas (CRM)
     kanban_active: Optional[bool] = Field(False, description="Ativar mover ou criar lead no Kanban de Vendas")
@@ -78,6 +84,9 @@ class WebhookEventMappingBase(BaseModel):
     email_template_id: Optional[int] = Field(None, description="ID do template de e-mail marketing cadastrado")
     email_funnel_id: Optional[int] = Field(None, description="ID do funil de e-mail marketing cadastrado")
     email_subject: Optional[str] = Field(None, description="Assunto customizado do e-mail marketing")
+
+    # Ações de Cliente MCP Externo (Streamable HTTP)
+    mcp_actions: Optional[List[Dict[str, Any]]] = Field(default_factory=list, description="Ações MCP executadas antes do disparo")
     
     is_active: Optional[bool] = Field(True, description="Indica se o mapeamento está ativo")
 
@@ -158,9 +167,9 @@ class WebhookEventMappingBase(BaseModel):
             return bool(v)
         return False
 
-    @field_validator('bussola_auto_create_invite', mode='before')
+    @field_validator('bussola_auto_create_invite', 'bussola_allow_multiple_profiles', mode='before')
     @classmethod
-    def validate_bussola_auto_create_invite(cls, v):
+    def validate_bussola_booleans(cls, v):
         if isinstance(v, bool):
             return v
         if isinstance(v, str):
@@ -168,6 +177,32 @@ class WebhookEventMappingBase(BaseModel):
         if isinstance(v, (int, float)):
             return bool(v)
         return False
+
+    @field_validator(
+        'bussola_access_days',
+        'bussola_max_total_requests',
+        'bussola_daily_request_limit',
+        'bussola_max_extra_profiles',
+        mode='before'
+    )
+    @classmethod
+    def validate_bussola_optional_positive_ints(cls, v):
+        if v is None or v == "" or str(v).strip().lower() in ["none", "null", "undefined"]:
+            return None
+        try:
+            parsed = int(v)
+            return parsed if parsed >= 1 else None
+        except (TypeError, ValueError):
+            return None
+
+    @field_validator('bussola_request_limit_mode', mode='before')
+    @classmethod
+    def validate_bussola_request_limit_mode(cls, v):
+        if isinstance(v, str):
+            clean = v.strip()
+            if clean in ("strict", "quota_then_daily"):
+                return clean
+        return "strict"
 
     @field_validator('invite_course_access', mode='before')
     @classmethod
@@ -247,6 +282,15 @@ class WebhookHistory(WebhookHistoryBase):
 
     class Config:
         from_attributes = True
+
+
+class WebhookHistoryPaginatedResponse(BaseModel):
+    items: List[WebhookHistory]
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+    event_types: List[str] = []
 
 
 class BussolaPdfPreviewRequest(BaseModel):

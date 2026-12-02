@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 from typing import List, Optional
@@ -184,8 +184,8 @@ async def get_trigger(
 
 @router.get("", response_model=schemas.TriggerListResponse, summary="Listar Disparos e Agendamentos")
 async def list_triggers(
-    skip: int = 0, 
-    limit: int = 100, 
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
     funnel_name: Optional[str] = None,
     status: Optional[str] = None,
     start_date: Optional[str] = None,
@@ -203,6 +203,8 @@ async def list_triggers(
     """
     Retorna lista de disparos (triggers) paginada.
     """
+    skip = max(0, skip) if isinstance(skip, int) else 0
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 100
     from sqlalchemy.orm import joinedload
     query = db.query(models.ScheduledTrigger).options(
         joinedload(models.ScheduledTrigger.funnel),
@@ -297,12 +299,14 @@ async def list_triggers(
         triggers = query.order_by(
             func.coalesce(models.ScheduledTrigger.is_pinned, False).desc(),
             models.ScheduledTrigger.total_contacts.desc(),
-            models.ScheduledTrigger.created_at.desc()
+            models.ScheduledTrigger.created_at.desc(),
+            models.ScheduledTrigger.id.desc()
         ).offset(skip).limit(limit).all()
     else:
         triggers = query.order_by(
             func.coalesce(models.ScheduledTrigger.is_pinned, False).desc(),
-            models.ScheduledTrigger.created_at.desc()
+            models.ScheduledTrigger.created_at.desc(),
+            models.ScheduledTrigger.id.desc()
         ).offset(skip).limit(limit).all()
 
     # Coletar todos os funnel_ids únicos nas button_actions dos triggers retornados

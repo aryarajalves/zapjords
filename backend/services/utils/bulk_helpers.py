@@ -297,12 +297,12 @@ def extract_trigger_invite_config(trigger) -> dict:
     """Extrai as configurações de convite (Área de Membros e Bússola) de um ScheduledTrigger ou RecurringTrigger."""
     if not trigger:
         return {}
+    from services.bussola_invite_service import extract_bussola_invite_columns
     return {
         "invite_role": getattr(trigger, "invite_role", None) or "aluno",
         "invite_duration_hours": int(getattr(trigger, "invite_duration_hours", 0) or 0),
         "invite_course_access": getattr(trigger, "invite_course_access", None),
-        "bussola_invite_role": getattr(trigger, "bussola_invite_role", None) or "client",
-        "bussola_validity_type": getattr(trigger, "bussola_validity_type", None) or "never",
+        **extract_bussola_invite_columns(trigger),
     }
 
 
@@ -368,11 +368,12 @@ async def ensure_bulk_invite_vars(
     )
     if needs_bussola and client_id:
         try:
-            from services.bussola_invite_service import generate_bussola_invite
+            from services.bussola_invite_service import generate_bussola_invite, extract_bussola_invite_options
+            opts = extract_bussola_invite_options(inv_cfg)
+            opts.pop("custom_api_key", None)
             res_bussola = await generate_bussola_invite(
                 client_id=client_id,
-                role=inv_cfg.get("bussola_invite_role") or "client",
-                validity_type=inv_cfg.get("bussola_validity_type") or "never",
+                **opts,
             )
             if res_bussola:
                 bussola_url = res_bussola.get("invite_url") or ""

@@ -45,14 +45,27 @@ vi.mock('../../../pages/Integrations/components/MappingsConfig/PlatformInviteSec
 
 vi.mock('../../../pages/Integrations/components/MappingsConfig/BussolaInviteSection', () => ({
   __esModule: true,
-  default: ({ mapping, updateMapping }) => (
+  default: ({ mapping, updateMapping, showAdvancedLimits = true }) => (
     <div data-testid="mock-bussola-invite-section">
       <span>BussolaValidity: {mapping.bussola_validity_type || 'never'}</span>
+      <span>AdvancedLimits: {String(Boolean(showAdvancedLimits))}</span>
       <button
         type="button"
         onClick={() => updateMapping(0, 'bussola_validity_type', '48h')}
       >
         Alterar Validade Bússola Mock
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          updateMapping(0, 'bussola_allow_multiple_profiles', true);
+          updateMapping(0, 'bussola_max_extra_profiles', 3);
+          updateMapping(0, 'bussola_request_limit_mode', 'quota_then_daily');
+          updateMapping(0, 'bussola_max_total_requests', 100);
+          updateMapping(0, 'bussola_daily_request_limit', 4);
+        }}
+      >
+        Alterar Limites Bússola Mock
       </button>
     </div>
   )
@@ -207,10 +220,19 @@ describe('EmailTemplateEditModal & EmailHtmlImportPanel Unit Tests', () => {
     expect(screen.getByTestId('mock-platform-invite-section')).toBeInTheDocument();
     expect(screen.getByTestId('mock-bussola-invite-section')).toBeInTheDocument();
 
+    expect(screen.getByTestId('mock-bussola-invite-section')).toHaveTextContent('AdvancedLimits: true');
+
     fireEvent.click(screen.getByRole('button', { name: /Selecionar Curso Mock/i }));
     expect(currentState.invite_course_access).toEqual([{ course_id: 10, access_duration: 'lifetime' }]);
 
     fireEvent.click(screen.getByRole('button', { name: /Alterar Validade Bússola Mock/i }));
     expect(currentState.bussola_validity_type).toBe('48h');
+
+    fireEvent.click(screen.getByRole('button', { name: /Alterar Limites Bússola Mock/i }));
+    expect(currentState.bussola_allow_multiple_profiles).toBe(true);
+    expect(currentState.bussola_max_extra_profiles).toBe(3);
+    expect(currentState.bussola_request_limit_mode).toBe('quota_then_daily');
+    expect(currentState.bussola_max_total_requests).toBe(100);
+    expect(currentState.bussola_daily_request_limit).toBe(4);
   });
 });

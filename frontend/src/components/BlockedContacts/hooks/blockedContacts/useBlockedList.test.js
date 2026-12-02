@@ -24,13 +24,21 @@ describe('useBlockedList hook', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(fetchWithAuth).mockResolvedValue({
-            ok: true,
-            json: async () => mockContacts
+        vi.mocked(fetchWithAuth).mockImplementation(async (url) => {
+            if (url.includes('search=Alice')) {
+                return { ok: true, json: async () => ({ items: [mockContacts[0]], total: 1, page: 1, limit: 50, total_pages: 1, reasons: ['Spam', 'Manual'] }) };
+            }
+            if (url.includes('reason=Spam')) {
+                return { ok: true, json: async () => ({ items: [mockContacts[0], mockContacts[2]], total: 2, page: 1, limit: 50, total_pages: 1, reasons: ['Spam', 'Manual'] }) };
+            }
+            return {
+                ok: true,
+                json: async () => ({ items: mockContacts, total: 3, page: 1, limit: 50, total_pages: 1, reasons: ['Spam', 'Manual'] })
+            };
         });
     });
 
-    it('busca contatos bloqueados e filtra por termo de busca', async () => {
+    it('busca contatos bloqueados e envia termo de busca para o backend', async () => {
         const { result } = renderHook(() =>
             useBlockedList({ activeClient: mockClient })
         );
@@ -42,11 +50,11 @@ describe('useBlockedList hook', () => {
             result.current.setSearchTerm('Alice');
         });
 
-        expect(result.current.filteredContacts.length).toBe(1);
+        await waitFor(() => expect(result.current.filteredContacts.length).toBe(1));
         expect(result.current.filteredContacts[0].name).toBe('Alice Silva');
     });
 
-    it('filtra contatos por motivo (reasonFilter)', async () => {
+    it('envia filtro de motivo (reasonFilter) para o backend', async () => {
         const { result } = renderHook(() =>
             useBlockedList({ activeClient: mockClient })
         );
@@ -57,7 +65,7 @@ describe('useBlockedList hook', () => {
             result.current.setReasonFilter('Spam');
         });
 
-        expect(result.current.filteredContacts.length).toBe(2);
+        await waitFor(() => expect(result.current.filteredContacts.length).toBe(2));
     });
 
     it('gerencia seleção individual e coletiva de contatos', async () => {

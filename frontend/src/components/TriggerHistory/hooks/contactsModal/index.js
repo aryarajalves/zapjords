@@ -101,12 +101,19 @@ export const useContactsModalLogic = ({
                 if (contactsFilterDdi) params.append('filter_ddi', contactsFilterDdi);
                 if (contactsFilterDdd) params.append('filter_ddd', contactsFilterDdd);
                 
-                params.append('limit', 999999);
-                params.append('skip', 0);
-                const res = await fetchWithAuth(`${url}?${params.toString()}`, {}, activeClient?.id);
-                if (res.ok) {
+                const pageSize = 100;
+                const maxPages = 200;
+                for (let p = 0; p < maxPages; p++) {
+                    params.set('limit', pageSize);
+                    params.set('skip', p * pageSize);
+                    const res = await fetchWithAuth(`${url}?${params.toString()}`, {}, activeClient?.id);
+                    if (!res.ok) break;
                     const data = await res.json();
-                    allContacts = data.items || [];
+                    const batch = data.items || [];
+                    allContacts.push(...batch);
+                    if (batch.length < pageSize || allContacts.length >= (data.total || 0)) {
+                        break;
+                    }
                 }
             }
             return allContacts;

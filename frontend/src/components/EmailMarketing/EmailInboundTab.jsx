@@ -13,6 +13,12 @@ export default function EmailInboundTab() {
     loading,
     search,
     setSearch,
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    total,
+    totalPages,
     selectedInbound,
     setSelectedInbound,
     replySubject,
@@ -37,7 +43,7 @@ export default function EmailInboundTab() {
       <EmailInboundHeader
         webhookUrl={webhookUrl}
         copyToClipboard={copyToClipboard}
-        totalCount={inbounds.length}
+        totalCount={total}
         unreadCount={unreadCount}
       />
 
@@ -47,6 +53,12 @@ export default function EmailInboundTab() {
         loading={loading}
         search={search}
         setSearch={setSearch}
+        page={page}
+        setPage={setPage}
+        pageSize={pageSize}
+        setPageSize={setPageSize}
+        total={total}
+        totalPages={totalPages}
         onRefresh={fetchInbounds}
         onOpenInbound={handleOpenInbound}
       />

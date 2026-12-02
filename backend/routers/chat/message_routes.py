@@ -55,12 +55,16 @@ def _get_chatwoot_client(*args, **kwargs):
 async def list_messages(
     conversation_id: int,
     account_id: Optional[int] = None,
-    limit: Optional[int] = Query(50, ge=0),
+    limit: int = Query(50, ge=1, le=100),
     before_id: Optional[int] = None,
     client_id: int = Depends(get_client_id),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    if not isinstance(limit, int):
+        limit = 50
+    limit = max(1, min(limit, 100))
+
     convo = db.query(models.ChatConversation).filter(
         models.ChatConversation.id == conversation_id,
         models.ChatConversation.client_id == client_id
@@ -77,10 +81,7 @@ async def list_messages(
     if before_id is not None:
         query = query.filter(models.ChatMessage.id < before_id)
 
-    if limit and limit > 0:
-        messages = query.order_by(models.ChatMessage.timestamp.desc(), models.ChatMessage.id.desc()).limit(limit).all()
-    else:
-        messages = query.order_by(models.ChatMessage.timestamp.desc(), models.ChatMessage.id.desc()).all()
+    messages = query.order_by(models.ChatMessage.timestamp.desc(), models.ChatMessage.id.desc()).limit(limit).all()
     messages.reverse()
 
     wa_ids = [m.wa_message_id for m in messages if m.wa_message_id]

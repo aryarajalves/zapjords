@@ -17,6 +17,7 @@ Este documento centraliza as definições de comportamento do sistema e os requi
 - **Deduplicação e Validação de Reembolsos e Chargebacks**: Eventos de estorno (`reembolso` e `chargeback`) só são processados e contabilizados se o comprador possuir saldo de compra aprovada (`compra_aprovada`, `compra_aprovada_ob`, `compra_aprovada_com_ob`, `compra_aprovada_upsell`) ativa para o mesmo produto. Tanto no recebimento de webhooks quanto no cálculo do painel financeiro, o `chargeback` abate o faturamento líquido total e é listado na tabela de transações com o badge de estorno. Reenvios duplicados de reembolso/chargeback sem uma nova compra aprovada correspondente são automaticamente ignorados (`status="ignored"`, `reason="duplicate_refund_no_active_purchase"`), protegendo a integridade financeira das métricas.
 - **Webhook de Memória em Disparos em Massa**: Quando o Webhook de Memória do Agente está configurado, o sistema envia automaticamente para essa URL todas as mensagens de disparos em massa (Bulk) que são de fato entregues (status delivered/read) no WhatsApp do contato.
 - **Disparo de E-mail Marketing no Webhook**: O mapeamento de gatilhos do webhook suporta configurar envio de template de e-mail marketing e/ou matrícula em funil de e-mail marketing cadastrado. O disparo pode ser executado em conjunto com o WhatsApp ou de forma 100% exclusiva para E-mail (sem gerar erro de skip caso não haja ação de WhatsApp). Permite sobrescrever o assunto com variáveis (ex: `{{nome}}`).
+- **Cliente MCP Externo em Webhooks (Streamable HTTP)**: O sistema permite cadastrar servidores MCP externos por cliente (`mcp_servers`) e configurar ações (`mcp_actions`) no mapeamento do webhook para execução direta via HTTP (`tools/call`), **sem uso de LLM e sem gasto de tokens**. Os campos retornados são injetados nas variáveis do disparo (ex: `{{comunidade.password}}`, `{{bussola.login_url}}`). Se qualquer chamada MCP falhar, o disparo do WhatsApp é **bloqueado/falhado** e o erro é registrado no histórico (`WebhookHistory`) para reenvio posterior. Senhas geradas podem ser incluídas na mensagem do WhatsApp e na nota privada, mas são sempre mascaradas nos logs do servidor.
 
 ### 3. Regras de Cancelamento e Interrupção Inteligente
 - Se um novo evento chega para o mesmo contato (ex: "Compra Aprovada"), o sistema é capaz de cancelar execuções pendentes/enfileiradas de eventos anteriores configurados (ex: "Carrinho Abandonado", "Pix Gerado", "Cartão Recusado") respeitando o filtro de produto.
@@ -533,3 +534,14 @@ ead).
     - O editor de prompts nas configurações possui modo tela cheia/maximizado com backdrop escuro e foco de edição amplo.
 - **Rastreabilidade e Financeiro**:
     - Toda resposta gerada registra tokens de entrada/saída e custos calculados em USD e BRL na tabela i_usage_logs.
+
+
+### 25. Criação de Acessos MCP pelo Chat & Presets de Combos (`mcp_presets`)
+- **Permissões (RBAC)**:
+  - **Execução no Chat**: Usuários `admin`, `super_admin` e `vendedor` podem abrir o modal **Acessos** na conversa de um contato, selecionar um Preset salvo (ou configurar ações manuais) e liberar os acessos via MCP.
+  - **Gestão de Presets**: Apenas `admin` e `super_admin` podem criar, editar ou excluir presets de combos MCP (`403 Forbidden` para outros perfis).
+- **Modos de Entrega Pós-Execução**:
+  1. **Disparar Template (`template`)**: Funciona mesmo com a Janela 24h fechada; resolve `{{1}}`, `{{2}}`... com as variáveis retornadas pelo MCP (e-mail, senha gerada, links) e dispara o template oficial na conversa.
+  2. **Preencher Mensagem Livre (`free_message`)**: Disponível quando a Janela 24h está aberta; resolve o texto padrão com as credenciais e preenche o campo de mensagem do chat para revisão e envio pelo atendente.
+  3. **Só Criar + Nota Privada (`note_only`)**: Cria as contas, exibe as credenciais com botão de cópia e grava opcionalmente a anotação privada interna na conversa.
+- **Segurança & Bloqueio em Falha**: Se qualquer ação MCP falhar, o disparo de template é bloqueado (`HTTP 502`). Senhas geradas são mascaradas nos logs do servidor, mas podem ser exibidas ao atendente e registradas na nota privada da conversa.

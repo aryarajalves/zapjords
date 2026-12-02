@@ -11,6 +11,10 @@ class ScheduledTrigger(Base):
         Index("ix_scheduled_triggers_client_status_time", "client_id", "status", "scheduled_time"),
         Index("ix_scheduled_triggers_client_created", "client_id", "created_at"),
         Index("ix_scheduled_triggers_client_is_bulk", "client_id", "is_bulk"),
+        Index("ix_scheduled_triggers_client_parent_created", "client_id", "parent_id", "created_at", "id"),
+        Index("ix_scheduled_triggers_client_integ_created", "client_id", "integration_id", "parent_id", "created_at"),
+        Index("ix_scheduled_triggers_client_pinned_created", "client_id", "is_pinned", "created_at"),
+        Index("ix_scheduled_triggers_client_folder_created", "client_id", "folder_id", "created_at"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -108,6 +112,12 @@ class ScheduledTrigger(Base):
     invite_course_access = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     bussola_invite_role = Column(String, default="client")
     bussola_validity_type = Column(String, default="never")
+    bussola_access_days = Column(Integer, nullable=True, default=None)
+    bussola_request_limit_mode = Column(String, default="strict")
+    bussola_max_total_requests = Column(Integer, nullable=True, default=None)
+    bussola_daily_request_limit = Column(Integer, nullable=True, default=None)
+    bussola_allow_multiple_profiles = Column(Boolean, default=False)
+    bussola_max_extra_profiles = Column(Integer, nullable=True, default=None)
 
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -136,8 +146,12 @@ class TriggerFolder(Base):
 class MessageStatus(Base):
     __tablename__ = "message_status"
     __table_args__ = (
+        # Índice para filtros por status
         Index("ix_message_status_trigger_status", "trigger_id", "status"),
+        # Índice composto para a subquery de deduplicação bulk (GROUP BY phone_number WHERE trigger_id IN (...))
         Index("ix_message_status_trigger_phone", "trigger_id", "phone_number"),
+        # Índice composto para paginação determinística ordenada por timestamp
+        Index("ix_message_status_trigger_time_id", "trigger_id", "timestamp", "id"),
     )
     
     id = Column(Integer, primary_key=True, index=True)
@@ -188,12 +202,6 @@ class MessageStatus(Base):
 
     trigger = relationship("ScheduledTrigger", back_populates="messages")
 
-    __table_args__ = (
-        # Índice composto para a subquery de deduplicação bulk (GROUP BY phone_number WHERE trigger_id IN (...))
-        Index('ix_message_status_trigger_phone', 'trigger_id', 'phone_number'),
-        # Índice para filtros por status
-        Index('ix_message_status_trigger_status', 'trigger_id', 'status'),
-    )
 
 class WebhookIntegration(Base):
     __tablename__ = "webhook_integrations"
@@ -288,6 +296,12 @@ class WebhookEventMapping(Base):
     bussola_invite_role = Column(String, default="client")
     bussola_validity_type = Column(String, default="never")
     bussola_custom_api_key = Column(String, nullable=True)
+    bussola_access_days = Column(Integer, nullable=True, default=None)
+    bussola_request_limit_mode = Column(String, default="strict")
+    bussola_max_total_requests = Column(Integer, nullable=True, default=None)
+    bussola_daily_request_limit = Column(Integer, nullable=True, default=None)
+    bussola_allow_multiple_profiles = Column(Boolean, default=False)
+    bussola_max_extra_profiles = Column(Integer, nullable=True, default=None)
     
     # Mover / Criar Contato no Kanban de Vendas (CRM)
     kanban_active = Column(Boolean, default=False)
@@ -302,6 +316,9 @@ class WebhookEventMapping(Base):
     email_template_id = Column(Integer, ForeignKey("email_templates.id", ondelete="SET NULL"), nullable=True)
     email_funnel_id = Column(Integer, ForeignKey("email_funnels.id", ondelete="SET NULL"), nullable=True)
     email_subject = Column(String, nullable=True)
+
+    # Ações de Cliente MCP Externo (Streamable HTTP) executadas antes do disparo
+    mcp_actions = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     
     is_active = Column(Boolean, default=True)
     cost_per_message = Column(Float, default=0.0)
@@ -363,6 +380,9 @@ class WebhookLead(Base):
         Index("ix_webhook_leads_client_phone", "client_id", "phone"),
         Index("ix_webhook_leads_project_phone", "project_id", "phone"),
         Index("ix_webhook_leads_client_last_event_at", "client_id", "last_event_at"),
+        Index("ix_webhook_leads_client_updated_id", "client_id", "updated_at", "id"),
+        Index("ix_webhook_leads_project_updated_id", "project_id", "updated_at", "id"),
+        Index("ix_webhook_leads_client_created", "client_id", "created_at"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -470,6 +490,12 @@ class RecurringTrigger(Base):
     invite_course_access = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     bussola_invite_role = Column(String, default="client")
     bussola_validity_type = Column(String, default="never")
+    bussola_access_days = Column(Integer, nullable=True, default=None)
+    bussola_request_limit_mode = Column(String, default="strict")
+    bussola_max_total_requests = Column(Integer, nullable=True, default=None)
+    bussola_daily_request_limit = Column(Integer, nullable=True, default=None)
+    bussola_allow_multiple_profiles = Column(Boolean, default=False)
+    bussola_max_extra_profiles = Column(Integer, nullable=True, default=None)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
@@ -529,6 +555,9 @@ class RoundRobinState(Base):
 
 class HotLead(Base):
     __tablename__ = "hot_leads"
+    __table_args__ = (
+        Index("ix_hot_leads_client_created", "client_id", "created_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
@@ -541,7 +570,7 @@ class HotLead(Base):
     context_message = Column(Text, nullable=True) 
     
     assigned_user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     client = relationship("Client")

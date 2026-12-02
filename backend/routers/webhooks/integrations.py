@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Query
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from typing import List
@@ -9,6 +9,7 @@ from core.utils import robust_extract_labels
 from database import SessionLocal
 from core.deps import get_current_user, get_validated_client_id
 from core.logger import logger
+from services.bussola_invite_service import extract_bussola_mapping_fields
 
 router = APIRouter()
 
@@ -22,8 +23,8 @@ def get_db():
 @router.get("", response_model=List[schemas.WebhookIntegration], summary="Listar todas integrações de webhooks")
 @router.get("/", response_model=List[schemas.WebhookIntegration], include_in_schema=False)
 def list_webhook_integrations(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -31,6 +32,8 @@ def list_webhook_integrations(
     """
     Retorna uma lista de todas as integrações de webhooks cadastradas.
     """
+    skip = max(0, skip) if isinstance(skip, int) else 0
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 100
     integrations = db.query(models.WebhookIntegration).options(
         joinedload(models.WebhookIntegration.mappings)
     ).filter(
@@ -38,7 +41,8 @@ def list_webhook_integrations(
     ).order_by(
         models.WebhookIntegration.is_pinned.desc(),
         models.WebhookIntegration.pinned_at.desc(),
-        models.WebhookIntegration.created_at.asc()
+        models.WebhookIntegration.created_at.asc(),
+        models.WebhookIntegration.id.desc()
     ).offset(skip).limit(limit).all()
     
     logger.info(f"🔍 [WEBHOOKS] Listando integrações para client_id {x_client_id}: {len(integrations)} encontradas.")
@@ -62,7 +66,9 @@ def list_webhook_integrations(
     has_changes = False
     for integration in integrations:
         if not integration.discovered_products:
-            history = db.query(models.WebhookHistory).filter(models.WebhookHistory.integration_id == integration.id).all()
+            history = db.query(models.WebhookHistory).filter(
+                models.WebhookHistory.integration_id == integration.id
+            ).order_by(models.WebhookHistory.created_at.desc(), models.WebhookHistory.id.desc()).limit(200).all()
             discovered = set()
             for entry in history:
                 payload = entry.payload
@@ -278,10 +284,8 @@ def create_webhook_integration(
                     invite_role=getattr(mapping, 'invite_role', 'aluno'),
                     invite_duration_hours=getattr(mapping, 'invite_duration_hours', 0),
                     invite_course_access=getattr(mapping, 'invite_course_access', []),
-                    bussola_auto_create_invite=getattr(mapping, 'bussola_auto_create_invite', False),
-                    bussola_invite_role=getattr(mapping, 'bussola_invite_role', 'client'),
-                    bussola_validity_type=getattr(mapping, 'bussola_validity_type', 'never'),
-                    bussola_custom_api_key=getattr(mapping, 'bussola_custom_api_key', None),
+                    mcp_actions=getattr(mapping, 'mcp_actions', []) or [],
+                    **extract_bussola_mapping_fields(mapping),
                     kanban_active=getattr(mapping, 'kanban_active', False),
                     kanban_pipeline_id=getattr(mapping, 'kanban_pipeline_id', None),
                     kanban_stage_id=getattr(mapping, 'kanban_stage_id', None),
@@ -469,10 +473,8 @@ def update_webhook_integration(
                     invite_role=getattr(mapping, 'invite_role', 'aluno'),
                     invite_duration_hours=getattr(mapping, 'invite_duration_hours', 0),
                     invite_course_access=getattr(mapping, 'invite_course_access', []),
-                    bussola_auto_create_invite=getattr(mapping, 'bussola_auto_create_invite', False),
-                    bussola_invite_role=getattr(mapping, 'bussola_invite_role', 'client'),
-                    bussola_validity_type=getattr(mapping, 'bussola_validity_type', 'never'),
-                    bussola_custom_api_key=getattr(mapping, 'bussola_custom_api_key', None),
+                    mcp_actions=getattr(mapping, 'mcp_actions', []) or [],
+                    **extract_bussola_mapping_fields(mapping),
                     kanban_active=getattr(mapping, 'kanban_active', False),
                     kanban_pipeline_id=getattr(mapping, 'kanban_pipeline_id', None),
                     kanban_stage_id=getattr(mapping, 'kanban_stage_id', None),

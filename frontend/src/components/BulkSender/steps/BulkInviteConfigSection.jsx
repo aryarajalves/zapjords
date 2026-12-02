@@ -8,7 +8,13 @@ export const DEFAULT_BULK_INVITE_CONFIG = {
   invite_duration_hours: 0,
   invite_course_access: [],
   bussola_invite_role: 'client',
-  bussola_validity_type: 'never'
+  bussola_validity_type: 'never',
+  bussola_access_days: null,
+  bussola_request_limit_mode: 'strict',
+  bussola_max_total_requests: null,
+  bussola_daily_request_limit: null,
+  bussola_allow_multiple_profiles: false,
+  bussola_max_extra_profiles: null
 };
 
 export function detectBulkInviteTokens(contacts = [], templateParams = {}, templateComponents = []) {

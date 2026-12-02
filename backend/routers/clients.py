@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import math
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from core.deps import get_db, get_current_user
 from core.permissions import require_super_admin
@@ -27,24 +28,48 @@ class ClientResponse(BaseModel):
     class Config:
         from_attributes = True
 
-@router.get("/", response_model=List[ClientResponse])
+@router.get("/")
 def list_clients(
+    page: Optional[int] = Query(None, ge=1),
+    limit: int = Query(100, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=200),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
-    List all active clients.
+    List active clients.
     Super Admin sees all. Others see only their accessible clients.
+    Supports optional pagination via ?page=...&limit=... while keeping list mode for selectors.
     """
+    page = page if isinstance(page, int) and page >= 1 else None
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 100
+    search = search.strip() if isinstance(search, str) and search.strip() else None
+
     query = db.query(Client).filter(Client.is_active == True)
-    
+
     if current_user.role != 'super_admin':
-        # Filtra pelos IDs dos clientes acessíveis ao usuário
         accessible_ids = [c.id for c in current_user.accessible_clients]
         query = query.filter(Client.id.in_(accessible_ids))
-        
-    clients = query.all()
-    return clients
+
+    if search:
+        query = query.filter(Client.name.ilike(f"%{search}%"))
+
+    ordered = query.order_by(Client.name.asc(), Client.id.asc())
+
+    if page is not None:
+        total = query.count()
+        rows = ordered.offset((page - 1) * limit).limit(limit).all()
+        items = [ClientResponse.model_validate(c).model_dump() for c in rows]
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "limit": limit,
+            "total_pages": max(1, math.ceil(total / limit)) if total > 0 else 1,
+        }
+
+    clients = ordered.limit(limit).all()
+    return [ClientResponse.model_validate(c) for c in clients]
 
 @router.post("/", response_model=ClientResponse, status_code=status.HTTP_201_CREATED)
 def create_client(

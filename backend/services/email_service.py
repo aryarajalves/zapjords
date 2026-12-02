@@ -59,12 +59,12 @@ def extract_template_invite_config(template) -> dict:
     """Extrai as configurações de convite (Área de Membros e Bússola) salvas em um EmailTemplate."""
     if not template:
         return {}
+    from services.bussola_invite_service import extract_bussola_invite_columns
     return {
         "invite_role": getattr(template, "invite_role", None) or "aluno",
         "invite_duration_hours": int(getattr(template, "invite_duration_hours", 0) or 0),
         "invite_course_access": getattr(template, "invite_course_access", None),
-        "bussola_invite_role": getattr(template, "bussola_invite_role", None) or "client",
-        "bussola_validity_type": getattr(template, "bussola_validity_type", None) or "never",
+        **extract_bussola_invite_columns(template),
         "bussola_custom_api_key": getattr(template, "bussola_custom_api_key", None),
     }
 
@@ -122,12 +122,10 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
 
     if not link_bussola_val and "{{link_bussola}}" in combined_content:
         try:
-            from services.bussola_invite_service import generate_bussola_invite
+            from services.bussola_invite_service import generate_bussola_invite, extract_bussola_invite_options
             bussola_res = await generate_bussola_invite(
                 client_id=client_id_val,
-                role=inv_cfg.get("bussola_invite_role") or "client",
-                validity_type=inv_cfg.get("bussola_validity_type") or "never",
-                custom_api_key=inv_cfg.get("bussola_custom_api_key") or None,
+                **extract_bussola_invite_options(inv_cfg),
             )
             if bussola_res:
                 link_bussola_val = bussola_res.get("invite_url") or ""

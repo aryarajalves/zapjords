@@ -4,6 +4,7 @@ import { API_URL, WS_URL } from '../../../config';
 import { fetchWithAuth } from '../../../AuthContext';
 import { useClient } from '../../../contexts/ClientContext';
 import { useAuth } from '../../../AuthContext';
+import { isTokenExpired, handleSessionExpired } from '../../../utils/tokenUtils';
 
 // Sub-hooks
 import { useGeneralSettings } from './useGeneralSettings';
@@ -75,6 +76,10 @@ export const useSettingsLogic = (isOpen, onClose, onSaved) => {
         let ws;
         try {
             const wsToken = localStorage.getItem('token');
+            if (isTokenExpired(wsToken)) {
+                handleSessionExpired();
+                return;
+            }
             ws = new WebSocket(wsToken ? `${WS_URL}/ws?token=${wsToken}` : `${WS_URL}/ws`);
             ws.onmessage = (event) => {
                 try {

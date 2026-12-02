@@ -2,11 +2,13 @@ import os
 import uuid
 import json
 import secrets
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
 
 from pydantic import BaseModel, Field
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
 from models import User, Client, UserInvitation, EmailVerificationCode
@@ -42,6 +44,14 @@ class InvitationOut(BaseModel):
     class Config:
         from_attributes = True
 
+
+class InvitationPaginatedResponse(BaseModel):
+    items: List[InvitationOut]
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+
 class InviteSendCodeRequest(BaseModel):
     full_name: str
     email: str
@@ -57,25 +67,43 @@ class UserRegisterInvite(BaseModel):
 
 # --- Rotas de Convite ---
 
-@router.get("", response_model=List[InvitationOut], summary="Listar Convites de Usuário")
+@router.get("", response_model=InvitationPaginatedResponse, summary="Listar Convites de Usuário")
 async def list_invitations(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_super_admin)
 ):
     """
-    Retorna todos os convites criados.
+    Retorna os convites criados com paginação real no banco.
     Requer Super Admin.
     """
-    invitations = db.query(UserInvitation).options(selectinload(UserInvitation.accessible_clients)).order_by(UserInvitation.created_at.desc()).all()
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 20
+    search = search.strip() if isinstance(search, str) and search.strip() else None
+
+    query = db.query(UserInvitation).options(selectinload(UserInvitation.accessible_clients))
+    if search:
+        s = f"%{search}%"
+        query = query.filter(or_(UserInvitation.token.ilike(s), UserInvitation.role.ilike(s)))
+
+    total = query.count()
+    invitations = (
+        query.order_by(UserInvitation.created_at.desc(), UserInvitation.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
     out = []
     for invite in invitations:
         try:
             blocked = json.loads(invite.blocked_features or "[]")
-        except:
+        except Exception:
             blocked = []
         try:
             blocked_n = json.loads(invite.blocked_nodes or "[]")
-        except:
+        except Exception:
             blocked_n = []
         out.append(InvitationOut(
             id=invite.id,
@@ -88,7 +116,13 @@ async def list_invitations(
             blocked_nodes=blocked_n,
             client_ids=[c.id for c in invite.accessible_clients]
         ))
-    return out
+    return {
+        "items": out,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": max(1, math.ceil(total / limit)) if total > 0 else 1,
+    }
 
 
 @router.delete("/{id}", summary="Excluir/Revogar Convite de Usuário")

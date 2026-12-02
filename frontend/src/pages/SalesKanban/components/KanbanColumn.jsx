@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { FiPlus, FiEdit2, FiClock } from 'react-icons/fi';
 import { KanbanCard, getWindow24hStatus } from './KanbanCard';
+import { ColumnDealsList } from './ColumnDealsList';
 
 const COLOR_MAP = {
     blue: {
@@ -323,34 +324,17 @@ export function KanbanColumn({
             </div>
 
             {/* Lista de Cards da Coluna */}
-            <div className="p-2.5 pb-4 overflow-y-auto space-y-2.5 flex-1 min-h-0 custom-scrollbar">
-                {stage.deals && stage.deals.length > 0 ? (
-                    <>
-                        {stage.deals.map(deal => (
-                            <KanbanCard
-                                key={deal.id}
-                                deal={deal}
-                                stage={stage}
-                                currentTime={currentTime}
-                                onEdit={onEditDeal}
-                                onDelete={onDeleteDeal}
-                                onOpenChat={onOpenChat}
-                                onOpenHistory={onOpenHistory}
-                                onSendTemplate={onSendTemplate}
-                                isSelected={selectedDealIds.includes(deal.id)}
-                                onToggleSelect={onToggleSelectDeal}
-                            />
-                        ))}
-                        <div className="h-2 shrink-0" aria-hidden="true" />
-                    </>
-                ) : (
-                    <div className="h-32 flex flex-col items-center justify-center border-2 border-dashed border-white/5 rounded-2xl text-slate-500 text-xs text-center p-3">
-                        <span className="text-sm mb-1">📭</span>
-                        <span>Nenhum lead nesta etapa</span>
-                        <span className="text-[10px] text-slate-600 mt-0.5">Arraste um card para cá</span>
-                    </div>
-                )}
-            </div>
+            <ColumnDealsList
+                stage={stage}
+                currentTime={currentTime}
+                onEditDeal={onEditDeal}
+                onDeleteDeal={onDeleteDeal}
+                onOpenChat={onOpenChat}
+                onOpenHistory={onOpenHistory}
+                onSendTemplate={onSendTemplate}
+                selectedDealIds={selectedDealIds}
+                onToggleSelectDeal={onToggleSelectDeal}
+            />
         </div>
     );
 }

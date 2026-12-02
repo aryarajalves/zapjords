@@ -51,16 +51,21 @@ export default function EmailHistoryTable({
   setCurrentPage,
   totalPages,
   startIndex,
-  endIndex
+  endIndex,
+  total,
+  totalUnfiltered
 }) {
+  const effectiveTotal = total ?? filteredHistory.length;
+  const effectiveUnfiltered = totalUnfiltered ?? history.length;
+
   if (loading) {
     return <div className="p-8 text-center text-gray-400">Carregando histórico...</div>;
   }
 
-  if (filteredHistory.length === 0) {
+  if (effectiveTotal === 0 && currentHistory.length === 0) {
     return (
       <div className="bg-white dark:bg-slate-800/80 p-8 rounded-2xl border border-gray-100 dark:border-white/10 text-center space-y-3">
-        {history.length === 0 ? (
+        {effectiveUnfiltered === 0 ? (
           <>
             <FiClock size={40} className="mx-auto text-gray-400" />
             <h3 className="font-bold text-gray-700 dark:text-gray-200">Nenhum disparo de e-mail realizado ainda</h3>
@@ -199,9 +204,9 @@ export default function EmailHistoryTable({
       {/* Barra de Paginação */}
       <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-500 dark:text-gray-400 gap-3 bg-gray-50/50 dark:bg-slate-900/30">
         <div>
-          Exibindo <span className="font-bold text-gray-700 dark:text-gray-200">{filteredHistory.length > 0 ? startIndex + 1 : 0}</span> a{' '}
+          Exibindo <span className="font-bold text-gray-700 dark:text-gray-200">{effectiveTotal > 0 ? startIndex + 1 : 0}</span> a{' '}
           <span className="font-bold text-gray-700 dark:text-gray-200">{endIndex}</span> de{' '}
-          <span className="font-bold text-gray-700 dark:text-gray-200">{filteredHistory.length}</span> disparos
+          <span className="font-bold text-gray-700 dark:text-gray-200">{effectiveTotal}</span> disparos
         </div>
         <div className="flex items-center gap-2">
           <button

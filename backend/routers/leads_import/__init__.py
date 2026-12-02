@@ -454,7 +454,7 @@ def get_import_history(
         
     safe_limit = max(1, min(limit, 20))
     total = query.count()
-    imports = query.order_by(desc(models.ContactImportHistory.created_at)).offset(skip).limit(safe_limit).all()
+    imports = query.order_by(desc(models.ContactImportHistory.created_at), desc(models.ContactImportHistory.id)).offset(skip).limit(safe_limit).all()
     return {
         "items": imports,
         "total": total

@@ -42,11 +42,15 @@ from .crm import SalesPipeline, SalesPipelineStage, SalesDeal, CRMProduct
 from .infrastructure import InfrastructureAlertConfig, InfrastructurePeakLog
 from .ai_usage import AIUsageLog
 from .ai_prompt_preset import AIPromptPreset
+from .mcp_server import McpServer
+from .mcp_preset import McpPreset
 
 # This allows importing all models from the models package
 __all__ = [
     "AIPromptPreset",
     "AIUsageLog",
+    "McpServer",
+    "McpPreset",
     "Base",
     "user_clients",
     "User",

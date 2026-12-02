@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import or_
+from sqlalchemy import or_, func, case
 from typing import List, Optional
 import models, schemas
-import csv, io
+import csv, io, math
 from core.deps import get_current_user, get_db, get_validated_client_id
 from config_loader import get_setting
 
@@ -19,12 +19,14 @@ async def get_trigger_messages(
     search_phone: Optional[str] = None,
     filter_ddi: Optional[str] = None,
     filter_ddd: Optional[str] = None,
-    limit: int = 20,
-    skip: int = 0,
+    limit: int = Query(20, ge=1, le=100),
+    skip: int = Query(0, ge=0),
     client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
+    skip = max(0, skip) if isinstance(skip, int) else 0
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 20
     trigger = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.id == trigger_id, models.ScheduledTrigger.client_id == client_id).first()
 
     
@@ -288,7 +290,7 @@ async def get_trigger_messages(
         base_query = db.query(models.MessageStatus).filter(models.MessageStatus.id.in_(subquery))
 
     total = base_query.count()
-    items = base_query.order_by(models.MessageStatus.updated_at.desc()).offset(skip).limit(limit).all()
+    items = base_query.order_by(models.MessageStatus.updated_at.desc(), models.MessageStatus.id.desc()).offset(skip).limit(limit).all()
     
     # Fallback virtual para quando não há registros no MessageStatus (por ex: disparos de funil antigos ou em lote em andamento)
     virtual_items = []
@@ -578,70 +580,217 @@ async def get_trigger_messages(
     return {"items": serialized_items, "counts": counts, "total": total, "failure_reasons": unique_reasons}
 
 @router.get("/{trigger_id}/failures-csv", summary="Exportar Falhas CSV")
-def export_failures_csv(trigger_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    failures = db.query(models.MessageStatus).filter(
+def export_failures_csv(
+    trigger_id: int,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    trigger = db.query(models.ScheduledTrigger).filter(
+        models.ScheduledTrigger.id == trigger_id,
+        models.ScheduledTrigger.client_id == client_id
+    ).first()
+    if not trigger:
+        raise HTTPException(status_code=404, detail="Disparo não encontrado.")
+
+    query = db.query(models.MessageStatus).filter(
         models.MessageStatus.trigger_id == trigger_id,
         models.MessageStatus.status == 'failed',
         or_(
             models.MessageStatus.failure_reason == None,
             ~models.MessageStatus.failure_reason.in_(['BLOCKED_VIA_BUTTON', 'Lista de Exclusão (Bloqueado)'])
         )
-    ).all()
-    if not failures: raise HTTPException(status_code=404, detail="Nenhuma falha encontrada")
+    ).order_by(models.MessageStatus.timestamp.desc(), models.MessageStatus.id.desc())
+    if not query.first():
+        raise HTTPException(status_code=404, detail="Nenhuma falha encontrada")
 
-    output = io.StringIO()
-    writer = csv.writer(output, delimiter=';')
-    writer.writerow(['Telefone', 'Motivo da Falha', 'Data'])
-    for fail in failures:
-        writer.writerow([fail.phone_number, fail.failure_reason or "Erro desconhecido", fail.updated_at.strftime("%d/%m/%Y %H:%M:%S") if fail.updated_at else "-"])
-    
-    output.seek(0)
-    return StreamingResponse(iter([output.getvalue()]), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename=falhas_disparo_{trigger_id}.csv"})
+    from .csv_export_utils import stream_trigger_failures_csv
+    return StreamingResponse(
+        stream_trigger_failures_csv(query),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=falhas_disparo_{trigger_id}.csv"}
+    )
 
 @router.get("/{trigger_id}/failures", summary="Listar Falhas JSON")
-def list_failures_json(trigger_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    failures = db.query(models.MessageStatus).filter(
+def list_failures_json(
+    trigger_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=100),
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 50
+
+    trigger = db.query(models.ScheduledTrigger).filter(
+        models.ScheduledTrigger.id == trigger_id,
+        models.ScheduledTrigger.client_id == client_id
+    ).first()
+    if not trigger:
+        raise HTTPException(status_code=404, detail="Disparo não encontrado.")
+
+    query = db.query(models.MessageStatus).filter(
         models.MessageStatus.trigger_id == trigger_id,
         models.MessageStatus.status == 'failed',
         or_(
             models.MessageStatus.failure_reason == None,
             ~models.MessageStatus.failure_reason.in_(['BLOCKED_VIA_BUTTON', 'Lista de Exclusão (Bloqueado)'])
         )
-    ).all()
-    result = []
+    )
+    total = query.count()
+    failures = (
+        query.order_by(models.MessageStatus.timestamp.desc(), models.MessageStatus.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+
+    items = []
     for f in failures:
-        # Normalizar failure_reason: pode ser booleano True, None ou string
         reason = f.failure_reason
         if reason is None or reason == '' or reason is True or str(reason).lower() in ('true', 'false', 'none'):
             reason = "Erro desconhecido (sem detalhe registrado)"
-        # Usar updated_at individual de cada registro, fallback para timestamp
         dt = f.updated_at or f.timestamp
         time_str = dt.isoformat() if dt else None
-        result.append({"phone": f.phone_number, "reason": str(reason), "time": time_str})
-    return result
+        items.append({"phone": f.phone_number, "reason": str(reason), "time": time_str})
+
+    total_pages = max(1, math.ceil(total / limit)) if limit else 1
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+    }
 
 @router.get("/{aggregator_id}/details", summary="Detalhes do Agregador")
 def get_aggregator_details(aggregator_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     aggregator = db.query(models.ScheduledTrigger).get(aggregator_id)
     if not aggregator: raise HTTPException(status_code=404, detail="Agregador não encontrado")
     if not aggregator.is_bulk: return [aggregator]
-    return db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.client_id == aggregator.client_id, models.ScheduledTrigger.template_name == "HIDDEN_CHILD", models.ScheduledTrigger.funnel_id == aggregator.funnel_id).order_by(models.ScheduledTrigger.updated_at.desc()).limit(200).all()
+    return db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.client_id == aggregator.client_id, models.ScheduledTrigger.template_name == "HIDDEN_CHILD", models.ScheduledTrigger.funnel_id == aggregator.funnel_id).order_by(models.ScheduledTrigger.updated_at.desc(), models.ScheduledTrigger.id.desc()).limit(100).all()
 
-@router.get("/{trigger_id}/children", response_model=List[schemas.ScheduledTrigger], summary="Listar Funis Filhos")
-def list_trigger_children(trigger_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+@router.get("/{trigger_id}/children", summary="Listar Funis Filhos")
+def list_trigger_children(
+    trigger_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    filter_type: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 20
+    filter_type = filter_type.strip().lower() if isinstance(filter_type, str) and filter_type.strip() else "all"
+    status = status.strip().lower() if isinstance(status, str) and status.strip() else "all"
+
     query = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.id == trigger_id)
-    if current_user.role != 'super_admin': query = query.filter(models.ScheduledTrigger.client_id == current_user.client_id)
+    if getattr(current_user, "role", None) != 'super_admin':
+        query = query.filter(models.ScheduledTrigger.client_id == current_user.client_id)
     trigger = query.first()
-    if not trigger: raise HTTPException(status_code=404, detail="Disparo não encontrado.")
-    
-    children = db.query(models.ScheduledTrigger).options(joinedload(models.ScheduledTrigger.funnel)).filter(models.ScheduledTrigger.parent_id == trigger_id).order_by(models.ScheduledTrigger.created_at.desc()).all()
-    for child in children:
-        if child.sent_as is None and child.messages:
-            from sqlalchemy import func
-            first_msg = db.query(models.MessageStatus).filter(models.MessageStatus.trigger_id == child.id).order_by(models.MessageStatus.id).first()
-            if first_msg and first_msg.message_type: child.sent_as = first_msg.message_type
-        child.child_count = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.parent_id == child.id).count()
-        child.interaction_child_count = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.parent_id == child.id, models.ScheduledTrigger.is_interaction == True).count()
-        child.block_child_count = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.parent_id == child.id, models.ScheduledTrigger.skip_block_check == True).count()
-        child.total_private_notes = db.query(models.MessageStatus).filter(models.MessageStatus.trigger_id == child.id, models.MessageStatus.private_note_posted == True).count()
-    return children
+    if not trigger:
+        raise HTTPException(status_code=404, detail="Disparo não encontrado.")
+
+    base_children = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.parent_id == trigger_id)
+
+    # Contadores agregados por tipo no banco
+    counts_row = db.query(
+        func.count(models.ScheduledTrigger.id),
+        func.sum(case((models.ScheduledTrigger.is_followup == True, 1), else_=0)),
+        func.sum(case(((models.ScheduledTrigger.is_interaction == True) & (or_(models.ScheduledTrigger.skip_block_check == False, models.ScheduledTrigger.skip_block_check.is_(None))), 1), else_=0)),
+        func.sum(case((models.ScheduledTrigger.skip_block_check == True, 1), else_=0)),
+    ).filter(models.ScheduledTrigger.parent_id == trigger_id).first()
+
+    counts = {
+        "all": int((counts_row[0] if counts_row else 0) or 0),
+        "followup": int((counts_row[1] if counts_row else 0) or 0),
+        "interaction": int((counts_row[2] if counts_row else 0) or 0),
+        "block": int((counts_row[3] if counts_row else 0) or 0),
+    }
+
+    filtered = base_children.options(joinedload(models.ScheduledTrigger.funnel))
+    if filter_type == "followup":
+        filtered = filtered.filter(models.ScheduledTrigger.is_followup == True)
+    elif filter_type == "interaction":
+        filtered = filtered.filter(
+            models.ScheduledTrigger.is_interaction == True,
+            or_(models.ScheduledTrigger.skip_block_check == False, models.ScheduledTrigger.skip_block_check.is_(None))
+        )
+    elif filter_type == "block":
+        filtered = filtered.filter(models.ScheduledTrigger.skip_block_check == True)
+
+    if status and status != "all":
+        if status == "cancelled":
+            filtered = filtered.filter(func.lower(models.ScheduledTrigger.status).in_(["cancelled", "canceled"]))
+        else:
+            filtered = filtered.filter(func.lower(models.ScheduledTrigger.status) == status)
+
+    total = filtered.count()
+    children = (
+        filtered.order_by(models.ScheduledTrigger.created_at.desc(), models.ScheduledTrigger.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+
+    if children:
+        child_ids = [c.id for c in children]
+
+        # Batch 1: contagens de netos por parent_id
+        grandchild_rows = db.query(
+            models.ScheduledTrigger.parent_id,
+            func.count(models.ScheduledTrigger.id),
+            func.sum(case((models.ScheduledTrigger.is_interaction == True, 1), else_=0)),
+            func.sum(case((models.ScheduledTrigger.skip_block_check == True, 1), else_=0)),
+        ).filter(models.ScheduledTrigger.parent_id.in_(child_ids)).group_by(models.ScheduledTrigger.parent_id).all()
+        grandchild_map = {
+            pid: (int(cnt or 0), int(icnt or 0), int(bcnt or 0))
+            for pid, cnt, icnt, bcnt in grandchild_rows
+        }
+
+        # Batch 2: private notes por trigger_id
+        notes_rows = db.query(
+            models.MessageStatus.trigger_id,
+            func.count(models.MessageStatus.id)
+        ).filter(
+            models.MessageStatus.trigger_id.in_(child_ids),
+            models.MessageStatus.private_note_posted == True
+        ).group_by(models.MessageStatus.trigger_id).all()
+        notes_map = {tid: int(cnt or 0) for tid, cnt in notes_rows}
+
+        # Batch 3: primeiro message_type por trigger_id quando sent_as is None
+        need_sent_as_ids = [c.id for c in children if c.sent_as is None]
+        first_msg_type_map = {}
+        if need_sent_as_ids:
+            first_ids_subq = db.query(
+                models.MessageStatus.trigger_id,
+                func.min(models.MessageStatus.id).label("min_id")
+            ).filter(models.MessageStatus.trigger_id.in_(need_sent_as_ids)).group_by(models.MessageStatus.trigger_id).all()
+            min_ids = [mid for _, mid in first_ids_subq if mid]
+            if min_ids:
+                msgs = db.query(models.MessageStatus.trigger_id, models.MessageStatus.message_type).filter(
+                    models.MessageStatus.id.in_(min_ids)
+                ).all()
+                first_msg_type_map = {tid: mtype for tid, mtype in msgs if mtype}
+
+        for child in children:
+            if child.sent_as is None and child.id in first_msg_type_map:
+                child.sent_as = first_msg_type_map[child.id]
+            cnt, icnt, bcnt = grandchild_map.get(child.id, (0, 0, 0))
+            child.child_count = cnt
+            child.interaction_child_count = icnt
+            child.block_child_count = bcnt
+            child.total_private_notes = notes_map.get(child.id, 0)
+
+    serialized_items = [schemas.ScheduledTrigger.model_validate(c).model_dump() for c in children]
+    total_pages = max(1, math.ceil(total / limit)) if limit else 1
+    return {
+        "items": serialized_items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "counts": counts,
+    }

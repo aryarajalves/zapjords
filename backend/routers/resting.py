@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 from core.deps import get_db, get_current_user, get_validated_client_id
@@ -7,6 +7,8 @@ from models import RestingContact, User, MessageStatus, ScheduledTrigger
 from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime, timedelta
+import math
+import re
 
 router = APIRouter(prefix="/resting", tags=["Resting Contacts"])
 
@@ -41,34 +43,96 @@ class BulkUnrestRequest(BaseModel):
 class BulkRestRequest(BaseModel):
     contacts: List[RestingContactCreate]
 
-@router.get("/", response_model=List[RestingContactResponse])
+class RestingContactPaginatedResponse(BaseModel):
+    items: List[RestingContactResponse]
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+    reasons: List[str] = []
+
+@router.get("/", response_model=RestingContactPaginatedResponse)
 def list_resting_contacts(
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=2000),
+    reason: Optional[str] = Query(None, max_length=200),
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db),
     client_id: int = Depends(get_validated_client_id)
 ):
     """
-    List all active resting contacts for the active client (inherited if in a project).
+    List active resting contacts for the active client (inherited if in a project) with pagination and filters.
     """
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 50
+    search = search if isinstance(search, str) else None
+    reason = reason if isinstance(reason, str) else None
+
     now = datetime.utcnow()
-    
-    # Check if client belongs to a project
     from models import Client
     client = db.query(Client).filter(Client.id == client_id).first()
-    
+
     if client and client.project_id:
         sibling_clients = db.query(Client.id).filter(Client.project_id == client.project_id).all()
         client_ids = [c.id for c in sibling_clients]
-        contacts = db.query(RestingContact).filter(
-            RestingContact.client_id.in_(client_ids),
-            RestingContact.expires_at > now
-        ).order_by(RestingContact.created_at.desc()).all()
+        base_filter = RestingContact.client_id.in_(client_ids)
     else:
-        contacts = db.query(RestingContact).filter(
-            RestingContact.client_id == client_id,
-            RestingContact.expires_at > now
-        ).order_by(RestingContact.created_at.desc()).all()
-    return contacts
+        base_filter = RestingContact.client_id == client_id
+
+    query = db.query(RestingContact).filter(base_filter, RestingContact.expires_at > now)
+
+    if reason and reason.strip():
+        query = query.filter(RestingContact.reason.ilike(f"%{reason.strip()}%"))
+
+    if search and search.strip():
+        clean_search = search.strip()
+        if re.search(r"[\n, ]", clean_search):
+            tokens = [re.sub(r"\D", "", t) for t in re.split(r"[\n, ]+", clean_search) if t.strip()]
+            tokens = [t for t in tokens if t][:50]
+            if tokens:
+                phone_conds = []
+                for t in tokens:
+                    suf = t[-8:] if len(t) >= 8 else t
+                    phone_conds.append(RestingContact.phone.like(f"%{suf}"))
+                query = query.filter(or_(*phone_conds))
+        else:
+            term = f"%{clean_search}%"
+            conds = [
+                RestingContact.reason.ilike(term),
+                RestingContact.name.ilike(term),
+                RestingContact.phone.ilike(term),
+            ]
+            digits = re.sub(r"\D", "", clean_search)
+            if len(digits) >= 8:
+                conds.append(RestingContact.phone.like(f"%{digits[-8:]}"))
+            query = query.filter(or_(*conds))
+
+    total = query.count()
+    items = (
+        query.order_by(RestingContact.created_at.desc(), RestingContact.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+
+    reason_rows = (
+        db.query(RestingContact.reason)
+        .filter(base_filter, RestingContact.expires_at > now, RestingContact.reason.isnot(None), RestingContact.reason != "")
+        .distinct()
+        .all()
+    )
+    reasons = sorted({r[0].strip() for r in reason_rows if r and r[0] and r[0].strip()})
+    total_pages = max(1, math.ceil(total / limit)) if limit else 1
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "reasons": reasons,
+    }
 
 @router.post("/", response_model=RestingContactResponse, status_code=status.HTTP_201_CREATED)
 def rest_contact(

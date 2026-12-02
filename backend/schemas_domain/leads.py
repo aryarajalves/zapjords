@@ -142,3 +142,6 @@ class HotLeadUpdate(BaseModel):
 class HotLeadListResponse(BaseModel):
     items: List[HotLead]
     total: int
+    page: int = 1
+    limit: int = 18
+    total_pages: int = 1

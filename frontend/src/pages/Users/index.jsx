@@ -48,6 +48,8 @@ const Users = () => {
         userData,
         setUserData,
         filteredUsers,
+        usersTotal,
+        invitationsTotal,
         fetchUsers,
         fetchClients,
         fetchInvitations,
@@ -119,6 +121,7 @@ const Users = () => {
                             handleClearSelection={handleClearSelection}
                             confirmBulkDelete={confirmBulkDelete}
                             totalEligibleUsers={totalEligibleUsers}
+                            totalItems={usersTotal}
                         />
                     )}
                 </>
@@ -137,6 +140,7 @@ const Users = () => {
                             setCurrentPage={setInviteCurrentPage}
                             itemsPerPage={inviteItemsPerPage}
                             setItemsPerPage={setInviteItemsPerPage}
+                            totalItems={invitationsTotal}
                         />
                     )}
                 </>

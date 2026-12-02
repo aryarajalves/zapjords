@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FiShare2, FiUser, FiMessageSquare, FiEdit2, FiCheck, FiX, FiLoader } from 'react-icons/fi';
+import { FiShare2, FiUser, FiMessageSquare, FiEdit2, FiCheck, FiX, FiLoader, FiKey } from 'react-icons/fi';
 import { BsJournalText } from 'react-icons/bs';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
@@ -14,6 +14,7 @@ export default function ContactProfileCard({
     getFirstName,
     onShareContact,
     onOpenSendTemplate,
+    onOpenMcpAccess,
     userMessagesCount = 0,
     agentMessagesCount = 0,
     totalMessagesCount = 0,
@@ -233,9 +234,9 @@ export default function ContactProfileCard({
                 </div>
             </div>
 
-            {/* Ações Rápidas do Contato (Template e Compartilhar) */}
-            {(onOpenSendTemplate || onShareContact) && (
-                <div className="pt-2 flex items-center justify-center gap-6">
+            {/* Ações Rápidas do Contato (Template, Acessos MCP e Compartilhar) */}
+            {(onOpenSendTemplate || onOpenMcpAccess || onShareContact) && (
+                <div className="pt-2 flex items-center justify-center gap-5">
                     {onOpenSendTemplate && (
                         <button
                             type="button"
@@ -248,6 +249,21 @@ export default function ContactProfileCard({
                                 <BsJournalText size={16} />
                             </div>
                             <span className="text-xs font-semibold">Template</span>
+                        </button>
+                    )}
+
+                    {onOpenMcpAccess && (
+                        <button
+                            type="button"
+                            data-testid="contact-profile-mcp-access-btn"
+                            onClick={onOpenMcpAccess}
+                            className="flex flex-col items-center gap-1 text-gray-700 dark:text-gray-300 hover:text-indigo-500 dark:hover:text-indigo-400 group transition-all cursor-pointer"
+                            title="Criar acessos nas plataformas via MCP e entregar na conversa"
+                        >
+                            <div className="w-10 h-10 rounded-full bg-indigo-500/10 dark:bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 shadow-sm transition-all">
+                                <FiKey size={16} />
+                            </div>
+                            <span className="text-xs font-semibold">Acessos</span>
                         </button>
                     )}
 

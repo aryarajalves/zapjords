@@ -110,6 +110,16 @@ test_*.db
 Thumbs.db
 desktop.ini
 
+# === Uploads, Imports e Logs Locais do Backend (não devem ir na imagem) ===
+backend/static/uploads/
+backend/static/imports/
+backend/static/dist/
+backend/logs/
+**/logs/
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+
 # === Manter frontend/dist obrigatório para a imagem API ===
 !frontend/dist/
 !frontend/dist/**

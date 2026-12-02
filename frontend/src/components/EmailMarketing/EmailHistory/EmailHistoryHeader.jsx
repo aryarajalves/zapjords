@@ -33,7 +33,6 @@ export default function EmailHistoryHeader({
             <option value={20}>20 disparos</option>
             <option value={50}>50 disparos</option>
             <option value={100}>100 disparos</option>
-            <option value={200}>200 disparos</option>
           </select>
         </div>
 

@@ -17,6 +17,7 @@ import ExportConversationModal from '../Modals/ExportConversationModal';
 import AddChatToCrmModal from '../Modals/AddChatToCrmModal';
 import BulkPipelineModal from '../Modals/BulkPipelineModal';
 import BulkTemplateModal from '../Modals/BulkTemplateModal';
+import McpAccessModal from '../Modals/McpAccessModal';
 
 export default function ChatModals({
     engine,
@@ -27,6 +28,8 @@ export default function ChatModals({
     chatOps,
     showTemplateModal,
     setShowTemplateModal,
+    showMcpAccessModal,
+    setShowMcpAccessModal,
     retryTemplateMessage,
     setRetryTemplateMessage,
     isMaximizedInputOpen,
@@ -175,6 +178,16 @@ export default function ChatModals({
                         engine.setConversations(prev => prev.map(c => c.id === selectedConvo.id ? { ...c, unread_count: 0 } : c));
                     }
                 }}
+            />
+
+            <McpAccessModal
+                isOpen={showMcpAccessModal}
+                onClose={() => setShowMcpAccessModal(false)}
+                selectedConvo={selectedConvo}
+                activeClient={activeClient}
+                timeLeft24h={engine.timeLeft24h}
+                onFillChatInput={(txt) => engine.setNewMessage && engine.setNewMessage(txt)}
+                onRefreshMessages={() => engine.fetchMessages && selectedConvo && engine.fetchMessages(selectedConvo.id)}
             />
 
             {selectedConvo && (

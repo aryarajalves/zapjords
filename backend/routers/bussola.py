@@ -21,6 +21,12 @@ class TestBussolaRequest(BaseModel):
     api_key: Optional[str] = Field(None, description="Chave de API externa da Bússola (opcional se já salva)")
     role: Optional[str] = Field("client", description="Papel do usuário no convite de teste (client ou admin)")
     validity_type: Optional[str] = Field("never", description="Validade do convite de teste (never, 24h, 48h, 72h)")
+    access_days: Optional[int] = Field(None, description="Dias de acesso à IA após o cadastro (null = vitalício)")
+    request_limit_mode: Optional[str] = Field("strict", description="Modo de limite da IA (strict ou quota_then_daily)")
+    max_total_requests: Optional[int] = Field(None, description="Limite máximo total / franquia inicial da IA")
+    daily_request_limit: Optional[int] = Field(None, description="Limite diário de leituras com IA")
+    allow_multiple_profiles: Optional[bool] = Field(False, description="Permitir cadastrar múltiplas pessoas")
+    max_extra_profiles: Optional[int] = Field(None, description="Máximo de perfis extras permitidos")
 
 @router.post("/settings/test-bussola-connection")
 @router.post("/test-bussola-connection")
@@ -60,6 +66,12 @@ async def handle_test_bussola_connection(
         api_url,
         api_key,
         role=payload.role or "client",
-        validity_type=payload.validity_type or "never"
+        validity_type=payload.validity_type or "never",
+        access_days=payload.access_days,
+        request_limit_mode=payload.request_limit_mode or "strict",
+        max_total_requests=payload.max_total_requests,
+        daily_request_limit=payload.daily_request_limit,
+        allow_multiple_profiles=bool(payload.allow_multiple_profiles),
+        max_extra_profiles=payload.max_extra_profiles,
     )
     return result

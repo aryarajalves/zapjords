@@ -114,7 +114,7 @@ describe('HistoryModal Component', () => {
     expect(screen.getByText(/1 registro\(s\)/i)).toBeInTheDocument();
   });
 
-  it('filtra por entrega no WhatsApp (Chegou no Privado) e por data de recebimento', () => {
+  it('dispara callbacks de filtro por entrega no WhatsApp e por data de recebimento para o servidor', () => {
     const mockItems = [
       {
         id: 1,
@@ -141,11 +141,24 @@ describe('HistoryModal Component', () => {
         whatsapp_delivery: { status: 'delivered', delivered: true, label: 'Template entregue no privado' },
       },
     ];
+    const setDeliveryFilter = vi.fn();
+    const setDateFilter = vi.fn();
 
     render(
       <HistoryModal
         {...defaultProps}
         webhookHistory={mockItems}
+        historyPagination={{
+          total: 3,
+          totalPages: 1,
+          eventTypes: ['compra_aprovada'],
+          deliveryFilter: '',
+          setDeliveryFilter,
+          dateFilter: '',
+          setDateFilter,
+          stressTestFilter: false,
+          setStressTestFilter: vi.fn(),
+        }}
       />
     );
 
@@ -153,11 +166,11 @@ describe('HistoryModal Component', () => {
 
     const deliverySelect = screen.getByLabelText('Filtrar por entrega no WhatsApp');
     fireEvent.change(deliverySelect, { target: { value: 'delivered' } });
-    expect(screen.getByText(/2 registro\(s\)/i)).toBeInTheDocument();
+    expect(setDeliveryFilter).toHaveBeenCalledWith('delivered');
 
     const dateInput = screen.getByLabelText('Filtrar por data de recebimento');
     fireEvent.change(dateInput, { target: { value: '2026-11-15' } });
-    expect(screen.getByText(/1 registro\(s\)/i)).toBeInTheDocument();
+    expect(setDateFilter).toHaveBeenCalledWith('2026-11-15');
     expect(defaultProps.fetchHistory).toHaveBeenCalledWith('int-123', '', '', false, '2026-11-15');
   });
 });

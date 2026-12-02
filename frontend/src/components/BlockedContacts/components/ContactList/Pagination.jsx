@@ -19,15 +19,14 @@ export default function Pagination({
                 <select
                     value={itemsPerPage}
                     onChange={(e) => {
-                        setItemsPerPage(e.target.value === 'all' ? 'all' : Number(e.target.value));
+                        setItemsPerPage(Number(e.target.value));
                         setCurrentPage(1);
                     }}
                     className="bg-white/5 dark:bg-gray-800 border border-white/10 rounded-lg text-xs py-1 px-2 outline-none focus:ring-2 focus:ring-red-500"
                 >
+                    <option value={20}>20 por página</option>
                     <option value={50}>50 por página</option>
                     <option value={100}>100 por página</option>
-                    <option value={1000}>1000 por página</option>
-                    <option value="all">Mostrar Tudo</option>
                 </select>
             </div>
             

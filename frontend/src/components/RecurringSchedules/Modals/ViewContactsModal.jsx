@@ -21,9 +21,9 @@ export function ViewContactsModal({
         setCurrentPage,
         pageSize,
         setPageSize,
-        contacts,
-        activeContacts,
-        excludedContacts,
+        totalGeneral,
+        activeCount,
+        excludedCount,
         totalFiltered,
         totalPages,
         displayedContacts,
@@ -57,9 +57,9 @@ export function ViewContactsModal({
                 <ViewContactsFilterBar
                     filterType={filterType}
                     setFilterType={setFilterType}
-                    contactsCount={contacts.length}
-                    activeCount={activeContacts.length}
-                    excludedCount={excludedContacts.length}
+                    contactsCount={totalGeneral}
+                    activeCount={activeCount}
+                    excludedCount={excludedCount}
                     pageSize={pageSize}
                     setPageSize={setPageSize}
                     interactionFilter={interactionFilter}
@@ -80,7 +80,7 @@ export function ViewContactsModal({
                     totalPages={totalPages}
                     displayedCount={displayedContacts.length}
                     totalFiltered={totalFiltered}
-                    totalGeneral={contacts.length}
+                    totalGeneral={totalGeneral}
                     onClose={onClose}
                     onSave={handleSave}
                     hasChanges={hasChanges}

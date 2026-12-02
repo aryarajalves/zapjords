@@ -1,12 +1,14 @@
 from typing import List, Optional
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Header, status
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
 from sqlalchemy.orm import Session
 
-from core.deps import get_db
+from core.deps import get_db, get_validated_client_id
 from core.permissions import require_user
 from models.auth import User
 from models.crm import SalesPipeline, SalesPipelineStage
+import schemas_domain.crm as schemas_crm
+from services.crm_modules.crm_board_service import list_stage_deals_paginated
 from core.logger import setup_logger
 
 logger = setup_logger("router_crm_stage_order")
@@ -75,3 +77,23 @@ def reorder_stages(
         "pipeline_id": pipeline_id,
         "stage_ids": payload.stage_ids
     }
+
+
+@router.get("/stages/{stage_id}/deals", response_model=schemas_crm.StageDealsPageResponse)
+def get_stage_deals_paginated(
+    stage_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=100),
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_user)
+):
+    """Lista deals de uma coluna específica do Kanban com paginação real no banco."""
+    return list_stage_deals_paginated(
+        db=db,
+        client_id=client_id,
+        stage_id=stage_id,
+        page=page,
+        limit=limit,
+        current_user=current_user,
+    )

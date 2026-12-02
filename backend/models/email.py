@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON, Index
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from datetime import datetime, timezone
@@ -54,6 +54,12 @@ class EmailTemplate(Base):
     bussola_invite_role = Column(String, default="client")
     bussola_validity_type = Column(String, default="never")
     bussola_custom_api_key = Column(String, nullable=True)
+    bussola_access_days = Column(Integer, nullable=True, default=None)
+    bussola_request_limit_mode = Column(String, default="strict")
+    bussola_max_total_requests = Column(Integer, nullable=True, default=None)
+    bussola_daily_request_limit = Column(Integer, nullable=True, default=None)
+    bussola_allow_multiple_profiles = Column(Boolean, default=False)
+    bussola_max_extra_profiles = Column(Integer, nullable=True, default=None)
 
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -61,6 +67,9 @@ class EmailTemplate(Base):
 
 class EmailDispatch(Base):
     __tablename__ = "email_dispatches"
+    __table_args__ = (
+        Index("ix_email_dispatches_client_created", "client_id", "created_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -88,6 +97,9 @@ class EmailDispatch(Base):
 
 class EmailInbound(Base):
     __tablename__ = "email_inbounds"
+    __table_args__ = (
+        Index("ix_email_inbounds_client_created", "client_id", "created_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -132,6 +144,11 @@ class EmailFunnel(Base):
 
 class EmailFunnelExecution(Base):
     __tablename__ = "email_funnel_executions"
+    __table_args__ = (
+        Index("ix_email_funnel_exec_status_sched", "status", "scheduled_for"),
+        Index("ix_email_funnel_exec_client_funnel_status", "client_id", "funnel_id", "status"),
+        Index("ix_email_funnel_exec_client_created", "client_id", "created_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -141,13 +158,13 @@ class EmailFunnelExecution(Base):
     contact_email = Column(String(255), nullable=False, index=True)
     contact_name = Column(String(255), nullable=True)
     current_step_index = Column(Integer, default=0, nullable=False)
-    status = Column(String(50), default="active", nullable=False)  # 'active', 'waiting_delay', 'completed', 'stopped_tag', 'stopped_purchase', 'cancelled', 'failed'
+    status = Column(String(50), default="active", nullable=False, index=True)  # 'active', 'waiting_delay', 'completed', 'stopped_tag', 'stopped_purchase', 'cancelled', 'failed'
     
     scheduled_for = Column(DateTime, nullable=True, index=True)
     history = Column(JSON, nullable=True, default=list)
     stop_reason = Column(String(255), nullable=True)
 
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     funnel = relationship("EmailFunnel", back_populates="executions")

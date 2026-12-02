@@ -156,12 +156,18 @@ async def get_or_create_conversation(
     clean_phone = "".join(filter(str.isdigit, str(phone)))
     last8 = clean_phone[-8:] if len(clean_phone) >= 8 else clean_phone
 
-    all_convos = db.query(models.ChatConversation).filter(
-        models.ChatConversation.client_id == client_id
+    from sqlalchemy import or_
+    phone_filters = [models.ChatConversation.phone == clean_phone]
+    if len(clean_phone) >= 8:
+        phone_filters.append(models.ChatConversation.phone.like(f"%{last8}"))
+
+    candidate_convos = db.query(models.ChatConversation).filter(
+        models.ChatConversation.client_id == client_id,
+        or_(*phone_filters)
     ).all()
 
     convo = None
-    for c in all_convos:
+    for c in candidate_convos:
         c_phone_digits = "".join(filter(str.isdigit, str(c.phone or "")))
         if c_phone_digits == clean_phone or (len(c_phone_digits) >= 8 and c_phone_digits[-8:] == last8):
             convo = c
@@ -226,7 +232,7 @@ async def list_conversations(
     pipeline_stage_id: Optional[int] = None,
     order_by: str = "recent",
     page: int = Query(1, ge=1),
-    limit: int = Query(20, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     client_id: int = Depends(get_client_id),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -235,6 +241,8 @@ async def list_conversations(
         page = 1
     if not isinstance(limit, int):
         limit = 20
+    page = max(1, page)
+    limit = max(1, min(limit, 100))
 
     if not client_id:
         raise HTTPException(status_code=400, detail="Client ID não fornecido.")
@@ -265,59 +273,75 @@ async def list_conversations(
         order_by=order_by
     )
 
-    conversations = query.all()
-
-    from services.chat_label_service import filter_conversations_by_labels
-    conversations = filter_conversations_by_labels(
-        conversations=conversations,
-        label=label,
-        labels=labels,
-        include_labels=include_labels,
-        label_mode=label_mode,
-        label_op=label_op,
-        exclude_labels=exclude_labels,
-        exclude_label_op=exclude_label_op
-    )
-
     blocked_suffixes, resting_map = get_blocked_and_resting_data(db, client_id)
     active_funnels_map = get_active_funnels_map(db, client_id)
     current_user_id = getattr(current_user, "id", None)
 
-    result = []
-    for c in conversations:
-        if unread_only and get_user_unread_count(c, current_user_id) <= 0:
-            continue
+    has_post_sql_filters = any([
+        label, labels, include_labels, exclude_labels, block_status, unread_only
+    ]) or (order_by == "unread_desc")
 
-        block_type, resting_until = get_block_info(c.phone, blocked_suffixes, resting_map)
-
-        if block_status:
-            if block_status in ('unblocked', 'not_blocked'):
-                if block_type == 'blocked':
-                    continue
-            elif block_type != block_status:
-                continue
-
-        result.append(
+    if not has_post_sql_filters:
+        total_count = query.count()
+        page_convos = query.offset((page - 1) * limit).limit(limit).all()
+        paginated_result = [
             _format_conversation_dict(
                 c, blocked_suffixes, resting_map, active_funnels_map,
                 current_user_id=current_user_id
             )
+            for c in page_convos
+        ]
+    else:
+        conversations = query.all()
+
+        from services.chat_label_service import filter_conversations_by_labels
+        conversations = filter_conversations_by_labels(
+            conversations=conversations,
+            label=label,
+            labels=labels,
+            include_labels=include_labels,
+            label_mode=label_mode,
+            label_op=label_op,
+            exclude_labels=exclude_labels,
+            exclude_label_op=exclude_label_op
         )
 
-    if order_by == "unread_desc":
-        result.sort(
-            key=lambda item: (
-                bool(item.get("pinned")),
-                int(item.get("unread_count") or 0),
-                item.get("last_message_at") or ""
-            ),
-            reverse=True
-        )
+        result = []
+        for c in conversations:
+            if unread_only and get_user_unread_count(c, current_user_id) <= 0:
+                continue
 
-    total_count = len(result)
-    start_idx = (page - 1) * limit
-    end_idx = start_idx + limit
-    paginated_result = result[start_idx:end_idx]
+            block_type, resting_until = get_block_info(c.phone, blocked_suffixes, resting_map)
+
+            if block_status:
+                if block_status in ('unblocked', 'not_blocked'):
+                    if block_type == 'blocked':
+                        continue
+                elif block_type != block_status:
+                    continue
+
+            result.append(
+                _format_conversation_dict(
+                    c, blocked_suffixes, resting_map, active_funnels_map,
+                    current_user_id=current_user_id
+                )
+            )
+
+        if order_by == "unread_desc":
+            result.sort(
+                key=lambda item: (
+                    bool(item.get("pinned")),
+                    int(item.get("unread_count") or 0),
+                    item.get("last_message_at") or "",
+                    int(item.get("id") or 0),
+                ),
+                reverse=True
+            )
+
+        total_count = len(result)
+        start_idx = (page - 1) * limit
+        end_idx = start_idx + limit
+        paginated_result = result[start_idx:end_idx]
 
     # Enriquecer com contact_labels da Aba de Contatos (webhook_leads) para as conversas da página atual
     phones_on_page = [item.get("phone") for item in paginated_result if item.get("phone")]

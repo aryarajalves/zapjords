@@ -3,9 +3,12 @@ import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { handleMediaUploadHelper } from '../../utils/templateCreatorUtils';
+import { parseMetaDeleteCooldownSeconds } from '../../utils/templateUtils';
 
 export function useTemplateFormData({ activeClient, fetchTemplates, onSuccess }) {
   const [loading, setLoading] = useState(false);
+  const [submitCooldownSeconds, setSubmitCooldownSeconds] = useState(0);
+  const [cooldownTemplateName, setCooldownTemplateName] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [buttonIndexToRemove, setButtonIndexToRemove] = useState(null);
   const [isRemoveButtonModalOpen, setIsRemoveButtonModalOpen] = useState(false);
@@ -150,6 +153,7 @@ export function useTemplateFormData({ activeClient, fetchTemplates, onSuccess })
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
+    if (submitCooldownSeconds > 0) return;
 
     console.log('🚀 [TEMPLATE_CREATOR] Submetendo formulário:', formData);
 
@@ -203,6 +207,11 @@ export function useTemplateFormData({ activeClient, fetchTemplates, onSuccess })
         console.error('❌ [TEMPLATE_CREATOR] Erro no servidor:', err);
         toast.dismiss(loadingToast);
         toast.error(err.detail || 'Erro ao processar template na Meta');
+        const cooldown = parseMetaDeleteCooldownSeconds(err.detail);
+        if (cooldown > 0) {
+          setSubmitCooldownSeconds(cooldown);
+          setCooldownTemplateName(formData.name);
+        }
       }
     } catch (error) {
       console.error(error);
@@ -223,9 +232,31 @@ export function useTemplateFormData({ activeClient, fetchTemplates, onSuccess })
     toast.success('Texto corrigido para o formato da Meta!');
   };
 
+  useEffect(() => {
+    if (submitCooldownSeconds <= 0) return undefined;
+    const timer = setInterval(() => {
+      setSubmitCooldownSeconds((prev) => {
+        if (prev <= 1) {
+          toast.success('Já é possível enviar o template novamente para aprovação!');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [submitCooldownSeconds > 0]);
+
+  useEffect(() => {
+    if (cooldownTemplateName && formData.name !== cooldownTemplateName) {
+      setSubmitCooldownSeconds(0);
+      setCooldownTemplateName('');
+    }
+  }, [formData.name, cooldownTemplateName]);
+
   return {
     loading,
     setLoading,
+    submitCooldownSeconds,
     editingId,
     setEditingId,
     buttonIndexToRemove,

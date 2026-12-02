@@ -12,6 +12,7 @@ import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { useClient } from '../../../../contexts/ClientContext';
+import BussolaInviteAdvancedFields from './BussolaInviteAdvancedFields';
 
 const VALIDITY_OPTIONS = [
   { value: 'never', label: 'Vitalício (Sem expirar - Padrão)' },
@@ -20,7 +21,13 @@ const VALIDITY_OPTIONS = [
   { value: '72h', label: '72 Horas (3 dias)' },
 ];
 
-export default function BussolaInviteSection({ mapping, mIndex, updateMapping, compact = false }) {
+export default function BussolaInviteSection({
+  mapping,
+  mIndex,
+  updateMapping,
+  compact = false,
+  showAdvancedLimits = true,
+}) {
   const { activeClient } = useClient();
   const isAutoInvite = Boolean(mapping.bussola_auto_create_invite);
   const currentRole = mapping.bussola_invite_role || 'client';
@@ -33,17 +40,30 @@ export default function BussolaInviteSection({ mapping, mIndex, updateMapping, c
     setTestResult(null);
 
     try {
+      const testPayload = {
+        api_url: null,
+        api_key: null,
+        role: currentRole,
+        validity_type: currentValidity,
+      };
+
+      if (showAdvancedLimits) {
+        testPayload.access_days = mapping.bussola_access_days ?? null;
+        testPayload.request_limit_mode = mapping.bussola_request_limit_mode || 'strict';
+        testPayload.max_total_requests = mapping.bussola_max_total_requests ?? null;
+        testPayload.daily_request_limit = mapping.bussola_daily_request_limit ?? null;
+        testPayload.allow_multiple_profiles = Boolean(mapping.bussola_allow_multiple_profiles);
+        testPayload.max_extra_profiles = mapping.bussola_allow_multiple_profiles
+          ? (mapping.bussola_max_extra_profiles ?? null)
+          : null;
+      }
+
       const res = await fetchWithAuth(
         `${API_URL}/settings/test-bussola-connection`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            api_url: null,
-            api_key: null,
-            role: currentRole,
-            validity_type: currentValidity,
-          }),
+          body: JSON.stringify(testPayload),
         },
         activeClient?.id
       );
@@ -161,6 +181,15 @@ export default function BussolaInviteSection({ mapping, mIndex, updateMapping, c
                 </p>
               </div>
             </div>
+
+            {showAdvancedLimits && (
+              <BussolaInviteAdvancedFields
+                mapping={mapping}
+                mIndex={mIndex}
+                updateMapping={updateMapping}
+                compact={compact}
+              />
+            )}
 
             {/* Botão e Feedback de Teste de Geração de Convite */}
             <div className="pt-2 border-t border-amber-500/10 space-y-2.5">

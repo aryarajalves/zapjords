@@ -137,17 +137,38 @@ export function useChatMessagesFetch({
 
     setIsLoadingMoreMessages(true);
     try {
-      const res = await fetchWithAuth(
-        `${API_URL}/chat/conversations/${selectedConvo.id}/messages?limit=0`,
-        {},
-        activeClient.id
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.length > 0) {
-          setMessages(data);
-          setHasMoreMessages(false);
-        }
+      const pageSize = 100;
+      const maxPages = 100;
+      const seenIds = new Set();
+      const chunks = [];
+      let beforeId = null;
+
+      for (let i = 0; i < maxPages; i++) {
+        const cursorParam = beforeId ? `&before_id=${beforeId}` : '';
+        const res = await fetchWithAuth(
+          `${API_URL}/chat/conversations/${selectedConvo.id}/messages?limit=${pageSize}${cursorParam}`,
+          {},
+          activeClient.id
+        );
+        if (!res.ok) break;
+        const chunk = await res.json();
+        if (!Array.isArray(chunk) || chunk.length === 0) break;
+
+        const uniqueChunk = chunk.filter(m => {
+          if (seenIds.has(m.id)) return false;
+          seenIds.add(m.id);
+          return true;
+        });
+        if (uniqueChunk.length === 0) break;
+
+        chunks.unshift(...uniqueChunk);
+        beforeId = uniqueChunk[0].id;
+        if (chunk.length < pageSize) break;
+      }
+
+      if (chunks.length > 0) {
+        setMessages(chunks);
+        setHasMoreMessages(false);
       }
     } catch (err) {
       console.error("Erro ao carregar todas as mensagens:", err);

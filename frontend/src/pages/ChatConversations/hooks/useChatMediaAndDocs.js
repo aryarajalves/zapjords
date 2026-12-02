@@ -19,19 +19,38 @@ export function useChatMediaAndDocs({ activeClient, selectedConvo, setPrivateNot
   const [mediaData, setMediaData] = useState(INITIAL_MEDIA_DATA);
   const [isLoadingMedia, setIsLoadingMedia] = useState(false);
 
-  const loadConversationMedia = async (convoId) => {
+  const loadConversationMedia = async (convoId, { tab = null, page = 1, limit = 20 } = {}) => {
     if (!activeClient?.id || !convoId) return;
     setIsLoadingMedia(true);
     try {
-      const res = await fetchWithAuth(`${API_URL}/chat/conversations/${convoId}/media-and-docs`, {}, activeClient.id);
+      const params = new URLSearchParams();
+      if (tab) {
+        params.append('tab', tab);
+        params.append('page', String(page));
+        params.append('limit', String(limit));
+      }
+      const qs = params.toString();
+      const url = `${API_URL}/chat/conversations/${convoId}/media-and-docs${qs ? `?${qs}` : ''}`;
+      const res = await fetchWithAuth(url, {}, activeClient.id);
       if (res.ok) {
         const data = await res.json();
-        setMediaData(data);
-      } else {
+        if (tab) {
+          setMediaData(prev => ({
+            ...prev,
+            ...data,
+            media: tab === 'media' ? (data.media || []) : (prev.media || []),
+            docs: tab === 'docs' ? (data.docs || []) : (prev.docs || []),
+            links: tab === 'links' ? (data.links || []) : (prev.links || []),
+            notes: tab === 'notes' ? (data.notes || []) : (prev.notes || []),
+          }));
+        } else {
+          setMediaData(data);
+        }
+      } else if (!tab) {
         setMediaData(INITIAL_MEDIA_DATA);
       }
     } catch (err) {
-      setMediaData(INITIAL_MEDIA_DATA);
+      if (!tab) setMediaData(INITIAL_MEDIA_DATA);
     } finally {
       setIsLoadingMedia(false);
     }

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from core.deps import get_db, get_current_user, get_validated_client_id
 from models import AppConfig, User, Client
@@ -317,8 +317,8 @@ async def update_settings(
 
 @router.get("/contacts")
 def fetch_synced_contacts(
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
     x_client_id: int = Depends(get_validated_client_id),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -327,6 +327,7 @@ def fetch_synced_contacts(
     Busca os contatos salvos na tabela customizada do cliente com paginação.
     Retorna todos os campos disponíveis, incluindo google_meet_link e meeting_at.
     """
+    skip, limit = (max(0, skip) if isinstance(skip, int) else 0), (max(1, min(limit, 100)) if isinstance(limit, int) else 20)
     # O nome da tabela pode ser customizado via SYNC_CONTACTS_TABLE
     from config_loader import get_setting
     sync_table_raw = get_setting("SYNC_CONTACTS_TABLE", "contatos_monitorados", client_id=x_client_id)
@@ -345,7 +346,7 @@ def fetch_synced_contacts(
             SELECT phone, name, inbox_id, last_interaction_at,
                    google_meet_link, meeting_at
             FROM {safe_table}
-            ORDER BY last_interaction_at DESC NULLS LAST
+            ORDER BY last_interaction_at DESC NULLS LAST, phone ASC
             LIMIT :limit OFFSET :skip
         """)
         result = db.execute(sql, {"limit": limit, "skip": skip}).fetchall()
@@ -387,8 +388,8 @@ def fetch_synced_contacts(
 
 @router.get("/memory-logs")
 def fetch_memory_logs(
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
     x_client_id: int = Depends(get_validated_client_id),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -397,6 +398,7 @@ def fetch_memory_logs(
     Busca os logs de memória (MessageStatus) com paginação.
     Exibe mensagens que foram enviadas (ou tentadas) para o webhook de memória.
     """
+    skip, limit = (max(0, skip) if isinstance(skip, int) else 0), (max(1, min(limit, 100)) if isinstance(limit, int) else 20)
     from models import MessageStatus, ScheduledTrigger
     
     try:
@@ -407,7 +409,7 @@ def fetch_memory_logs(
         )
         
         total = query.count()
-        items = query.order_by(MessageStatus.timestamp.desc()).offset(skip).limit(limit).all()
+        items = query.order_by(MessageStatus.timestamp.desc(), MessageStatus.id.desc()).offset(skip).limit(limit).all()
         
         formatted_items = []
         for item in items:
@@ -444,8 +446,8 @@ def fetch_memory_logs(
 
 @router.get("/chat-logs")
 def fetch_chat_logs(
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
     x_client_id: int = Depends(get_validated_client_id),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -454,6 +456,7 @@ def fetch_chat_logs(
     Busca os logs do webhook de mensagens (ChatMessage) com paginação.
     Exibe mensagens que foram enviadas (ou tentadas) para o webhook do AgentFlow.
     """
+    skip, limit = (max(0, skip) if isinstance(skip, int) else 0), (max(1, min(limit, 100)) if isinstance(limit, int) else 20)
     from models import ChatMessage, ChatConversation
     
     try:
@@ -467,7 +470,7 @@ def fetch_chat_logs(
         )
         
         total = query.count()
-        items = query.order_by(ChatMessage.timestamp.desc()).offset(skip).limit(limit).all()
+        items = query.order_by(ChatMessage.timestamp.desc(), ChatMessage.id.desc()).offset(skip).limit(limit).all()
         
         formatted_items = []
         for item in items:

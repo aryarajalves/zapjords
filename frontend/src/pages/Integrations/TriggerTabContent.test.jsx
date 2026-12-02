@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import TriggerTabContent from './components/MappingsConfig/MappingItem/TriggerTabContent';
 
 vi.mock('../../components/BulkSender/common/TemplatePreview', () => ({
@@ -88,5 +88,114 @@ describe('TriggerTabContent - Prévia do Template restrita ao WhatsApp', () => {
     expect(screen.getByText('template_oficial_waba')).toBeInTheDocument();
     // E não deve exibir prévia de e-mail
     expect(screen.queryByText('Prévia do E-mail Marketing')).not.toBeInTheDocument();
+  });
+
+  it('deve remover variáveis de header fantasma ao trocar de template com VIDEO para template apenas com BODY', () => {
+    const updateMapping = vi.fn();
+    const tplComVideo = {
+      id: 101,
+      name: 'template_com_video',
+      components: [
+        { type: 'HEADER', format: 'VIDEO' },
+        { type: 'BODY', text: 'Olá {{1}}' }
+      ]
+    };
+    const tplSemHeader = {
+      id: 102,
+      name: 'compra_aprovada_bussula02',
+      components: [
+        { type: 'BODY', text: 'Acesso {{1}} e {{2}}' }
+      ]
+    };
+
+    render(
+      <TriggerTabContent
+        mapping={{
+          ...baseMapping,
+          template_id: 101,
+          template_name: 'template_com_video',
+          variables_mapping: [
+            { type: 'header', key: '0', value: 'custom', custom_value: 'https://s3.exemplo.com/video.mp4' },
+            { type: 'body', key: '1', value: 'link_cadastro' }
+          ]
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+        templates={[tplComVideo, tplSemHeader]}
+        funnels={[]}
+        discoveredProducts={[]}
+        platform="kiwify"
+        allowedEvents={['compra_aprovada']}
+        selectedTpl={tplComVideo}
+        templateButtons={[]}
+        integrationId="kiwify_1"
+        onGoToButtonsTab={vi.fn()}
+        emailTemplates={[]}
+      />
+    );
+
+    fireEvent.click(screen.getAllByText('template_com_video')[0]);
+    fireEvent.click(screen.getByText('compra_aprovada_bussula02'));
+
+    expect(updateMapping).toHaveBeenCalledWith(0, {
+      template_id: '102',
+      template_name: 'compra_aprovada_bussula02',
+      variables_mapping: [{ type: 'body', key: '1', value: 'link_cadastro' }]
+    });
+  });
+
+  it('deve remover header antigo ao trocar de template VIDEO para template IMAGE', () => {
+    const updateMapping = vi.fn();
+    const tplVideo = {
+      id: 101,
+      name: 'template_com_video',
+      components: [
+        { type: 'HEADER', format: 'VIDEO' },
+        { type: 'BODY', text: 'Olá {{1}}' }
+      ]
+    };
+    const tplImage = {
+      id: 103,
+      name: 'template_com_imagem',
+      components: [
+        { type: 'HEADER', format: 'IMAGE' },
+        { type: 'BODY', text: 'Olá {{1}}' }
+      ]
+    };
+
+    render(
+      <TriggerTabContent
+        mapping={{
+          ...baseMapping,
+          template_id: 101,
+          template_name: 'template_com_video',
+          variables_mapping: [
+            { type: 'header', key: '0', value: 'custom', custom_value: 'https://s3.exemplo.com/video.mp4' },
+            { type: 'body', key: '1', value: 'link_cadastro' }
+          ]
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+        templates={[tplVideo, tplImage]}
+        funnels={[]}
+        discoveredProducts={[]}
+        platform="kiwify"
+        allowedEvents={['compra_aprovada']}
+        selectedTpl={tplVideo}
+        templateButtons={[]}
+        integrationId="kiwify_1"
+        onGoToButtonsTab={vi.fn()}
+        emailTemplates={[]}
+      />
+    );
+
+    fireEvent.click(screen.getAllByText('template_com_video')[0]);
+    fireEvent.click(screen.getByText('template_com_imagem'));
+
+    expect(updateMapping).toHaveBeenCalledWith(0, {
+      template_id: '103',
+      template_name: 'template_com_imagem',
+      variables_mapping: [{ type: 'body', key: '1', value: 'link_cadastro' }]
+    });
   });
 });

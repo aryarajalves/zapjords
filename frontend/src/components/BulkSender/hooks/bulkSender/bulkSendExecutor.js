@@ -178,7 +178,15 @@ export const executeBulkSend = async ({
             invite_duration_hours: Number(inviteConfig?.invite_duration_hours || 0),
             invite_course_access: Array.isArray(inviteConfig?.invite_course_access) ? inviteConfig.invite_course_access : null,
             bussola_invite_role: inviteConfig?.bussola_invite_role || 'client',
-            bussola_validity_type: inviteConfig?.bussola_validity_type || 'never'
+            bussola_validity_type: inviteConfig?.bussola_validity_type || 'never',
+            bussola_access_days: inviteConfig?.bussola_access_days ?? null,
+            bussola_request_limit_mode: inviteConfig?.bussola_request_limit_mode || 'strict',
+            bussola_max_total_requests: inviteConfig?.bussola_max_total_requests ?? null,
+            bussola_daily_request_limit: inviteConfig?.bussola_daily_request_limit ?? null,
+            bussola_allow_multiple_profiles: Boolean(inviteConfig?.bussola_allow_multiple_profiles),
+            bussola_max_extra_profiles: inviteConfig?.bussola_allow_multiple_profiles
+                ? (inviteConfig?.bussola_max_extra_profiles ?? null)
+                : null
         };
 
         let res;

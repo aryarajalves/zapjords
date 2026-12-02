@@ -8,6 +8,8 @@ export default function ContactList({
     contacts,
     filteredContacts,
     paginatedContacts,
+    totalResults,
+    availableReasons,
     searchTerm,
     setSearchTerm,
     reasonFilter,
@@ -42,6 +44,7 @@ export default function ContactList({
                 reasonFilter={reasonFilter}
                 setReasonFilter={setReasonFilter}
                 contacts={contacts}
+                availableReasons={availableReasons}
                 selectedCount={selectedCount}
                 onBulkDelete={onBulkDelete}
                 onExport={onExport}
@@ -104,7 +107,7 @@ export default function ContactList({
                         setCurrentPage={setCurrentPage}
                         itemsPerPage={itemsPerPage}
                         setItemsPerPage={setItemsPerPage}
-                        totalResults={filteredContacts.length}
+                        totalResults={typeof totalResults === 'number' ? totalResults : filteredContacts.length}
                         currentVisibleCount={paginatedContacts.length}
                     />
                 </>

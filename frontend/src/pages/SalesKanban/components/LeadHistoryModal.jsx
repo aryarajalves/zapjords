@@ -18,12 +18,15 @@ import { formatBrasiliaDateTime } from '../utils/kanbanDateUtils';
 
 export function LeadHistoryModal({ isOpen, onClose, deal, clientId }) {
     const [historyData, setHistoryData] = useState(null);
+    const [historyPage, setHistoryPage] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
     const [error, setError] = useState(null);
 
     useEffect(() => {
         if (!isOpen || !deal?.id) {
             setHistoryData(null);
+            setHistoryPage(1);
             setError(null);
             return;
         }
@@ -41,7 +44,7 @@ export function LeadHistoryModal({ isOpen, onClose, deal, clientId }) {
                 };
 
                 const data = await apiRequestJson(
-                    `/api/crm/deals/${deal.id}/history`,
+                    `/api/crm/deals/${deal.id}/history?page=1&limit=50`,
                     'GET',
                     headers,
                     undefined,
@@ -49,6 +52,7 @@ export function LeadHistoryModal({ isOpen, onClose, deal, clientId }) {
                 );
                 if (isMounted) {
                     setHistoryData(data);
+                    setHistoryPage(1);
                 }
             } catch (err) {
                 if (isMounted) {
@@ -67,6 +71,36 @@ export function LeadHistoryModal({ isOpen, onClose, deal, clientId }) {
             isMounted = false;
         };
     }, [isOpen, deal?.id, clientId]);
+
+    const handleLoadMore = async () => {
+        if (!deal?.id || isLoadingMore || !historyData?.has_more) return;
+        const nextPage = historyPage + 1;
+        setIsLoadingMore(true);
+        try {
+            const token = localStorage.getItem('token');
+            const headers = {
+                'Content-Type': 'application/json',
+                'Authorization': token ? `Bearer ${token}` : '',
+                ...(clientId ? { 'X-Client-ID': String(clientId) } : {})
+            };
+            const data = await apiRequestJson(
+                `/api/crm/deals/${deal.id}/history?page=${nextPage}&limit=50`,
+                'GET',
+                headers,
+                undefined,
+                'Não foi possível carregar mais atividades.'
+            );
+            setHistoryData(prev => prev ? {
+                ...data,
+                timeline: [...(prev.timeline || []), ...(data.timeline || [])]
+            } : data);
+            setHistoryPage(nextPage);
+        } catch (err) {
+            setError(err.message || 'Não foi possível carregar mais atividades.');
+        } finally {
+            setIsLoadingMore(false);
+        }
+    };
 
     if (!isOpen || !deal) return null;
 
@@ -234,6 +268,18 @@ export function LeadHistoryModal({ isOpen, onClose, deal, clientId }) {
                                     </div>
                                 );
                             })}
+                            {historyData?.has_more && (
+                                <div className="pt-2 flex justify-center">
+                                    <button
+                                        type="button"
+                                        onClick={handleLoadMore}
+                                        disabled={isLoadingMore}
+                                        className="px-4 py-1.5 text-xs font-bold rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 disabled:opacity-50 transition"
+                                    >
+                                        {isLoadingMore ? 'Carregando...' : 'Carregar mais atividades'}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

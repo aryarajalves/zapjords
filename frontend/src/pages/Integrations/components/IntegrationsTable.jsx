@@ -3,6 +3,7 @@ import { FiCopy, FiCheck, FiActivity, FiPlay, FiZap, FiEdit2, FiTrash2 } from 'r
 import { BsPinAngle, BsPinAngleFill } from 'react-icons/bs';
 import { toast } from 'react-hot-toast';
 import { WEBHOOK_BASE_URL } from '../../../config';
+import { useHorizontalDragScroll } from '../hooks/useHorizontalDragScroll';
 
 export default function IntegrationsTable({
   loading,
@@ -26,6 +27,7 @@ export default function IntegrationsTable({
   pinningId
 }) {
   const [copiedId, setCopiedId] = useState(null);
+  const { isDragging, dragScrollProps } = useHorizontalDragScroll();
 
   const handleCopyUrl = async (item) => {
     const url = `${WEBHOOK_BASE_URL}/api/webhooks/${item.custom_slug || item.id}`;
@@ -65,7 +67,11 @@ export default function IntegrationsTable({
 
   return (
     <>
-      <div className="overflow-x-auto w-full">
+      <div
+        {...dragScrollProps}
+        data-testid="integrations-table-scroll-container"
+        className={`overflow-x-auto w-full ${isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
+      >
         <table className="w-full text-left min-w-[720px]">
         <thead>
           <tr className="border-b border-gray-100 dark:border-gray-800/50">

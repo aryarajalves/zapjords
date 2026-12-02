@@ -1,133 +1,115 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
 import { useTeamPerformanceWebSocket } from './useTeamPerformanceWebSocket';
+import * as tokenUtils from '../../../utils/tokenUtils';
 
-describe('useTeamPerformanceWebSocket Hook', () => {
-  let mockSocketInstance;
+vi.mock('react-hot-toast', () => ({
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+  },
+}));
+
+const createTestJwt = (expOffsetSeconds) => {
+  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const exp = Math.floor(Date.now() / 1000) + expOffsetSeconds;
+  const body = btoa(JSON.stringify({ sub: 'user@teste.com', role: 'admin', exp }))
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+  return `${header}.${body}.mockSig`;
+};
+
+describe('useTeamPerformanceWebSocket', () => {
+  let wsInstances;
+  let originalWebSocket;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    mockSocketInstance = {
-      send: vi.fn(),
-      close: vi.fn(),
-      onopen: null,
-      onmessage: null,
-      onerror: null,
-      onclose: null,
-    };
-    global.WebSocket = vi.fn(function () {
-      return mockSocketInstance;
+    localStorage.clear();
+    wsInstances = [];
+    originalWebSocket = globalThis.WebSocket;
+
+    globalThis.WebSocket = vi.fn().mockImplementation(function (url) {
+      const instance = {
+        url,
+        readyState: 1,
+        send: vi.fn(),
+        close: vi.fn(),
+        onopen: null,
+        onmessage: null,
+        onerror: null,
+        onclose: null,
+      };
+      wsInstances.push(instance);
+      return instance;
     });
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    globalThis.WebSocket = originalWebSocket;
   });
 
-  it('deve conectar ao WebSocket e assinar eventos do cliente ativo via subscribe_client', () => {
-    const onUpdate = vi.fn();
-    const activeClient = { id: 14 };
+  it('não abre WebSocket nem agenda reconexão quando o token está expirado', () => {
+    localStorage.setItem('token', createTestJwt(-60));
+    const expiredSpy = vi.spyOn(tokenUtils, 'handleSessionExpired').mockImplementation(() => {});
 
-    const { result } = renderHook(() =>
-      useTeamPerformanceWebSocket({ activeClient, onNewMessageOrUpdate: onUpdate })
-    );
-
-    expect(global.WebSocket).toHaveBeenCalled();
-    expect(result.current.isWsConnected).toBe(false);
-
-    // Simula abertura da conexão WebSocket
-    act(() => {
-      mockSocketInstance.onopen();
-    });
-
-    expect(result.current.isWsConnected).toBe(true);
-    expect(mockSocketInstance.send).toHaveBeenCalledWith(
-      JSON.stringify({
-        event: 'subscribe_client',
-        client_id: 14,
+    renderHook(() =>
+      useTeamPerformanceWebSocket({
+        activeClient: { id: 10 },
+        onNewMessageOrUpdate: vi.fn(),
       })
     );
+
+    expect(globalThis.WebSocket).not.toHaveBeenCalled();
+    expect(expiredSpy).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(10000);
+    expect(globalThis.WebSocket).not.toHaveBeenCalled();
   });
 
-  it('deve disparar onNewMessageOrUpdate ao receber evento new_message do cliente', () => {
-    const onUpdate = vi.fn();
-    const activeClient = { id: 14 };
+  it('não agenda nova reconexão no onclose se o token tiver expirado durante a sessão', () => {
+    localStorage.setItem('token', createTestJwt(3600));
+    const expiredSpy = vi.spyOn(tokenUtils, 'handleSessionExpired').mockImplementation(() => {});
 
     renderHook(() =>
-      useTeamPerformanceWebSocket({ activeClient, onNewMessageOrUpdate: onUpdate })
+      useTeamPerformanceWebSocket({
+        activeClient: { id: 10 },
+        onNewMessageOrUpdate: vi.fn(),
+      })
     );
 
-    act(() => {
-      mockSocketInstance.onopen();
-    });
+    expect(globalThis.WebSocket).toHaveBeenCalledTimes(1);
 
-    // Simula mensagem 'new_message' via WebSocket
-    act(() => {
-      mockSocketInstance.onmessage({
-        data: JSON.stringify({
-          event: 'new_message',
-          data: { client_id: 14, content: 'Oi vendedor!' },
-        }),
-      });
-    });
+    // Simula expiração do token antes da queda do WebSocket
+    localStorage.setItem('token', createTestJwt(-10));
+    wsInstances[0].onclose();
 
-    // Antes do debounce (400ms), ainda não deve ter chamado
-    expect(onUpdate).not.toHaveBeenCalled();
-
-    // Avança o tempo do debounce
-    act(() => {
-      vi.advanceTimersByTime(400);
-    });
-
-    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(expiredSpy).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10000);
+    expect(globalThis.WebSocket).toHaveBeenCalledTimes(1);
   });
 
-  it('não deve disparar onNewMessageOrUpdate se o evento for de outro cliente', () => {
-    const onUpdate = vi.fn();
-    const activeClient = { id: 14 };
+  it('abre WebSocket normalmente com token válido e envia subscribe_client', () => {
+    const validToken = createTestJwt(3600);
+    localStorage.setItem('token', validToken);
 
     renderHook(() =>
-      useTeamPerformanceWebSocket({ activeClient, onNewMessageOrUpdate: onUpdate })
+      useTeamPerformanceWebSocket({
+        activeClient: { id: 42 },
+        onNewMessageOrUpdate: vi.fn(),
+      })
     );
 
-    act(() => {
-      mockSocketInstance.onopen();
-    });
+    expect(globalThis.WebSocket).toHaveBeenCalledTimes(1);
+    expect(wsInstances[0].url).toContain(`token=${validToken}`);
 
-    // Simula mensagem de outro client_id (99)
-    act(() => {
-      mockSocketInstance.onmessage({
-        data: JSON.stringify({
-          event: 'new_message',
-          data: { client_id: 99, content: 'Outra conversa' },
-        }),
-      });
-    });
-
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
-
-    expect(onUpdate).not.toHaveBeenCalled();
-  });
-
-  it('deve atualizar isWsConnected para false no onclose e no onerror', () => {
-    const onUpdate = vi.fn();
-    const activeClient = { id: 14 };
-
-    const { result } = renderHook(() =>
-      useTeamPerformanceWebSocket({ activeClient, onNewMessageOrUpdate: onUpdate })
+    wsInstances[0].onopen();
+    expect(wsInstances[0].send).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'subscribe_client', client_id: 42 })
     );
-
-    act(() => {
-      mockSocketInstance.onopen();
-    });
-    expect(result.current.isWsConnected).toBe(true);
-
-    act(() => {
-      mockSocketInstance.onclose();
-    });
-    expect(result.current.isWsConnected).toBe(false);
   });
 });

@@ -16,16 +16,34 @@ export async function fetchAllConversationMessages(convoId, clientId = '') {
         const { fetchWithAuth } = await import('../../../AuthContext');
         const { API_URL } = await import('../../../config');
         const headers = clientId ? { 'X-Client-ID': String(clientId) } : {};
-        // limit=0 busca todas as mensagens da conversa sem limite no backend
-        const res = await fetchWithAuth(`${API_URL}/chat/conversations/${convoId}/messages?limit=0`, {
-            headers
-        });
-        if (res && res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data) && data.length > 0) {
-                return data;
-            }
+        const pageSize = 100;
+        const maxPages = 100;
+        const seenIds = new Set();
+        const allMessages = [];
+        let beforeId = null;
+
+        for (let i = 0; i < maxPages; i++) {
+            const cursorParam = beforeId ? `&before_id=${beforeId}` : '';
+            const res = await fetchWithAuth(
+                `${API_URL}/chat/conversations/${convoId}/messages?limit=${pageSize}${cursorParam}`,
+                { headers }
+            );
+            if (!res || !res.ok) break;
+            const chunk = await res.json();
+            if (!Array.isArray(chunk) || chunk.length === 0) break;
+
+            const uniqueChunk = chunk.filter(m => {
+                if (seenIds.has(m.id)) return false;
+                seenIds.add(m.id);
+                return true;
+            });
+            if (uniqueChunk.length === 0) break;
+
+            allMessages.unshift(...uniqueChunk);
+            beforeId = uniqueChunk[0].id;
+            if (chunk.length < pageSize) break;
         }
+        return allMessages;
     } catch (e) {
         console.warn('⚠️ [EXPORT] Não foi possível carregar mensagens completas da API, usando mensagens em memória:', e);
     }

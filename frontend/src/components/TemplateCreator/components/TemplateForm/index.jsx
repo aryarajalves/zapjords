@@ -1,5 +1,6 @@
 import React from 'react';
-import { FiLayout, FiBookOpen, FiCheckCircle } from 'react-icons/fi';
+import { FiLayout, FiBookOpen, FiCheckCircle, FiClock } from 'react-icons/fi';
+import { formatCooldownTimer } from '../../utils/templateUtils';
 import BasicInfo from './BasicInfo';
 import HeaderSection from './HeaderSection';
 import BodySection from './BodySection';
@@ -7,7 +8,15 @@ import FooterSection from './FooterSection';
 import ButtonsSection from './ButtonsSection';
 
 const TemplateForm = ({ logic }) => {
-    const { formData, editingId, loading, handleSubmit, setIsGuideOpen, resetForm } = logic;
+    const {
+        formData,
+        editingId,
+        loading,
+        submitCooldownSeconds = 0,
+        handleSubmit,
+        setIsGuideOpen,
+        resetForm,
+    } = logic;
 
     return (
         <div id="templateForm" className="w-full bg-white dark:bg-gray-800 rounded-2xl sm:rounded-3xl shadow-xl p-4 sm:p-6 lg:p-8 border border-gray-100 dark:border-gray-700 transition-all duration-300">
@@ -57,10 +66,20 @@ const TemplateForm = ({ logic }) => {
                 <div className="flex justify-end gap-4 pt-4 sm:pt-6 border-t border-gray-100 dark:border-gray-700">
                     <button
                         type="submit"
-                        disabled={loading}
+                        disabled={loading || submitCooldownSeconds > 0}
                         className="w-full sm:w-auto flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-xl shadow-lg transition-all active:scale-95 disabled:opacity-50 disabled:scale-100"
                     >
-                        {loading ? 'Processando...' : <><FiCheckCircle /> {editingId ? 'Salvar Alterações' : 'Enviar para Aprovação'}</>}
+                        {loading ? (
+                            'Processando...'
+                        ) : submitCooldownSeconds > 0 ? (
+                            <>
+                                <FiClock /> Aguarde {formatCooldownTimer(submitCooldownSeconds)} para reenviar
+                            </>
+                        ) : (
+                            <>
+                                <FiCheckCircle /> {editingId ? 'Salvar Alterações' : 'Enviar para Aprovação'}
+                            </>
+                        )}
                     </button>
                 </div>
             </form>

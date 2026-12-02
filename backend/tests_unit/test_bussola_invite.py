@@ -3,7 +3,10 @@ from unittest.mock import AsyncMock, patch, MagicMock
 from services.bussola_invite_service import (
     generate_bussola_invite,
     test_bussola_connection as execute_test_bussola_connection,
-    resolve_docker_host_url
+    resolve_docker_host_url,
+    build_bussola_invite_payload,
+    extract_bussola_invite_options,
+    extract_bussola_mapping_fields,
 )
 
 
@@ -154,13 +157,11 @@ def test_bussola_settings_endpoint_route_registered():
     (evitando 405 Method Not Allowed ao testar a conexão na aba Avançado de Configurações).
     """
     from main import app
-    post_paths = [
-        route.path
-        for route in app.routes
-        if hasattr(route, "methods") and "POST" in route.methods
-    ]
-    assert "/api/settings/test-bussola-connection" in post_paths
-    assert "/api/test-bussola-connection" in post_paths
+    openapi_paths = app.openapi().get("paths", {})
+    assert "/api/settings/test-bussola-connection" in openapi_paths
+    assert "post" in openapi_paths["/api/settings/test-bussola-connection"]
+    assert "/api/test-bussola-connection" in openapi_paths
+    assert "post" in openapi_paths["/api/test-bussola-connection"]
 
 
 @pytest.mark.asyncio
@@ -196,14 +197,20 @@ async def test_bussola_test_connection_uses_saved_key_when_payload_is_masked():
             "real_unmasked_key_123",
             role="client",
             validity_type="never",
+            access_days=None,
+            request_limit_mode="strict",
+            max_total_requests=None,
+            daily_request_limit=None,
+            allow_multiple_profiles=False,
+            max_extra_profiles=None,
         )
 
 
 @pytest.mark.asyncio
 async def test_bussola_test_connection_forwards_role_and_validity():
     """
-    Garante que o endpoint repassa role e validity_type customizados (ex: do gatilho de webhook)
-    para a função test_bussola_connection.
+    Garante que o endpoint repassa role, validity_type e limites de IA / múltiplos perfis
+    customizados para a função test_bussola_connection.
     """
     from routers.bussola import handle_test_bussola_connection, TestBussolaRequest
 
@@ -213,6 +220,12 @@ async def test_bussola_test_connection_forwards_role_and_validity():
         api_key="custom_trigger_key",
         role="admin",
         validity_type="24h",
+        access_days=365,
+        request_limit_mode="quota_then_daily",
+        max_total_requests=300,
+        daily_request_limit=5,
+        allow_multiple_profiles=True,
+        max_extra_profiles=5,
     )
 
     with patch("routers.bussola.test_bussola_connection", new_callable=AsyncMock, return_value={"success": True}) as mock_test:
@@ -228,4 +241,160 @@ async def test_bussola_test_connection_forwards_role_and_validity():
             "custom_trigger_key",
             role="admin",
             validity_type="24h",
+            access_days=365,
+            request_limit_mode="quota_then_daily",
+            max_total_requests=300,
+            daily_request_limit=5,
+            allow_multiple_profiles=True,
+            max_extra_profiles=5,
         )
+
+
+@pytest.mark.asyncio
+async def test_generate_bussola_invite_with_limits_and_multiple_profiles():
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {"invite_url": "https://bussolaastrologica.com.br/cadastro?token=full_123"}
+
+    with patch("services.bussola_invite_service.get_setting") as mock_get_setting, \
+         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_get_setting.side_effect = lambda key, default=None, client_id=None: {
+            "BUSSOLA_API_URL": "https://api.bussolaastrologica.com.br",
+            "BUSSOLA_API_KEY": "bussola_key_123",
+        }.get(key, default)
+        mock_post.return_value = mock_resp
+
+        result = await generate_bussola_invite(
+            client_id=1,
+            role="client",
+            validity_type="never",
+            access_days=365,
+            request_limit_mode="quota_then_daily",
+            max_total_requests=300,
+            daily_request_limit=5,
+            allow_multiple_profiles=True,
+            max_extra_profiles=5,
+        )
+
+        assert result["invite_url"] == "https://bussolaastrologica.com.br/cadastro?token=full_123"
+        _, kwargs = mock_post.call_args
+        assert kwargs["json"] == {
+            "role": "client",
+            "validity_type": "never",
+            "access_days": 365,
+            "request_limit_mode": "quota_then_daily",
+            "max_total_requests": 300,
+            "daily_request_limit": 5,
+            "allow_multiple_profiles": True,
+            "max_extra_profiles": 5,
+        }
+
+
+def test_build_payload_omits_max_extra_profiles_when_multiple_disabled():
+    payload = build_bussola_invite_payload(
+        role="client",
+        validity_type="never",
+        allow_multiple_profiles=False,
+        max_extra_profiles=5,
+    )
+    assert payload["allow_multiple_profiles"] is False
+    assert "max_extra_profiles" not in payload
+
+
+def test_extract_bussola_helpers():
+    mock_mapping = MagicMock(
+        bussola_auto_create_invite=True,
+        bussola_invite_role="client",
+        bussola_validity_type="72h",
+        bussola_custom_api_key="ck_123",
+        bussola_access_days=90,
+        bussola_request_limit_mode="quota_then_daily",
+        bussola_max_total_requests=100,
+        bussola_daily_request_limit=3,
+        bussola_allow_multiple_profiles=True,
+        bussola_max_extra_profiles=4,
+    )
+    opts = extract_bussola_invite_options(mock_mapping)
+    assert opts == {
+        "role": "client",
+        "validity_type": "72h",
+        "custom_api_key": "ck_123",
+        "access_days": 90,
+        "request_limit_mode": "quota_then_daily",
+        "max_total_requests": 100,
+        "daily_request_limit": 3,
+        "allow_multiple_profiles": True,
+        "max_extra_profiles": 4,
+    }
+    fields = extract_bussola_mapping_fields(mock_mapping)
+    assert fields["bussola_auto_create_invite"] is True
+    assert fields["bussola_access_days"] == 90
+    assert fields["bussola_request_limit_mode"] == "quota_then_daily"
+    assert fields["bussola_max_total_requests"] == 100
+    assert fields["bussola_daily_request_limit"] == 3
+    assert fields["bussola_allow_multiple_profiles"] is True
+    assert fields["bussola_max_extra_profiles"] == 4
+
+
+def test_extract_bussola_invite_options_and_columns_from_dict():
+    from services.bussola_invite_service import extract_bussola_invite_columns
+
+    raw = {
+        "bussola_invite_role": "client",
+        "bussola_validity_type": "never",
+        "bussola_access_days": "365",
+        "bussola_request_limit_mode": "quota_then_daily",
+        "bussola_max_total_requests": 100,
+        "bussola_daily_request_limit": "3",
+        "bussola_allow_multiple_profiles": True,
+        "bussola_max_extra_profiles": 5,
+    }
+    opts = extract_bussola_invite_options(raw)
+    assert opts["access_days"] == 365
+    assert opts["request_limit_mode"] == "quota_then_daily"
+    assert opts["max_total_requests"] == 100
+    assert opts["daily_request_limit"] == 3
+    assert opts["allow_multiple_profiles"] is True
+    assert opts["max_extra_profiles"] == 5
+
+    cols = extract_bussola_invite_columns(raw)
+    assert cols == {
+        "bussola_invite_role": "client",
+        "bussola_validity_type": "never",
+        "bussola_access_days": 365,
+        "bussola_request_limit_mode": "quota_then_daily",
+        "bussola_max_total_requests": 100,
+        "bussola_daily_request_limit": 3,
+        "bussola_allow_multiple_profiles": True,
+        "bussola_max_extra_profiles": 5,
+    }
+
+
+@pytest.mark.asyncio
+async def test_bussola_test_connection_forwards_limits_payload():
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {"invite_url": "https://bussola.test/c", "token": "t"}
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        mock_post.return_value = mock_resp
+        res = await execute_test_bussola_connection(
+            "https://api.bussola.test",
+            "key_123",
+            role="client",
+            validity_type="never",
+            access_days=180,
+            request_limit_mode="quota_then_daily",
+            max_total_requests=100,
+            daily_request_limit=3,
+            allow_multiple_profiles=True,
+            max_extra_profiles=2,
+        )
+        assert res["success"] is True
+        _, kwargs = mock_post.call_args
+        assert kwargs["json"]["access_days"] == 180
+        assert kwargs["json"]["request_limit_mode"] == "quota_then_daily"
+        assert kwargs["json"]["max_total_requests"] == 100
+        assert kwargs["json"]["daily_request_limit"] == 3
+        assert kwargs["json"]["allow_multiple_profiles"] is True
+        assert kwargs["json"]["max_extra_profiles"] == 2

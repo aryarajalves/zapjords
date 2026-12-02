@@ -107,6 +107,12 @@ describe('BussolaInviteSection', () => {
           api_key: null,
           role: 'admin',
           validity_type: '48h',
+          access_days: null,
+          request_limit_mode: 'strict',
+          max_total_requests: null,
+          daily_request_limit: null,
+          allow_multiple_profiles: false,
+          max_extra_profiles: null,
         }),
       }),
       1
@@ -159,5 +165,139 @@ describe('BussolaInviteSection', () => {
 
     expect(screen.queryByText(/API Key Personalizada da Bússola/i)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/Deixe em branco para usar a chave padrão das Configurações/i)).not.toBeInTheDocument();
+  });
+
+  it('permite ativar múltiplas pessoas, editar limite de perfis extras e limites de IA', () => {
+    const updateMapping = vi.fn();
+    const { rerender } = render(
+      <BussolaInviteSection
+        mapping={{
+          bussola_auto_create_invite: true,
+          bussola_invite_role: 'client',
+          bussola_validity_type: 'never',
+          bussola_allow_multiple_profiles: false,
+          bussola_request_limit_mode: 'strict',
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+      />
+    );
+
+    const multiToggle = screen.getByLabelText(/Permitir cadastrar múltiplas pessoas/i);
+    expect(multiToggle).not.toBeChecked();
+    expect(screen.queryByLabelText(/Máximo de perfis extras/i)).not.toBeInTheDocument();
+
+    fireEvent.click(multiToggle);
+    expect(updateMapping).toHaveBeenCalledWith(0, 'bussola_allow_multiple_profiles', true);
+
+    rerender(
+      <BussolaInviteSection
+        mapping={{
+          bussola_auto_create_invite: true,
+          bussola_invite_role: 'client',
+          bussola_validity_type: 'never',
+          bussola_allow_multiple_profiles: true,
+          bussola_max_extra_profiles: 3,
+          bussola_request_limit_mode: 'strict',
+          bussola_access_days: 365,
+          bussola_max_total_requests: 300,
+          bussola_daily_request_limit: 5,
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+      />
+    );
+
+    const maxProfilesInput = screen.getByLabelText(/Máximo de perfis extras/i);
+    fireEvent.change(maxProfilesInput, { target: { value: '5' } });
+    expect(updateMapping).toHaveBeenCalledWith(0, 'bussola_max_extra_profiles', 5);
+
+    fireEvent.change(maxProfilesInput, { target: { value: '' } });
+    expect(updateMapping).toHaveBeenCalledWith(0, 'bussola_max_extra_profiles', null);
+
+    fireEvent.click(screen.getByRole('button', { name: /Franquia \+ Diário/i }));
+    expect(updateMapping).toHaveBeenCalledWith(0, 'bussola_request_limit_mode', 'quota_then_daily');
+
+    fireEvent.change(screen.getByLabelText(/Dias de Acesso à IA/i), { target: { value: '180' } });
+    expect(updateMapping).toHaveBeenCalledWith(0, 'bussola_access_days', 180);
+
+    fireEvent.change(screen.getByLabelText(/Limite Máximo Total \(IA\)/i), { target: { value: '100' } });
+    expect(updateMapping).toHaveBeenCalledWith(0, 'bussola_max_total_requests', 100);
+
+    fireEvent.change(screen.getByLabelText(/Limite Diário \(IA\)/i), { target: { value: '3' } });
+    expect(updateMapping).toHaveBeenCalledWith(0, 'bussola_daily_request_limit', 3);
+  });
+
+  it('envia limites de IA e múltiplos perfis ao clicar em Testar Geração de Link', async () => {
+    const fetchSpy = vi.spyOn(AuthContext, 'fetchWithAuth').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        message: 'OK',
+        invite_url: 'https://bussolaappfront.aryaraj.shop/cadastro?token=adv123',
+      }),
+    });
+
+    render(
+      <BussolaInviteSection
+        mapping={{
+          bussola_auto_create_invite: true,
+          bussola_invite_role: 'client',
+          bussola_validity_type: 'never',
+          bussola_access_days: 365,
+          bussola_request_limit_mode: 'quota_then_daily',
+          bussola_max_total_requests: 300,
+          bussola_daily_request_limit: 5,
+          bussola_allow_multiple_profiles: true,
+          bussola_max_extra_profiles: 4,
+        }}
+        mIndex={0}
+        updateMapping={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Testar Geração de Link/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/adv123/i)).toBeInTheDocument();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/settings/test-bussola-connection'),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          api_url: null,
+          api_key: null,
+          role: 'client',
+          validity_type: 'never',
+          access_days: 365,
+          request_limit_mode: 'quota_then_daily',
+          max_total_requests: 300,
+          daily_request_limit: 5,
+          allow_multiple_profiles: true,
+          max_extra_profiles: 4,
+        }),
+      }),
+      1
+    );
+  });
+
+  it('oculta campos avançados quando showAdvancedLimits é false', () => {
+    render(
+      <BussolaInviteSection
+        mapping={{
+          bussola_auto_create_invite: true,
+          bussola_invite_role: 'client',
+          bussola_validity_type: 'never',
+        }}
+        mIndex={0}
+        updateMapping={vi.fn()}
+        showAdvancedLimits={false}
+      />
+    );
+
+    expect(screen.queryByLabelText(/Permitir cadastrar múltiplas pessoas/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Limites de Uso da IA & Prazo de Acesso/i)).not.toBeInTheDocument();
   });
 });

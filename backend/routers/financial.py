@@ -93,10 +93,9 @@ def get_financial_summary(
         except Exception:
             pass
 
-    triggers = query.all()
-
     # Build per-day buckets
     from collections import defaultdict
+    from sqlalchemy import func, case, literal, text
 
     buckets = defaultdict(lambda: {
         "total_triggers": 0,
@@ -111,63 +110,124 @@ def get_financial_summary(
 
     # Average Meta marketing template price in BRL (used to estimate savings)
     AVG_TEMPLATE_PRICE_BRL = 0.35
+    dialect = db.bind.dialect.name if getattr(db, "bind", None) is not None else ""
 
-    # Brasilia Timezone
-    tz_br = pytz.timezone('America/Sao_Paulo')
+    if dialect == "postgresql":
+        day_expr = func.to_char(
+            func.timezone('America/Sao_Paulo', models.ScheduledTrigger.created_at),
+            'YYYY-MM-DD'
+        )
+        total_deliv_expr = func.coalesce(models.ScheduledTrigger.total_delivered, 0)
+        raw_paid_expr = func.coalesce(models.ScheduledTrigger.total_paid_templates, 0)
+        raw_cost_expr = func.coalesce(models.ScheduledTrigger.total_cost, 0.0)
+        unit_cost_expr = func.coalesce(models.ScheduledTrigger.cost_per_unit, AVG_TEMPLATE_PRICE_BRL)
+        is_session_expr = or_(
+            models.ScheduledTrigger.sent_as == "FREE_MESSAGE",
+            models.ScheduledTrigger.is_free_message == True,
+        )
+        paid_sent_expr = case(
+            (is_session_expr, 0),
+            (
+                (models.ScheduledTrigger.template_name.isnot(None))
+                & (raw_paid_expr == 0)
+                & (total_deliv_expr > 0)
+                & (raw_cost_expr != 0),
+                total_deliv_expr,
+            ),
+            else_=raw_paid_expr,
+        )
+        free_sent_expr = func.greatest(0, total_deliv_expr - paid_sent_expr)
+        calc_cost_expr = case(
+            (paid_sent_expr <= 0, 0.0),
+            (raw_cost_expr == 0, unit_cost_expr * paid_sent_expr),
+            else_=raw_cost_expr,
+        )
 
-    for t in triggers:
-        if not t.created_at:
-            continue
+        # Reaplica os filtros da query base sobre ScheduledTrigger sem carregar linhas inteiras
+        agg_rows = (
+            query.filter(models.ScheduledTrigger.created_at.isnot(None))
+            .with_entities(
+                day_expr.label("day_key"),
+                func.count(models.ScheduledTrigger.id).label("total_triggers"),
+                func.sum(total_deliv_expr).label("total_sent"),
+                func.sum(case((paid_sent_expr > 0, 1), else_=0)).label("paid_triggers"),
+                func.sum(paid_sent_expr).label("paid_sent"),
+                func.sum(case((free_sent_expr > 0, 1), else_=0)).label("free_triggers"),
+                func.sum(free_sent_expr).label("free_sent"),
+                func.sum(calc_cost_expr).label("total_cost"),
+                func.sum(case((free_sent_expr > 0, unit_cost_expr * free_sent_expr), else_=0.0)).label("estimated_savings"),
+            )
+            .group_by(day_expr)
+            .all()
+        )
+        for row in agg_rows:
+            if not row.day_key:
+                continue
+            b = buckets[row.day_key]
+            b["total_triggers"] = int(row.total_triggers or 0)
+            b["total_sent"] = int(row.total_sent or 0)
+            b["paid_triggers"] = int(row.paid_triggers or 0)
+            b["paid_sent"] = int(row.paid_sent or 0)
+            b["free_triggers"] = int(row.free_triggers or 0)
+            b["free_sent"] = int(row.free_sent or 0)
+            b["total_cost"] = float(row.total_cost or 0.0)
+            b["estimated_savings"] = float(row.estimated_savings or 0.0)
+    else:
+        tz_br = pytz.timezone('America/Sao_Paulo')
+        rows_iter = query.with_entities(
+            models.ScheduledTrigger.created_at,
+            models.ScheduledTrigger.total_delivered,
+            models.ScheduledTrigger.total_paid_templates,
+            models.ScheduledTrigger.sent_as,
+            models.ScheduledTrigger.is_free_message,
+            models.ScheduledTrigger.template_name,
+            models.ScheduledTrigger.total_cost,
+            models.ScheduledTrigger.cost_per_unit,
+        ).yield_per(500)
 
-        # Adjust UTC to Brasilia Timezone before grouping
-        dt_utc = t.created_at
-        if dt_utc.tzinfo is None:
-            dt_utc = dt_utc.replace(tzinfo=timezone.utc)
-        
-        dt_br = dt_utc.astimezone(tz_br)
-        day_key = dt_br.strftime("%Y-%m-%d")
-        b = buckets[day_key]
+        for (created_at, total_delivered_v, paid_sent_v, sent_as, is_free_message, template_name, total_cost_v, cost_per_unit_v) in rows_iter:
+            if not created_at:
+                continue
 
-        total_delivered = t.total_delivered or 0
-        paid_sent = t.total_paid_templates or 0
-        
-        # Se o gatilho foi explicitamente marcado como gratuito (Mensagem de Sessão/Interação)
-        is_session_message = (t.sent_as == "FREE_MESSAGE") or (t.is_free_message == True)
-        
-        if is_session_message:
-            paid_sent = 0
-            free_sent = total_delivered
-        else:
-            # Fallback para registros antigos onde total_paid_templates pode estar zerado mas era um template
-            if t.template_name and paid_sent == 0 and total_delivered > 0:
-                # Se não temos custo mas é template, tratamos como pago para manter consistência com dados antigos
-                # exceto se o custo for explicitamente 0 no total_cost (indicando que o worker processou e viu que era free)
-                if (t.total_cost or 0) == 0 and t.total_delivered > 0:
-                    paid_sent = 0
-                else:
-                    paid_sent = total_delivered
-            
-            free_sent = max(0, total_delivered - paid_sent)
+            dt_utc = created_at
+            if dt_utc.tzinfo is None:
+                dt_utc = dt_utc.replace(tzinfo=timezone.utc)
 
-        b["total_triggers"] += 1
-        b["total_sent"] += total_delivered
+            dt_br = dt_utc.astimezone(tz_br)
+            day_key = dt_br.strftime("%Y-%m-%d")
+            b = buckets[day_key]
 
-        if paid_sent > 0:
-            b["paid_triggers"] += 1
-            b["paid_sent"] += paid_sent
-            
-            # Cálculo de Custo
-            cost = float(t.total_cost or 0)
-            if cost == 0:
-                cost = float(t.cost_per_unit or AVG_TEMPLATE_PRICE_BRL) * paid_sent
-            b["total_cost"] += cost
-            
-        if free_sent > 0:
-            b["free_triggers"] += 1
-            b["free_sent"] += free_sent
-            # Economia = o que custaria se fosse um template pago
-            cost_per = float(t.cost_per_unit or AVG_TEMPLATE_PRICE_BRL)
-            b["estimated_savings"] += cost_per * free_sent
+            total_delivered = total_delivered_v or 0
+            paid_sent = paid_sent_v or 0
+            is_session_message = (sent_as == "FREE_MESSAGE") or (is_free_message == True)
+
+            if is_session_message:
+                paid_sent = 0
+                free_sent = total_delivered
+            else:
+                if template_name and paid_sent == 0 and total_delivered > 0:
+                    if (total_cost_v or 0) == 0 and total_delivered > 0:
+                        paid_sent = 0
+                    else:
+                        paid_sent = total_delivered
+                free_sent = max(0, total_delivered - paid_sent)
+
+            b["total_triggers"] += 1
+            b["total_sent"] += total_delivered
+
+            if paid_sent > 0:
+                b["paid_triggers"] += 1
+                b["paid_sent"] += paid_sent
+                cost = float(total_cost_v or 0)
+                if cost == 0:
+                    cost = float(cost_per_unit_v or AVG_TEMPLATE_PRICE_BRL) * paid_sent
+                b["total_cost"] += cost
+
+            if free_sent > 0:
+                b["free_triggers"] += 1
+                b["free_sent"] += free_sent
+                cost_per = float(cost_per_unit_v or AVG_TEMPLATE_PRICE_BRL)
+                b["estimated_savings"] += cost_per * free_sent
 
     # Aggregate into requested period
     def group_key(day_str: str, period: str) -> str:
@@ -307,7 +367,7 @@ def get_financial_sales(
         except ValueError:
             pass
 
-    histories = query.order_by(models.WebhookHistory.created_at.asc(), models.WebhookHistory.id.asc()).all()
+    histories = query.order_by(models.WebhookHistory.created_at.asc(), models.WebhookHistory.id.asc()).yield_per(1000)
 
     # Rastreamento de compras ativas por contato e produto para evitar reembolsos duplicados
     # Chave: (lead_key, product_key) -> int (saldo de compras aprovadas disponíveis para reembolso)
@@ -344,16 +404,37 @@ def get_financial_sales(
     if label and label.strip() and label.strip() != 'all':
         req_labels = [lb.strip().lower() for lb in label.split(',') if lb.strip() and lb.strip() != 'all']
         if req_labels:
-            convos = db.query(models.ChatConversation).filter(
-                models.ChatConversation.client_id == client_id
-            ).all()
+            from sqlalchemy import text
+            dialect = db.bind.dialect.name if getattr(db, "bind", None) is not None else ""
             matching_phones_set = set()
-            for c in convos:
-                c_labels = [str(l).strip().lower() for l in (c.labels or [])]
-                if any(rl in c_labels for rl in req_labels):
-                    digits = "".join(filter(str.isdigit, str(c.phone)))
+            if dialect == "postgresql":
+                rows = db.execute(
+                    text("""
+                        SELECT DISTINCT c.phone
+                        FROM chat_conversations c,
+                             LATERAL jsonb_array_elements_text(c.labels::jsonb) AS elem
+                        WHERE c.client_id = :cid
+                          AND c.labels IS NOT NULL
+                          AND jsonb_typeof(c.labels::jsonb) = 'array'
+                          AND LOWER(TRIM(elem)) = ANY(:req_labels)
+                    """),
+                    {"cid": client_id, "req_labels": req_labels}
+                ).fetchall()
+                for (c_phone,) in rows:
+                    digits = "".join(filter(str.isdigit, str(c_phone or "")))
                     if len(digits) >= 8:
                         matching_phones_set.add(digits[-8:])
+            else:
+                convos = db.query(models.ChatConversation.phone, models.ChatConversation.labels).filter(
+                    models.ChatConversation.client_id == client_id,
+                    models.ChatConversation.labels.isnot(None)
+                ).yield_per(500)
+                for c_phone, c_labels_raw in convos:
+                    c_labels = [str(l).strip().lower() for l in (c_labels_raw or [])]
+                    if any(rl in c_labels for rl in req_labels):
+                        digits = "".join(filter(str.isdigit, str(c_phone or "")))
+                        if len(digits) >= 8:
+                            matching_phones_set.add(digits[-8:])
             matching_phones_for_label = matching_phones_set
 
     # Filtro por produto (suporta múltiplos nomes separados por vírgula)

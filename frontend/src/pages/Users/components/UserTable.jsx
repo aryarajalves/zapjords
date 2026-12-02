@@ -43,13 +43,13 @@ const UserTable = ({
     handleSelectAllFiltered = () => {},
     handleClearSelection = () => {},
     confirmBulkDelete = () => {},
-    totalEligibleUsers = 0
+    totalEligibleUsers = 0,
+    totalItems: totalItemsProp
 }) => {
-    const totalItems = users.length;
+    const totalItems = totalItemsProp ?? users.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
     const safePage = Math.min(currentPage, totalPages);
-    const startIndex = (safePage - 1) * itemsPerPage;
-    const paginatedUsers = users.slice(startIndex, startIndex + itemsPerPage);
+    const paginatedUsers = users;
 
     // Usuários da página elegíveis para seleção (Super Admin é excluído por segurança)
     const eligibleInPage = paginatedUsers.filter((u) => u.role !== 'super_admin');

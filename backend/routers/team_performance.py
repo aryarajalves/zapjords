@@ -87,7 +87,7 @@ async def list_team_sellers(
                     User.accessible_clients.any(Client.id == client_id)
                 )
             )
-            .order_by(User.full_name.asc(), User.email.asc())
+            .order_by(User.full_name.asc(), User.email.asc(), User.id.asc())
             .all()
         )
 
@@ -179,7 +179,7 @@ async def get_performance_summary(
         if seller_id:
             seller_query = seller_query.filter(ChatMessage.user_id == seller_id)
 
-        seller_query = seller_query.group_by(ChatMessage.user_id).order_by(desc("unique_contacts"))
+        seller_query = seller_query.group_by(ChatMessage.user_id).order_by(desc("unique_contacts"), ChatMessage.user_id.asc())
         seller_rows = seller_query.all()
 
         # Mapeia nomes dos usuários
@@ -302,7 +302,7 @@ async def list_attended_contacts(
         # Paginação e ordenação por última mensagem desc
         paged_rows = (
             grouped_query
-            .order_by(desc("last_message_at"))
+            .order_by(desc("last_message_at"), ChatConversation.id.desc(), ChatMessage.user_id.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
             .all()

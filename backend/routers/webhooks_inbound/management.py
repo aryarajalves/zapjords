@@ -17,7 +17,7 @@ router = APIRouter()
 async def list_webhook_events(webhook_id: str, db: Session = Depends(get_db)):
     events = db.query(models.WebhookEvent).filter(
         models.WebhookEvent.webhook_id == webhook_id
-    ).order_by(models.WebhookEvent.created_at.desc()).limit(50).all()
+    ).order_by(models.WebhookEvent.created_at.desc(), models.WebhookEvent.id.desc()).limit(50).all()
     return events
 
 @router.post("/{webhook_id}/recalculate")

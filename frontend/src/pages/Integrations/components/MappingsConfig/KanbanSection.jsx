@@ -65,10 +65,10 @@ export default function KanbanSection({ mapping, mIndex, updateMapping }) {
     let isMounted = true;
     const loadStages = async () => {
       try {
-        const res = await fetchWithAuth(`${API_URL}/crm/pipelines/${mapping.kanban_pipeline_id}/board`, {}, activeClient.id);
+        const res = await fetchWithAuth(`${API_URL}/crm/stages?pipeline_id=${mapping.kanban_pipeline_id}`, {}, activeClient.id);
         if (res.ok) {
-          const boardData = await res.json();
-          const availableStages = boardData.stages || [];
+          const stagesData = await res.json();
+          const availableStages = Array.isArray(stagesData) ? stagesData : (stagesData.stages || []);
           if (isMounted) {
             setStages(availableStages);
             const stageExists = availableStages.some(s => s.id === Number(mapping.kanban_stage_id));

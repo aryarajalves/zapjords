@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../config';
 import { useClient } from '../../../contexts/ClientContext';
@@ -10,6 +10,11 @@ export function useEmailInbound() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   // Estado do Drawer de Leitura / Resposta
   const [selectedInbound, setSelectedInbound] = useState(null);
@@ -35,26 +40,42 @@ export function useEmailInbound() {
   };
 
   useEffect(() => {
-    fetchInbounds();
-  }, [activeClient, search]);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-  const fetchInbounds = async () => {
+  const fetchInbounds = useCallback(async () => {
     if (!activeClient) return;
     try {
       setLoading(true);
-      const url = `${API_URL}/email/inbounds?search=${encodeURIComponent(search)}`;
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(pageSize),
+        search: debouncedSearch
+      });
+      const url = `${API_URL}/email/inbounds?${params.toString()}`;
       const res = await fetch(url, { headers: getHeaders() });
       if (res.ok) {
         const data = await res.json();
-        setInbounds(data.items || []);
+        const items = data.items || [];
+        setInbounds(items);
         setUnreadCount(data.total_unread || 0);
+        setTotal(data.total ?? items.length);
+        setTotalPages(data.total_pages || 1);
       }
     } catch (err) {
       console.error("Erro ao listar respostas de e-mail:", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeClient, page, pageSize, debouncedSearch]);
+
+  useEffect(() => {
+    fetchInbounds();
+  }, [fetchInbounds]);
 
   const handleOpenInbound = async (item) => {
     setSelectedInbound(item);
@@ -177,6 +198,12 @@ export function useEmailInbound() {
     loading,
     search,
     setSearch,
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    total,
+    totalPages,
     selectedInbound,
     setSelectedInbound,
     replySubject,

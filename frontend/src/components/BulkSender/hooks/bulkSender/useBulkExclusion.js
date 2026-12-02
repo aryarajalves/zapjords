@@ -88,10 +88,32 @@ export function useBulkExclusion({ activeClient, setIsWorking, setWorkingMessage
         setWorkingMessage(`Buscando contatos com as etiquetas: ${tags.join(', ')}...`);
         try {
             const tagParams = tags.map(t => `tag=${encodeURIComponent(t)}`).join('&');
-            const res = await fetchWithAuth(`${API_URL}/leads?${tagParams}&tag_mode=${exclusionTagMode}&limit=10000`, {}, activeClient.id);
-            if (res && res.ok) {
+            const pageSize = 100;
+            const maxPages = 100;
+            const allLeads = [];
+            let fetchOk = true;
+
+            for (let p = 0; p < maxPages; p++) {
+                const skip = p * pageSize;
+                const res = await fetchWithAuth(
+                    `${API_URL}/leads?${tagParams}&tag_mode=${exclusionTagMode}&skip=${skip}&limit=${pageSize}`,
+                    {},
+                    activeClient.id
+                );
+                if (!res || !res.ok) {
+                    fetchOk = false;
+                    break;
+                }
                 const data = await res.json();
-                const nums = (data.items || []).map(l => String(l.phone || '').replace(/\D/g, '')).filter(n => n.length >= 8);
+                const batch = data.items || [];
+                allLeads.push(...batch);
+                if (batch.length < pageSize || allLeads.length >= (data.total || 0)) {
+                    break;
+                }
+            }
+
+            if (fetchOk) {
+                const nums = allLeads.map(l => String(l.phone || '').replace(/\D/g, '')).filter(n => n.length >= 8);
                 if (nums.length > 0) {
                     setExclusionList(prev => [...new Set([...prev, ...nums])]);
                     setConfiguredExclusionTags(prev => [...new Set([...prev, ...tags])]);
@@ -120,18 +142,38 @@ export function useBulkExclusion({ activeClient, setIsWorking, setWorkingMessage
         setWorkingMessage("Buscando contatos dos funis selecionados para exclusão...");
 
         try {
-            const res = await fetchWithAuth(`${API_URL}/crm/deals/contacts-query`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    pipeline_ids: selectedExclusionPipelines,
-                    stage_ids: selectedExclusionStages.length > 0 ? selectedExclusionStages : null
-                })
-            }, activeClient.id);
+            const pageSize = 100;
+            const maxPages = 100;
+            const allDeals = [];
+            let fetchOk = true;
 
-            if (res && res.ok) {
+            for (let p = 1; p <= maxPages; p++) {
+                const res = await fetchWithAuth(`${API_URL}/crm/deals/contacts-query`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        pipeline_ids: selectedExclusionPipelines,
+                        stage_ids: selectedExclusionStages.length > 0 ? selectedExclusionStages : null,
+                        page: p,
+                        limit: pageSize
+                    })
+                }, activeClient.id);
+
+                if (!res || !res.ok) {
+                    fetchOk = false;
+                    break;
+                }
                 const data = await res.json();
-                const nums = (data.items || []).map(d => String(d.phone || '').replace(/\D/g, '')).filter(n => n.length >= 8);
+                const batch = data.items || [];
+                allDeals.push(...batch);
+                if (!data.has_more && (batch.length < pageSize || allDeals.length >= (data.total || 0))) {
+                    break;
+                }
+                if (data.has_more === false) break;
+            }
+
+            if (fetchOk) {
+                const nums = allDeals.map(d => String(d.phone || '').replace(/\D/g, '')).filter(n => n.length >= 8);
                 if (nums.length > 0) {
                     setExclusionList(prev => [...new Set([...prev, ...nums])]);
                     toast.success(`${[...new Set(nums)].length} contatos únicos do Kanban adicionados à exclusão.`);

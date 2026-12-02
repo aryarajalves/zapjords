@@ -9,7 +9,7 @@ if backend_dir not in sys.path:
 
 os.environ["DATABASE_URL"] = "sqlite://"
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
@@ -19,6 +19,13 @@ from core.security import get_password_hash, create_access_token
 from core.deps import get_db
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+
+@event.listens_for(engine, "connect")
+def _configure_sqlite_concat(dbapi_connection, connection_record):
+    import sqlite3
+    if isinstance(dbapi_connection, sqlite3.Connection):
+        dbapi_connection.create_function("concat", -1, lambda *args: "".join(str(a) for a in args if a is not None))
+
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

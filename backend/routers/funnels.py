@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import models, schemas
@@ -17,8 +17,8 @@ def get_db():
 
 @router.get("/funnels", response_model=List[schemas.Funnel], summary="Listar todos os funis")
 def list_funnels(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
     is_archived: Optional[bool] = False,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
@@ -27,6 +27,8 @@ def list_funnels(
     """
     Retorna uma lista paginada de todos os funis de automação cadastrados.
     """
+    skip = max(0, skip) if isinstance(skip, int) else 0
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 100
     query = db.query(models.Funnel).filter(
         models.Funnel.client_id == x_client_id
     )

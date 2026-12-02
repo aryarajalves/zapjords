@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func
-from typing import List, Optional
+from sqlalchemy import func, text
+from typing import List, Optional, Tuple, Dict
 from pydantic import BaseModel, Field, ConfigDict
 from core.deps import get_db, get_current_user
 from core.logger import setup_logger
@@ -23,6 +23,62 @@ class ChatLabelOut(BaseModel):
     usage_count: int = 0
 
     model_config = ConfigDict(from_attributes=True)
+
+def _get_conversation_label_usage(db: Session, client_id: int) -> Tuple[Dict[str, int], Dict[str, str]]:
+    """
+    Agrega contagem de uso e nomes canônicos das etiquetas nas conversas do cliente
+    sem carregar objetos ChatConversation completos em memória.
+    """
+    usage_counts: Dict[str, int] = {}
+    canonical_names: Dict[str, str] = {}
+    dialect = db.bind.dialect.name if getattr(db, "bind", None) is not None else ""
+
+    if dialect == "postgresql":
+        rows = db.execute(
+            text("""
+                SELECT TRIM(elem) AS label_name, COUNT(DISTINCT c.id) AS cnt
+                FROM chat_conversations c,
+                     LATERAL jsonb_array_elements_text(c.labels::jsonb) AS elem
+                WHERE c.client_id = :cid
+                  AND c.labels IS NOT NULL
+                  AND jsonb_typeof(c.labels::jsonb) = 'array'
+                  AND TRIM(elem) <> ''
+                GROUP BY TRIM(elem)
+            """),
+            {"cid": client_id}
+        ).fetchall()
+        for label_name, cnt in rows:
+            clean = (label_name or "").strip()
+            if not clean:
+                continue
+            key = clean.lower()
+            usage_counts[key] = usage_counts.get(key, 0) + int(cnt or 0)
+            if key not in canonical_names:
+                canonical_names[key] = clean
+    else:
+        rows = db.query(models.ChatConversation.labels).filter(
+            models.ChatConversation.client_id == client_id,
+            models.ChatConversation.labels.isnot(None)
+        ).yield_per(500)
+        for (labels_val,) in rows:
+            if not isinstance(labels_val, list):
+                continue
+            seen_in_conv = set()
+            for label_name in labels_val:
+                if not isinstance(label_name, str):
+                    continue
+                name_clean = label_name.strip()
+                if not name_clean:
+                    continue
+                name_lower = name_clean.lower()
+                if name_lower not in seen_in_conv:
+                    seen_in_conv.add(name_lower)
+                    usage_counts[name_lower] = usage_counts.get(name_lower, 0) + 1
+                if name_lower not in canonical_names:
+                    canonical_names[name_lower] = name_clean
+
+    return usage_counts, canonical_names
+
 
 @router.get("/chat/labels")
 async def list_chat_labels(
@@ -47,21 +103,11 @@ async def list_chat_labels(
                 if key not in unique_map:
                     unique_map[key] = clean
     
-    # 2. Obter etiquetas legadas extraídas dinamicamente de conversas ativas
-    convs = db.query(models.ChatConversation).filter(
-        models.ChatConversation.client_id == client_id,
-        models.ChatConversation.labels.isnot(None)
-    ).all()
-    
-    for c in convs:
-        if isinstance(c.labels, list):
-            for label in c.labels:
-                if isinstance(label, str):
-                    clean = label.strip()
-                    if clean:
-                        key = clean.lower()
-                        if key not in unique_map:
-                            unique_map[key] = clean
+    # 2. Obter etiquetas legadas agregadas sem carregar conversas em memória
+    _, canonical_names = _get_conversation_label_usage(db, client_id)
+    for key, clean in canonical_names.items():
+        if key not in unique_map:
+            unique_map[key] = clean
                 
     return sorted(list(unique_map.values()), key=lambda x: x.lower())
 
@@ -77,7 +123,7 @@ async def list_chat_labels_details(
     # 1. Obter etiquetas definidas no banco
     db_labels = db.query(models.ChatLabel).filter(
         models.ChatLabel.client_id == client_id
-    ).order_by(models.ChatLabel.created_at.desc()).all()
+    ).order_by(models.ChatLabel.created_at.desc(), models.ChatLabel.id.desc()).all()
     
     registered_names = {}
     db_labels_unique = []
@@ -90,39 +136,18 @@ async def list_chat_labels_details(
             registered_names[key] = label
             db_labels_unique.append(label)
     
-    # 2. Obter etiquetas extraídas dinamicamente de conversas ativas e calcular uso
-    convs = db.query(models.ChatConversation).filter(
-        models.ChatConversation.client_id == client_id,
-        models.ChatConversation.labels.isnot(None)
-    ).all()
-    
-    usage_counts = {}
+    # 2. Obter contagem de uso agregada sem carregar conversas em memória
+    usage_counts, canonical_names = _get_conversation_label_usage(db, client_id)
     legacy_labels = {}
-    for c in convs:
-        if isinstance(c.labels, list):
-            seen_in_conv = set()
-            for label_name in c.labels:
-                if not isinstance(label_name, str):
-                    continue
-                name_clean = label_name.strip()
-                if not name_clean:
-                    continue
-                name_lower = name_clean.lower()
-                
-                # Incrementa contagem de uso por conversa única
-                if name_lower not in seen_in_conv:
-                    seen_in_conv.add(name_lower)
-                    usage_counts[name_lower] = usage_counts.get(name_lower, 0) + 1
-                
-                # Se não estiver cadastrado e ainda não foi listado na pilha legacy
-                if name_lower not in registered_names and name_lower not in legacy_labels:
-                    legacy_labels[name_lower] = {
-                        "id": 0,  # ID 0 indica que é dinâmico/legacy
-                        "name": name_clean,
-                        "color": "#64748B",  # Cor cinza ardósia neutra
-                        "is_legacy": True,
-                        "usage_count": 0
-                    }
+    for name_lower, name_clean in canonical_names.items():
+        if name_lower not in registered_names:
+            legacy_labels[name_lower] = {
+                "id": 0,  # ID 0 indica que é dinâmico/legacy
+                "name": name_clean,
+                "color": "#64748B",  # Cor cinza ardósia neutra
+                "is_legacy": True,
+                "usage_count": usage_counts.get(name_lower, 0)
+            }
     
     # Unificar a lista (cadastrados primeiro sem duplicatas, depois os dinâmicos/legacy)
     result = []
@@ -135,7 +160,6 @@ async def list_chat_labels_details(
             "usage_count": usage_counts.get(label.name.strip().lower(), 0)
         })
     for name_lower, legacy in legacy_labels.items():
-        legacy["usage_count"] = usage_counts.get(name_lower, 0)
         result.append(legacy)
         
     return result

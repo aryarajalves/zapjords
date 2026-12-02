@@ -64,6 +64,7 @@ export default function Integrations({
   const {
     webhookHistory, setWebhookHistory, loadingHistory, isResending, isSyncing, isSyncingAll, selectedHistoryIds, setSelectedHistoryIds,
     historyPageSize, setHistoryPageSize, historyCurrentPage, setHistoryCurrentPage,
+    historyPagination,
     webhookHistoryStatusFilter, setWebhookHistoryStatusFilter,
     webhookHistoryMappingFilter, setWebhookHistoryMappingFilter,
     webhookHistorySearch, setWebhookHistorySearch,
@@ -77,7 +78,7 @@ export default function Integrations({
   const {
     dispatchHistory, setDispatchHistory, loadingDispatchHistory, isPlaying, isCancelling,
     dispatchSearch, setDispatchSearch, dispatchEventFilter, setDispatchEventFilter,
-    dispatchTypeFilter, setDispatchTypeFilter, dispatchStatusFilter, setDispatchStatusFilter,
+    dispatchTypeFilter, setDispatchTypeFilter, dispatchChannelFilter, setDispatchChannelFilter, dispatchStatusFilter, setDispatchStatusFilter,
     dispatchTemplateFilter, setDispatchTemplateFilter,
     distinctTemplates, dispatchStartDate, setDispatchStartDate,
     dispatchEndDate, setDispatchEndDate, dispatchPage, setDispatchPage, dispatchLimit, setDispatchLimit,
@@ -240,6 +241,7 @@ export default function Integrations({
         setHistoryCurrentPage={setHistoryCurrentPage}
         historyPageSize={historyPageSize}
         setHistoryPageSize={setHistoryPageSize}
+        historyPagination={historyPagination}
         selectedHistoryIds={selectedHistoryIds}
         wrappedResend={wrappedResend}
         handleSyncHistory={handleSyncHistory}
@@ -270,6 +272,8 @@ export default function Integrations({
         setDispatchEventFilter={setDispatchEventFilter}
         dispatchTypeFilter={dispatchTypeFilter}
         setDispatchTypeFilter={setDispatchTypeFilter}
+        dispatchChannelFilter={dispatchChannelFilter}
+        setDispatchChannelFilter={setDispatchChannelFilter}
         dispatchStatusFilter={dispatchStatusFilter}
         setDispatchStatusFilter={setDispatchStatusFilter}
         dispatchTemplateFilter={dispatchTemplateFilter}

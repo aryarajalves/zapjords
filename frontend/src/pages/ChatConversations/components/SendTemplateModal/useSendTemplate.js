@@ -62,7 +62,7 @@ export function useSendTemplate({
     if (!activeClient?.id) return;
     setLoadingFunnels(true);
     try {
-      const res = await fetch(`${API_URL}/funnels?limit=200`, {
+      const res = await fetch(`${API_URL}/funnels?limit=100`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`,
           'X-Client-ID': String(activeClient.id)

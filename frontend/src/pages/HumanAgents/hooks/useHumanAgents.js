@@ -12,6 +12,7 @@ export function useHumanAgents() {
     const [limit, setLimit] = useState(20);
     const [loading, setLoading] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [selectedIds, setSelectedIds] = useState([]);
     const [isAllPagesSelected, setIsAllPagesSelected] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -24,12 +25,21 @@ export function useHumanAgents() {
         isDangerous: false
     });
 
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setPage(1);
+            setDebouncedSearch(searchQuery.trim());
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
     const loadHumanConversations = async () => {
         if (!activeClient) return;
         setLoading(true);
         try {
+            const searchParam = debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : '';
             const res = await fetchWithAuth(
-                `${API_URL}/chat/human-conversations?page=${page}&limit=${limit}`,
+                `${API_URL}/chat/human-conversations?page=${page}&limit=${limit}${searchParam}`,
                 {},
                 activeClient.id
             );
@@ -50,7 +60,7 @@ export function useHumanAgents() {
 
     useEffect(() => {
         loadHumanConversations();
-    }, [activeClient?.id, page, limit]);
+    }, [activeClient?.id, page, limit, debouncedSearch]);
 
     // Limpa seleção apenas se o cliente ativo for alterado
     useEffect(() => {
@@ -166,10 +176,7 @@ export function useHumanAgents() {
         });
     };
 
-    const filteredConversations = conversations.filter(c =>
-        (c.contact_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.phone || '').includes(searchQuery)
-    );
+    const filteredConversations = conversations;
 
     const handleToggleSelect = (convoId) => {
         setSelectedIds(prev => {
@@ -199,21 +206,33 @@ export function useHumanAgents() {
         if (!activeClient?.id || !total) return;
         setIsProcessing(true);
         try {
-            const res = await fetchWithAuth(
-                `${API_URL}/chat/human-conversations?page=1&limit=${total}`,
-                {},
-                activeClient.id
-            );
-            if (res.ok) {
+            const allIds = [];
+            const pageSize = 100;
+            const maxPages = 100;
+            const searchParam = debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : '';
+
+            for (let p = 1; p <= maxPages; p++) {
+                const res = await fetchWithAuth(
+                    `${API_URL}/chat/human-conversations?page=${p}&limit=${pageSize}${searchParam}`,
+                    {},
+                    activeClient.id
+                );
+                if (!res.ok) {
+                    toast.error("Erro ao selecionar todas as conversas.");
+                    return;
+                }
                 const data = await res.json();
-                const allConvos = data.data || [];
-                const allIds = allConvos.map(c => c.id);
-                setSelectedIds(allIds);
-                setIsAllPagesSelected(true);
-                toast.success(`Todas as ${allIds.length} conversas foram selecionadas!`);
-            } else {
-                toast.error("Erro ao selecionar todas as conversas.");
+                const batch = data.data || [];
+                batch.forEach(c => {
+                    if (!allIds.includes(c.id)) allIds.push(c.id);
+                });
+                if (batch.length < pageSize || allIds.length >= (data.total || total)) {
+                    break;
+                }
             }
+            setSelectedIds(allIds);
+            setIsAllPagesSelected(true);
+            toast.success(`Todas as ${allIds.length} conversas foram selecionadas!`);
         } catch (err) {
             console.error("Erro ao selecionar todas as páginas:", err);
             toast.error("Falha ao selecionar conversas de todas as páginas.");

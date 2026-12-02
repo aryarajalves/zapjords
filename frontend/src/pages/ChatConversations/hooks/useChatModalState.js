@@ -7,6 +7,7 @@ export function useChatModalState() {
         typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
     );
     const [showTemplateModal, setShowTemplateModal] = useState(false);
+    const [showMcpAccessModal, setShowMcpAccessModal] = useState(false);
     const [retryTemplateMessage, setRetryTemplateMessage] = useState(null);
     const [isMaximizedInputOpen, setIsMaximizedInputOpen] = useState(false);
     const [showFunnelModal, setShowFunnelModal] = useState(false);
@@ -65,6 +66,7 @@ export function useChatModalState() {
     return {
         showRightSidebar, setShowRightSidebar,
         showTemplateModal, setShowTemplateModal,
+        showMcpAccessModal, setShowMcpAccessModal,
         retryTemplateMessage, setRetryTemplateMessage,
         isMaximizedInputOpen, setIsMaximizedInputOpen,
         showFunnelModal, setShowFunnelModal,

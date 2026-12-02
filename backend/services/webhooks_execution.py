@@ -118,10 +118,12 @@ async def execute_webhook_resend_logic(
             if tpl_cache:
                 if not template_name:
                     template_name = tpl_cache.name
-                if tpl_cache.components:
-                    header_comp = next((c for c in tpl_cache.components if c.get("type") == "HEADER"), None)
+                if isinstance(tpl_cache.components, list) and len(tpl_cache.components) > 0:
+                    header_comp = next((c for c in tpl_cache.components if str(c.get("type", "")).upper() == "HEADER"), None)
                     if header_comp:
                         header_format = header_comp.get("format")
+                    else:
+                        header_format = "NONE"
 
         if not template_name and not funnel_id:
              # Permitir continuar se houver label ou nota privada
@@ -187,12 +189,10 @@ async def execute_webhook_resend_logic(
         # --- GERAÇÃO AUTOMÁTICA DE CONVITE NO APP BÚSSOLA ASTROLÓGICA ---
         if getattr(mapping, "bussola_auto_create_invite", False):
             try:
-                from services.bussola_invite_service import generate_bussola_invite
+                from services.bussola_invite_service import generate_bussola_invite, extract_bussola_invite_options
                 bussola_res = await generate_bussola_invite(
                     client_id=integration.client_id,
-                    role=getattr(mapping, "bussola_invite_role", "client") or "client",
-                    validity_type=getattr(mapping, "bussola_validity_type", "never") or "never",
-                    custom_api_key=getattr(mapping, "bussola_custom_api_key", None)
+                    **extract_bussola_invite_options(mapping)
                 )
                 if bussola_res and bussola_res.get("invite_url"):
                     bussola_link = bussola_res["invite_url"]
@@ -202,7 +202,19 @@ async def execute_webhook_resend_logic(
                     logger.info(f"🔮 [BUSSOLA_INVITE] Link do convite gerado: {bussola_link} (injetado em link_bussola do resend webhook #{history_id})")
             except Exception as bussola_err:
                 logger.error(f"❌ [BUSSOLA_INVITE] Falha ao gerar convite Bússola no resend webhook #{history_id}: {bussola_err}", exc_info=True)
-            
+
+        # --- EXECUÇÃO DE AÇÕES MCP EXTERNAS (Streamable HTTP) ---
+        from services.mcp_client_service import McpExecutionError, execute_mapping_mcp_actions
+        try:
+            await execute_mapping_mcp_actions(db, integration.client_id, mapping, parsed_data)
+        except McpExecutionError as mcp_err:
+            logger.error(f"❌ [MCP_RESEND_BLOCK] Bloqueando reenvio do webhook #{history_id}: {mcp_err}")
+            history.status = "failed"
+            history.error_message = str(mcp_err)
+            db.commit()
+            from fastapi import HTTPException
+            raise HTTPException(status_code=502, detail=f"Falha na ação MCP: {mcp_err}")
+
         components = extract_mapped_variables(payload, parsed_data, mapping.variables_mapping or {}, header_format)
         
         private_msg_text = None

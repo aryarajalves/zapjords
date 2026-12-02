@@ -106,14 +106,23 @@ def parse_hotmart(payload: dict, result: dict) -> None:
         elif event == "PURCHASE_BILLET_PRINTED":
             payment_type = "BILLET"
     ob_data = purchase.get("order_bump") or data.get("order_bump") or payload.get("order_bump")
+    parent_tx = ""
+    current_tx = str(purchase.get("transaction") or "").strip()
     if isinstance(ob_data, dict):
-        result['order_bump'] = bool(ob_data.get("is_order_bump") or ob_data.get("order_bump") or ob_data.get("active"))
+        is_ob_flag = bool(ob_data.get("is_order_bump") or ob_data.get("order_bump") or ob_data.get("active"))
+        parent_tx = str(ob_data.get("parent_purchase_transaction") or "").strip()
     elif isinstance(ob_data, bool):
-        result['order_bump'] = ob_data
+        is_ob_flag = ob_data
     elif ob_data is not None:
-        result['order_bump'] = str(ob_data).lower() in ["true", "1", "yes"]
+        is_ob_flag = str(ob_data).lower() in ["true", "1", "yes"]
     else:
-        result['order_bump'] = bool(purchase.get("is_order_bump", False))
+        is_ob_flag = bool(purchase.get("is_order_bump", False))
+
+    # Na Hotmart v2, o produto principal também pode vir com is_order_bump=True sem parent_purchase_transaction.
+    # Só classificamos como Order Bump real quando há parent_purchase_transaction apontando para outra transação.
+    result['order_bump'] = bool(is_ob_flag and parent_tx and parent_tx != current_tx)
+    if parent_tx:
+        result['parent_purchase_transaction'] = parent_tx
     
     if payment_info:
         result['pix_code'] = payment_info.get("pix_code")

@@ -129,11 +129,11 @@ describe('SendTemplateModal Submodules', () => {
   });
 
   describe('TemplateSelectorSection', () => {
-    it('renderiza opções de template e dispara onSelectTemplate', () => {
+    it('renderiza opções de template, filtra ao digitar e dispara onSelectTemplate', () => {
       const onSelectMock = vi.fn();
       const templates = [
-        { id: 1, name: 'boas_vindas', language: 'pt_BR' },
-        { id: 2, name: 'aviso_boleto', language: 'pt_BR' }
+        { id: 1, name: 'boas_vindas', language: 'pt_BR', category: 'UTILITY' },
+        { id: 2, name: 'aviso_boleto', language: 'pt_BR', category: 'MARKETING' }
       ];
 
       render(
@@ -145,8 +145,16 @@ describe('SendTemplateModal Submodules', () => {
       );
 
       expect(screen.getByText('Selecione um template...')).toBeInTheDocument();
-      const select = screen.getByRole('combobox');
-      fireEvent.change(select, { target: { value: 'boas_vindas' } });
+      const combobox = screen.getByRole('combobox');
+      fireEvent.click(combobox);
+
+      const searchInput = screen.getByPlaceholderText('Buscar template pelo nome...');
+      fireEvent.change(searchInput, { target: { value: 'boas' } });
+
+      expect(screen.getByText('boas_vindas')).toBeInTheDocument();
+      expect(screen.queryByText('aviso_boleto')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('option', { name: /boas_vindas/i }));
       expect(onSelectMock).toHaveBeenCalledWith(templates[0]);
     });
   });

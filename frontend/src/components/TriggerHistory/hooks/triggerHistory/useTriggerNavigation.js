@@ -10,12 +10,12 @@ export function useTriggerNavigation({
     setChildrenModal,
     setEditParamsModal
 }) {
-    const fetchErrors = async (triggerId) => {
-        await fetchErrorsHelper(triggerId, activeClient?.id, setErrorModal);
+    const fetchErrors = async (triggerId, opts = {}) => {
+        await fetchErrorsHelper(triggerId, activeClient?.id, setErrorModal, opts);
     };
 
-    const fetchChildren = async (trigger, filterType = 'all', silent = false) => {
-        await fetchChildrenHelper(trigger, activeClient?.id, setChildrenModal, filterType, silent);
+    const fetchChildren = async (trigger, filterType = 'all', silent = false, opts = {}) => {
+        await fetchChildrenHelper(trigger, activeClient?.id, setChildrenModal, filterType, silent, opts);
     };
 
     const handleViewPipeline = async (triggerId) => {

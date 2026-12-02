@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, Text, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Boolean, Text, DateTime, ForeignKey, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from .base import Base
@@ -69,6 +69,12 @@ class CRMProduct(Base):
 
 class SalesDeal(Base):
     __tablename__ = "sales_deals"
+    __table_args__ = (
+        Index("ix_sales_deals_client_pipeline_stage_created", "client_id", "pipeline_id", "stage_id", "created_at"),
+        Index("ix_sales_deals_client_status_created", "client_id", "status", "created_at"),
+        Index("ix_sales_deals_client_phone", "client_id", "contact_phone"),
+        Index("ix_sales_deals_client_stage_updated_id", "client_id", "stage_id", "updated_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -85,7 +91,7 @@ class SalesDeal(Base):
     channel = Column(String(100), nullable=True, index=True)  # Canal/Origem do lead (ex: kiwify, hotmart, whatsapp, instagram, etc)
     original_value = Column(Float, default=0.0)  # Preço de tabela / original do produto
     value = Column(Float, default=0.0)  # Valor real / negociado da venda
-    status = Column(String(50), default="open")  # open, won, lost
+    status = Column(String(50), default="open", index=True)  # open, won, lost
     lost_reason = Column(String(255), nullable=True)
     notes = Column(Text, nullable=True)
     custom_followup_delay_value = Column(Integer, nullable=True, default=None)  # Prazo de follow-up individual do contato
@@ -94,7 +100,7 @@ class SalesDeal(Base):
     stage_entered_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=True)
     won_at = Column(DateTime(timezone=True), nullable=True)  # Data e hora em que a venda foi concretizada
     
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     pipeline = relationship("SalesPipeline", back_populates="deals")
@@ -105,6 +111,9 @@ class SalesDeal(Base):
 
 class SalesDealActivity(Base):
     __tablename__ = "sales_deal_activities"
+    __table_args__ = (
+        Index("ix_sales_deal_activities_client_deal_created_id", "client_id", "deal_id", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     deal_id = Column(Integer, ForeignKey("sales_deals.id", ondelete="CASCADE"), nullable=False, index=True)

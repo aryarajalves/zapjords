@@ -500,3 +500,268 @@ async def test_webhook_sync_all_deduplication_retroactive(mock_db):
     # h2 deve ter sido deletado
     mock_db.delete.assert_called_once_with(h2)
 
+
+@pytest.mark.asyncio
+async def test_webhook_deduplication_allows_different_products_within_60s(mock_db):
+    """
+    Valida que dois webhooks do mesmo cliente e mesmo evento (compra_aprovada_ob)
+    chegando em menos de 60s NÃO são deduplicados quando os produtos são diferentes
+    (ex: Bússola Astrológica + Order Bump Timing da Lua), mas o reenvio do mesmo
+    produto continua sendo bloqueado.
+    """
+    import json
+    from routers.webhooks_public import GLOBAL_DEDUPLICATION_LOCKS
+
+    GLOBAL_DEDUPLICATION_LOCKS.clear()
+    mock_db.query = MagicMock()
+    mock_db.reset_mock()
+
+    integration_id = uuid.uuid4()
+
+    mock_integration = MagicMock()
+    mock_integration.id = integration_id
+    mock_integration.platform = "hotmart"
+    mock_integration.status = "active"
+    mock_integration.client_id = 1
+    mock_integration.name = "Bussula - Hotmart"
+    mock_integration.webhook_secret = None
+    mock_integration.upsell_products = []
+    mock_integration.custom_fields_mapping = None
+
+    mock_mapping = MagicMock()
+    mock_mapping.event_type = "compra_aprovada_ob"
+    mock_mapping.is_active = True
+    mock_mapping.product_name = "Bússola Astrológica"
+    mock_mapping.feedback_filter = None
+    mock_mapping.manychat_active = False
+    mock_mapping.manychat_name = None
+    mock_mapping.chatwoot_label = []
+    mock_mapping.template_name = "boas_vindas_bussola02"
+    mock_mapping.delay_minutes = 0
+    mock_mapping.delay_seconds = 0
+    mock_mapping.variables_mapping = None
+    mock_mapping.cancel_events = None
+    mock_mapping.private_note = None
+    mock_mapping.template_id = None
+
+    next_ids = iter([1001, 1002])
+
+    def mock_add(obj, *args, **kwargs):
+        if getattr(obj, "id", None) is None:
+            obj.id = next(next_ids, 9999)
+
+    mock_db.add.side_effect = mock_add
+    mock_db.query.return_value.filter.return_value.all.return_value = [mock_mapping]
+    mock_db.query.return_value.filter.return_value.filter.return_value.all.return_value = [mock_mapping]
+
+    def make_hotmart_req(tx_id, product_name):
+        body = json.dumps({
+            "id": tx_id,
+            "event": "PURCHASE_APPROVED",
+            "data": {
+                "buyer": {
+                    "name": "Regiele Holleben",
+                    "email": "regieleholleben@hotmail.com",
+                    "checkout_phone": "5542988238474",
+                },
+                "product": {"name": product_name},
+                "purchase": {
+                    "status": "APPROVED",
+                    "transaction": tx_id,
+                    "order_bump": {
+                        "is_order_bump": True,
+                        "parent_purchase_transaction": "HP3606183485",
+                    },
+                    "price": {"value": 47.0, "currency_value": "BRL"},
+                },
+            },
+        }).encode("utf-8")
+        req = MagicMock()
+        req.method = "POST"
+        req.headers = {}
+        req.query_params = {}
+        req.body = AsyncMock(return_value=body)
+        return req
+
+    bg_tasks = MagicMock()
+
+    # 1º webhook: Produto Principal (Bússola Astrológica)
+    mock_db.query.return_value.filter.return_value.first.side_effect = [mock_integration]
+    with patch("routers.webhooks_public.process_webhook_automation"), \
+         patch("routers.webhooks_public.upsert_webhook_lead"):
+        resp1 = await receive_external_webhook(
+            integration_uuid=str(integration_id),
+            request=make_hotmart_req("d2c6ac04", "Bússola Astrológica"),
+            background_tasks=bg_tasks,
+            db=mock_db,
+        )
+
+    assert resp1.get("status") == "success"
+    assert resp1.get("history_id") == 1001
+
+    # 2º webhook (11s depois): Order Bump de produto diferente (Timing da Lua) -> NÃO deve deduplicar
+    mock_db.query.return_value.filter.return_value.first.side_effect = [mock_integration]
+    with patch("routers.webhooks_public.process_webhook_automation"), \
+         patch("routers.webhooks_public.upsert_webhook_lead"):
+        resp2 = await receive_external_webhook(
+            integration_uuid=str(integration_id),
+            request=make_hotmart_req("7bc3dcdb", "Timing da Lua"),
+            background_tasks=bg_tasks,
+            db=mock_db,
+        )
+
+    assert resp2.get("status") == "success"
+    assert resp2.get("history_id") == 1002
+
+    # 3º webhook: Reenvio do mesmo produto (Timing da Lua) dentro de 60s -> DEVE deduplicar no #1002
+    orig_timing_history = MagicMock()
+    orig_timing_history.id = 1002
+    orig_timing_history.duplicate_count = 0
+    orig_timing_history.event_type = "compra_aprovada_ob"
+    orig_timing_history.status = "processed"
+    orig_timing_history.processed_data = {"phone": "5542988238474", "product_name": "Timing da Lua"}
+
+    mock_db.query.return_value.filter.return_value.first.side_effect = [
+        mock_integration,
+        orig_timing_history,
+    ]
+    with patch("routers.webhooks_public.process_webhook_automation"), \
+         patch("routers.webhooks_public.upsert_webhook_lead"):
+        resp3 = await receive_external_webhook(
+            integration_uuid=str(integration_id),
+            request=make_hotmart_req("7bc3dcdb-retry", "  timing da lua "),
+            background_tasks=bg_tasks,
+            db=mock_db,
+        )
+
+    assert resp3.get("status") == "ignored"
+    assert resp3.get("reason") == "duplicate_event_lock"
+    assert resp3.get("history_id") == 1002
+    assert orig_timing_history.duplicate_count == 1
+
+
+@pytest.mark.asyncio
+async def test_webhook_deduplication_db_check_respects_product_name():
+    """
+    Valida no banco (quando a trava em memória está vazia, ex: outro worker)
+    que um WebhookHistory recente de 'Bússola Astrológica' não bloqueia 'Timing da Lua',
+    mas bloqueia outro envio de 'Bússola Astrológica' (case-insensitive).
+    """
+    import json
+    from datetime import datetime, timezone
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from database import Base
+    import models
+    from routers.webhooks_public import GLOBAL_DEDUPLICATION_LOCKS
+
+    GLOBAL_DEDUPLICATION_LOCKS.clear()
+
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    db = TestingSession()
+
+    try:
+        client = models.Client(name="Cliente Dedup DB")
+        db.add(client)
+        db.commit()
+        db.refresh(client)
+
+        integration = models.WebhookIntegration(
+            client_id=client.id,
+            name="Bussula - Hotmart",
+            platform="hotmart",
+            status="active",
+        )
+        db.add(integration)
+        db.commit()
+        db.refresh(integration)
+
+        mapping = models.WebhookEventMapping(
+            integration_id=integration.id,
+            event_type="compra_aprovada_ob",
+            product_name=None,
+            is_active=True,
+            template_name="boas_vindas_bussola02",
+        )
+        db.add(mapping)
+        db.commit()
+
+        existing_history = models.WebhookHistory(
+            integration_id=integration.id,
+            payload={"event": "PURCHASE_APPROVED"},
+            event_type="compra_aprovada_ob",
+            status="processed",
+            processed_data={
+                "phone": "5542988238474",
+                "product_name": "Bússola Astrológica",
+            },
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add(existing_history)
+        db.commit()
+        db.refresh(existing_history)
+
+        def make_req(tx_id, product_name):
+            body = json.dumps({
+                "id": tx_id,
+                "event": "PURCHASE_APPROVED",
+                "data": {
+                    "buyer": {
+                        "name": "Regiele Holleben",
+                        "email": "regieleholleben@hotmail.com",
+                        "checkout_phone": "5542988238474",
+                    },
+                    "product": {"name": product_name},
+                    "purchase": {
+                        "status": "APPROVED",
+                        "transaction": tx_id,
+                        "order_bump": {
+                            "is_order_bump": True,
+                            "parent_purchase_transaction": "HP3606183485",
+                        },
+                    },
+                },
+            }).encode("utf-8")
+            req = MagicMock()
+            req.method = "POST"
+            req.headers = {}
+            req.query_params = {}
+            req.body = AsyncMock(return_value=body)
+            return req
+
+        bg_tasks = MagicMock()
+
+        # 1. Produto diferente ('Timing da Lua') não deve ser bloqueado pela checagem no banco
+        with patch("routers.webhooks_public.process_webhook_automation"), \
+             patch("routers.webhooks_public.upsert_webhook_lead"):
+            resp_diff = await receive_external_webhook(
+                integration_uuid=str(integration.id),
+                request=make_req("tx-timing", "Timing da Lua"),
+                background_tasks=bg_tasks,
+                db=db,
+            )
+
+        assert resp_diff.get("status") == "success"
+        assert resp_diff.get("history_id") != existing_history.id
+
+        # 2. Limpa a trava em memória e envia o MESMO produto ('bússola astrológica') -> deve bloquear via DB
+        GLOBAL_DEDUPLICATION_LOCKS.clear()
+        with patch("routers.webhooks_public.process_webhook_automation"), \
+             patch("routers.webhooks_public.upsert_webhook_lead"):
+            resp_same = await receive_external_webhook(
+                integration_uuid=str(integration.id),
+                request=make_req("tx-bussola-2", "  bússola astrológica "),
+                background_tasks=bg_tasks,
+                db=db,
+            )
+
+        assert resp_same.get("status") == "ignored"
+        assert resp_same.get("reason") == "duplicate_event_lock"
+        assert resp_same.get("history_id") == existing_history.id
+    finally:
+        db.close()
+        engine.dispose()
+
+

@@ -245,18 +245,20 @@ async def test_list_trigger_children_populates_missing_schema_attributes(db_sess
     mock_user.role = 'user'
 
     from routers.triggers.details import list_trigger_children
-    children_list = list_trigger_children(
+    res = list_trigger_children(
         trigger_id=770,
         db=db_session,
         current_user=mock_user
     )
 
+    children_list = res["items"]
+    assert res["total"] == 1
     assert len(children_list) == 1
-    assert children_list[0].id == 771
+    assert children_list[0]["id"] == 771
     # Verifica se os novos campos foram povoados com sucesso
-    assert children_list[0].interaction_child_count == 0
-    assert children_list[0].block_child_count == 0
-    assert children_list[0].total_private_notes == 0
+    assert children_list[0]["interaction_child_count"] == 0
+    assert children_list[0]["block_child_count"] == 0
+    assert children_list[0]["total_private_notes"] == 0
     print("✅ Teste de povoamento de atributos para list_trigger_children aprovado!")
 
 

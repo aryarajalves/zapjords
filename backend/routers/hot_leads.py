@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
+import math
 import models, schemas
 from database import SessionLocal
 from core.deps import get_current_user, get_validated_client_id
@@ -40,10 +41,19 @@ def list_sellers(
 
 @router.get("", response_model=schemas.HotLeadListResponse)
 def list_hot_leads(
+    page: int = Query(1, ge=1),
+    limit: int = Query(18, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=200),
+    priority: Optional[str] = Query(None, max_length=50),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 18
+    search = search if isinstance(search, str) else None
+    priority = priority if isinstance(priority, str) else None
+
     query = db.query(HotLead).options(joinedload(HotLead.assigned_user)).filter(
         HotLead.client_id == x_client_id
     )
@@ -57,16 +67,33 @@ def list_hot_leads(
             )
         )
 
-    # Ordenar por mais recentes primeiro
-    leads = query.order_by(HotLead.created_at.desc()).all()
-    total = len(leads)
+    if priority and priority.strip() and priority.strip().lower() != "all":
+        query = query.filter(HotLead.priority == priority.strip())
+
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                HotLead.contact_name.ilike(term),
+                HotLead.contact_phone.ilike(term),
+                HotLead.alert_name.ilike(term),
+            )
+        )
+
+    total = query.count()
+    leads = (
+        query.order_by(HotLead.created_at.desc(), HotLead.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
 
     items = []
     for lead in leads:
         assigned_user_name = None
         if lead.assigned_user:
             assigned_user_name = lead.assigned_user.full_name or lead.assigned_user.email
-            
+
         items.append(schemas.HotLead(
             id=lead.id,
             client_id=lead.client_id,
@@ -81,7 +108,14 @@ def list_hot_leads(
             updated_at=lead.updated_at
         ))
 
-    return schemas.HotLeadListResponse(items=items, total=total)
+    total_pages = max(1, math.ceil(total / limit)) if limit else 1
+    return schemas.HotLeadListResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 @router.put("/{lead_id}", response_model=schemas.HotLead)
 def update_hot_lead(

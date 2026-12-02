@@ -13,7 +13,8 @@ export default function ConversationMediaModal({
     mediaData,
     isLoading,
     activeClientId,
-    onDeleteNote
+    onDeleteNote,
+    onLoadTabPage
 }) {
     const [activeTab, setActiveTab] = useState('media'); // 'media' | 'docs' | 'links' | 'notes'
     const [currentPage, setCurrentPage] = useState(1);
@@ -35,10 +36,18 @@ export default function ConversationMediaModal({
         }
     };
 
-    // Resetar página ao mudar de aba ou quando novos dados forem carregados
+    // Resetar página ao mudar de aba ou abrir modal
     useEffect(() => {
         setCurrentPage(1);
     }, [activeTab, contactName, isOpen]);
+
+    // Quando onLoadTabPage é fornecido, carrega a página da aba diretamente no servidor
+    useEffect(() => {
+        if (isOpen && onLoadTabPage) {
+            onLoadTabPage({ tab: activeTab, page: currentPage, limit: ITEMS_PER_PAGE });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, activeTab, currentPage]);
 
     const mediaList = useMemo(() => mediaData?.media || [], [mediaData?.media]);
     const docsList = useMemo(() => mediaData?.docs || [], [mediaData?.docs]);
@@ -58,15 +67,22 @@ export default function ConversationMediaModal({
         return mediaList;
     }, [activeTab, mediaList, docsList, linksList, notesList]);
 
-    const totalItems = currentList.length;
+    const isServerPaginated = Boolean(onLoadTabPage);
+    const tabTotalCount = activeTab === 'media' ? totalMedia
+        : activeTab === 'docs' ? totalDocs
+        : activeTab === 'links' ? totalLinks
+        : totalNotes;
+
+    const totalItems = isServerPaginated ? tabTotalCount : currentList.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
     const safeCurrentPage = Math.min(currentPage, totalPages);
 
     const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
     const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, totalItems);
     const paginatedItems = useMemo(() => {
+        if (isServerPaginated) return currentList;
         return currentList.slice(startIndex, endIndex);
-    }, [currentList, startIndex, endIndex]);
+    }, [isServerPaginated, currentList, startIndex, endIndex]);
 
     const formatDate = useMemo(() => {
         return (isoString) => {

@@ -170,4 +170,15 @@ describe("HistoryItemCard Tests", () => {
     expect(screen.getByText("Falha no envio")).toBeTruthy();
     expect(screen.getByText("Número sem WhatsApp")).toBeTruthy();
   });
+
+  it("deve exibir badge destacado 'Order Bump Aprovado' quando event_type for compra_aprovada_ob", () => {
+    const itemOb = {
+      ...mockItem,
+      event_type: "compra_aprovada_ob",
+    };
+    render(<HistoryItemCard {...defaultProps} item={itemOb} />);
+    const badges = screen.getAllByText("Order Bump Aprovado");
+    expect(badges.length).toBeGreaterThan(0);
+    expect(badges[0].className).toContain("text-orange-600");
+  });
 });

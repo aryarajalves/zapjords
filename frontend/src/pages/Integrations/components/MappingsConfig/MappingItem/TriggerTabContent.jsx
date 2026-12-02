@@ -154,9 +154,30 @@ export default function TriggerTabContent({
                   value={mapping.template_id}
                   onChange={(val) => {
                     const selected = templates.find(t => String(t.id) === String(val));
+                    const nextHeader = selected?.components?.find(
+                      c => String(c.type || '').toUpperCase() === 'HEADER'
+                    );
+                    const nextHeaderFmt = String(nextHeader?.format || '').toUpperCase();
+                    const nextHeaderAcceptsParam = Boolean(
+                      nextHeader &&
+                      (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(nextHeaderFmt) ||
+                        (nextHeaderFmt === 'TEXT' && String(nextHeader.text || '').includes('{{')))
+                    );
+                    const prevHeader = selectedTpl?.components?.find(
+                      c => String(c.type || '').toUpperCase() === 'HEADER'
+                    );
+                    const prevHeaderFmt = String(prevHeader?.format || '').toUpperCase();
+                    const shouldCleanHeader =
+                      !nextHeaderAcceptsParam || (prevHeaderFmt && prevHeaderFmt !== nextHeaderFmt);
+                    const currentVars = mapping.variables_mapping || [];
+                    const hasHeaderVar = currentVars.some(v => v.type === 'header');
+
                     updateMapping(mIndex, {
                       template_id: val,
-                      template_name: selected ? selected.name : ''
+                      template_name: selected ? selected.name : '',
+                      ...(shouldCleanHeader && hasHeaderVar
+                        ? { variables_mapping: currentVars.filter(v => v.type !== 'header') }
+                        : {})
                     });
                   }}
                   placeholder="Selecione um Template..."

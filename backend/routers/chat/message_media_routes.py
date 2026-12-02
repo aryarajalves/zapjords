@@ -1,9 +1,11 @@
 import re
+import math
 import httpx
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from jose import jwt
 
@@ -32,10 +34,17 @@ async def _upload_media(*args, **kwargs):
 @router.get("/chat/conversations/{conversation_id}/media-and-docs", summary="Listar mídias, links e documentos de uma conversa")
 async def list_conversation_media(
     conversation_id: int,
+    tab: Optional[str] = Query(None, description="Aba específica: media, docs, links ou notes"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     client_id: int = Depends(get_client_id),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 20
+    tab = tab.strip().lower() if isinstance(tab, str) and tab.strip() else None
+
     convo = db.query(models.ChatConversation).filter(
         models.ChatConversation.id == conversation_id,
         models.ChatConversation.client_id == client_id
@@ -43,9 +52,39 @@ async def list_conversation_media(
     if not convo:
         raise HTTPException(status_code=404, detail="Conversa não encontrada.")
 
-    messages = db.query(models.ChatMessage).filter(
+    # Contagem agregada no SQL sem carregar todas as mensagens de texto em RAM
+    counts_rows = db.query(
+        models.ChatMessage.sender_type,
+        func.count(models.ChatMessage.id)
+    ).filter(
         models.ChatMessage.conversation_id == conversation_id
-    ).order_by(models.ChatMessage.timestamp.desc(), models.ChatMessage.id.desc()).all()
+    ).group_by(models.ChatMessage.sender_type).all()
+
+    user_msgs_count = 0
+    agent_msgs_count = 0
+    system_msgs_count = 0
+    total_messages_count = 0
+    for s_type, cnt in counts_rows:
+        c_int = int(cnt or 0)
+        total_messages_count += c_int
+        if s_type == "contact":
+            user_msgs_count += c_int
+        elif s_type in ("user", "agent"):
+            agent_msgs_count += c_int
+        elif s_type == "system":
+            system_msgs_count += c_int
+
+    candidate_messages = db.query(models.ChatMessage).filter(
+        models.ChatMessage.conversation_id == conversation_id,
+        or_(
+            models.ChatMessage.media_url.isnot(None),
+            models.ChatMessage.message_type.in_(["image", "video", "audio", "document", "ptt", "note", "private_note", "internal_note", "template"]),
+            models.ChatMessage.content.ilike("%http%"),
+            models.ChatMessage.content.ilike("%www.%"),
+            models.ChatMessage.content.ilike("%Nota:%"),
+            models.ChatMessage.content.ilike("%Anotação Privada:%"),
+        )
+    ).order_by(models.ChatMessage.timestamp.desc(), models.ChatMessage.id.desc()).yield_per(500)
 
     media_items = []
     doc_items = []
@@ -54,8 +93,9 @@ async def list_conversation_media(
 
     template_cache_map = {}
     url_pattern = re.compile(r'https?://[^\s<>"]+|www\.[^\s<>"]+')
+    pending_doc_lookups = []
 
-    for m in messages:
+    for m in candidate_messages:
         msg_time = m.timestamp.isoformat() if m.timestamp else None
         m_type = m.message_type or "text"
 
@@ -81,20 +121,16 @@ async def list_conversation_media(
             })
             continue
 
-        # Extração de URL e tipo de mídia (suporte a mídia direta, templates e headers)
         media_url = m.media_url
         detected_type = m_type
 
-        # Verificar se possui metadados de cabeçalho
         hdr = m.meta_data.get("header") if isinstance(m.meta_data, dict) else None
         hdr_format = hdr.get("format") if isinstance(hdr, dict) else None
 
         if not media_url and isinstance(hdr, dict):
             media_url = hdr.get("media_url") or hdr.get("url")
 
-        # Se for mensagem de template ou possuir is_template
         if m_type == "template" or (isinstance(m.meta_data, dict) and m.meta_data.get("is_template")):
-            # Se ainda não possui media_url, consultar cache de templates
             if not media_url and isinstance(m.meta_data, dict) and m.meta_data.get("template_name"):
                 tmpl_name = m.meta_data.get("template_name")
                 if tmpl_name not in template_cache_map:
@@ -122,7 +158,6 @@ async def list_conversation_media(
                 if hdr_fmt_lower in ["image", "video", "document", "audio"]:
                     detected_type = hdr_fmt_lower
 
-        # Inferir tipo de mídia por extensão caso o tipo ainda seja genérico, template ou texto
         if media_url and detected_type in ["template", "text", None, ""]:
             clean_url = media_url.split("?")[0].lower()
             if any(clean_url.endswith(ext) for ext in [".mp4", ".mov", ".webm", ".m4v", ".mkv", ".avi"]):
@@ -136,14 +171,7 @@ async def list_conversation_media(
 
         if media_url:
             resolved_doc_filename = m.meta_data.get("filename") if isinstance(m.meta_data, dict) else None
-            if detected_type == "document" and not resolved_doc_filename:
-                url_base = media_url.split("/")[-1].split("?")[0]
-                up_doc = db.query(models.UploadedMedia).filter(
-                    models.UploadedMedia.client_id == client_id,
-                    (models.UploadedMedia.url == media_url) | (models.UploadedMedia.unique_name == url_base)
-                ).first()
-                resolved_doc_filename = (up_doc.filename if up_doc and up_doc.filename else None) or url_base
-
+            url_base = media_url.split("/")[-1].split("?")[0]
             item_data = {
                 "id": m.id,
                 "message_id": m.id,
@@ -155,6 +183,8 @@ async def list_conversation_media(
                 "sender_type": m.sender_type
             }
             if detected_type == "document":
+                if not resolved_doc_filename:
+                    pending_doc_lookups.append((item_data, media_url, url_base))
                 doc_items.append(item_data)
             else:
                 media_items.append(item_data)
@@ -172,20 +202,70 @@ async def list_conversation_media(
                     "sender_type": m.sender_type
                 })
 
-    user_msgs_count = sum(1 for m in messages if m.sender_type == "contact")
-    agent_msgs_count = sum(1 for m in messages if m.sender_type in ["user", "agent"])
-    system_msgs_count = sum(1 for m in messages if m.sender_type == "system")
+    total_media = len(media_items)
+    total_docs = len(doc_items)
+    total_links = len(link_items)
+    total_notes = len(note_items)
+
+    start_idx = (page - 1) * limit
+    end_idx = start_idx + limit
+
+    if tab == "media":
+        media_items = media_items[start_idx:end_idx]
+        doc_items, link_items, note_items = [], [], []
+        tab_total = total_media
+    elif tab == "docs":
+        doc_items = doc_items[start_idx:end_idx]
+        media_items, link_items, note_items = [], [], []
+        tab_total = total_docs
+    elif tab == "links":
+        link_items = link_items[start_idx:end_idx]
+        media_items, doc_items, note_items = [], [], []
+        tab_total = total_links
+    elif tab == "notes":
+        note_items = note_items[start_idx:end_idx]
+        media_items, doc_items, link_items = [], [], []
+        tab_total = total_notes
+    else:
+        media_items = media_items[start_idx:end_idx]
+        doc_items = doc_items[start_idx:end_idx]
+        link_items = link_items[start_idx:end_idx]
+        note_items = note_items[start_idx:end_idx]
+        tab_total = max(total_media, total_docs, total_links, total_notes)
+
+    # Resolver nomes de documentos apenas para os itens retornados na página (1 única query batch)
+    visible_doc_ids = {id(d) for d in doc_items}
+    visible_lookups = [(item, u, ub) for (item, u, ub) in pending_doc_lookups if id(item) in visible_doc_ids]
+    if visible_lookups:
+        lookup_urls = list({u for _, u, _ in visible_lookups if u})
+        lookup_bases = list({ub for _, _, ub in visible_lookups if ub})
+        up_docs = db.query(models.UploadedMedia).filter(
+            models.UploadedMedia.client_id == client_id,
+            or_(
+                models.UploadedMedia.url.in_(lookup_urls),
+                models.UploadedMedia.unique_name.in_(lookup_bases),
+            )
+        ).all()
+        by_url = {u.url: u.filename for u in up_docs if u.url and u.filename}
+        by_base = {u.unique_name: u.filename for u in up_docs if u.unique_name and u.filename}
+        for item, u, ub in visible_lookups:
+            item["filename"] = by_url.get(u) or by_base.get(ub) or ub
+
+    total_pages = max(1, math.ceil(tab_total / limit)) if limit else 1
 
     return {
-        "total_media": len(media_items),
-        "total_docs": len(doc_items),
-        "total_links": len(link_items),
-        "total_notes": len(note_items),
-        "total_all": len(media_items) + len(doc_items) + len(link_items) + len(note_items),
+        "total_media": total_media,
+        "total_docs": total_docs,
+        "total_links": total_links,
+        "total_notes": total_notes,
+        "total_all": total_media + total_docs + total_links + total_notes,
         "user_messages_count": user_msgs_count,
         "agent_messages_count": agent_msgs_count,
         "system_messages_count": system_msgs_count,
-        "total_messages": len(messages),
+        "total_messages": total_messages_count,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
         "media": media_items,
         "docs": doc_items,
         "links": link_items,

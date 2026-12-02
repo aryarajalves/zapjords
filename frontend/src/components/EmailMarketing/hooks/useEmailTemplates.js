@@ -47,7 +47,13 @@ export function useEmailTemplates({ activeClient }) {
     invite_course_access: [],
     bussola_invite_role: 'client',
     bussola_validity_type: 'never',
-    bussola_custom_api_key: ''
+    bussola_custom_api_key: '',
+    bussola_access_days: null,
+    bussola_request_limit_mode: 'strict',
+    bussola_max_total_requests: null,
+    bussola_daily_request_limit: null,
+    bussola_allow_multiple_profiles: false,
+    bussola_max_extra_profiles: null
   });
 
   const getHeaders = () => {
@@ -92,7 +98,13 @@ export function useEmailTemplates({ activeClient }) {
         invite_course_access: Array.isArray(tmpl.invite_course_access) ? tmpl.invite_course_access : [],
         bussola_invite_role: tmpl.bussola_invite_role || 'client',
         bussola_validity_type: tmpl.bussola_validity_type || 'never',
-        bussola_custom_api_key: tmpl.bussola_custom_api_key || ''
+        bussola_custom_api_key: tmpl.bussola_custom_api_key || '',
+        bussola_access_days: tmpl.bussola_access_days ?? null,
+        bussola_request_limit_mode: tmpl.bussola_request_limit_mode || 'strict',
+        bussola_max_total_requests: tmpl.bussola_max_total_requests ?? null,
+        bussola_daily_request_limit: tmpl.bussola_daily_request_limit ?? null,
+        bussola_allow_multiple_profiles: Boolean(tmpl.bussola_allow_multiple_profiles),
+        bussola_max_extra_profiles: tmpl.bussola_max_extra_profiles ?? null
       });
     } else {
       setEditingTemplate(null);
@@ -105,7 +117,13 @@ export function useEmailTemplates({ activeClient }) {
         invite_course_access: [],
         bussola_invite_role: 'client',
         bussola_validity_type: 'never',
-        bussola_custom_api_key: ''
+        bussola_custom_api_key: '',
+        bussola_access_days: null,
+        bussola_request_limit_mode: 'strict',
+        bussola_max_total_requests: null,
+        bussola_daily_request_limit: null,
+        bussola_allow_multiple_profiles: false,
+        bussola_max_extra_profiles: null
       });
     }
     setIsModalOpen(true);

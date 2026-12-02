@@ -1,0 +1,443 @@
+import os
+import sys
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, inspect
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+import models  # noqa: E402
+from core.deps import get_current_user, get_db, get_validated_client_id  # noqa: E402
+from database import auto_migrate  # noqa: E402
+from main import app  # noqa: E402
+from scripts.database.add_mcp_client_tables import run_migration  # noqa: E402
+from services.mcp_client_service import (  # noqa: E402
+    McpExecutionError,
+    coerce_mcp_arguments,
+    execute_mapping_mcp_actions,
+    mask_sensitive_data,
+    mcp_call_tool,
+    mcp_list_tools,
+    validate_mcp_url,
+)
+
+
+def _make_memory_db():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    models.Base.metadata.create_all(bind=engine)
+    return engine, sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def test_validate_mcp_url_bloqueia_ssrf_e_aceita_https_publico(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOW_PRIVATE_URLS", "false")
+    with pytest.raises(ValueError):
+        validate_mcp_url("http://169.254.169.254/latest/meta-data")
+    with pytest.raises(ValueError):
+        validate_mcp_url("http://127.0.0.1:8000/mcp")
+    with pytest.raises(ValueError):
+        validate_mcp_url("http://10.0.0.5/mcp")
+    with pytest.raises(ValueError):
+        validate_mcp_url("file:///etc/passwd")
+
+    with patch("services.mcp_client_service.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("104.21.10.10", 443))]):
+        assert validate_mcp_url("https://bussola.aryaraj.shop/mcp") == "https://bussola.aryaraj.shop/mcp"
+
+
+def test_mask_sensitive_data_oculta_senhas_e_tokens():
+    raw = {
+        "email": "aluna@teste.com",
+        "password": "MinhaSenhaForte123!",
+        "api_key": "zv_live_abc",
+        "nested": {"token": "tok123", "nome": "Marília"},
+    }
+    masked = mask_sensitive_data(raw)
+    assert masked["email"] == "aluna@teste.com"
+    assert masked["password"] == "******"
+    assert masked["api_key"] == "******"
+    assert masked["nested"]["token"] == "******"
+    assert masked["nested"]["nome"] == "Marília"
+
+
+@pytest.mark.asyncio
+async def test_mcp_list_tools_suporta_json_e_sse(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOW_PRIVATE_URLS", "true")
+    srv = models.McpServer(
+        id=1,
+        client_id=1,
+        name="Área de Membros",
+        url="https://aulas.exemplo.com/mcp",
+        auth_type="api_key",
+        auth_header="X-API-Key",
+        timeout_seconds=10,
+    )
+
+    init_resp = MagicMock(status_code=200, content=b'{"jsonrpc":"2.0","id":1,"result":{}}', headers={"content-type": "application/json", "mcp-session-id": "sess-1"})
+    init_resp.json.return_value = {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+    sse_payload = b'event: message\ndata: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"criar_conta","description":"Cria conta","inputSchema":{"type":"object","properties":{"email":{"type":"string"}}}}]}}\n\n'
+    list_resp = MagicMock(status_code=200, content=sse_payload, headers={"content-type": "text/event-stream"})
+
+    mock_http = AsyncMock()
+    mock_http.__aenter__.return_value.post = AsyncMock(side_effect=[init_resp, list_resp])
+
+    with patch("services.mcp_client_service.httpx.AsyncClient", return_value=mock_http):
+        tools = await mcp_list_tools(srv)
+
+    assert len(tools) == 1
+    assert tools[0]["name"] == "criar_conta"
+    assert "email" in tools[0]["inputSchema"]["properties"]
+
+
+@pytest.mark.asyncio
+async def test_mcp_call_tool_structured_json_e_erro(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOW_PRIVATE_URLS", "true")
+    srv = models.McpServer(id=1, client_id=1, name="Bússola", url="https://bussola.exemplo.com/mcp", auth_type="none", timeout_seconds=10)
+
+    init_resp = MagicMock(status_code=200, content=b"{}", headers={"content-type": "application/json"})
+    init_resp.json.return_value = {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+    ok_resp = MagicMock(status_code=200, content=b"{}", headers={"content-type": "application/json"})
+    ok_resp.json.return_value = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {"content": [{"type": "text", "text": '{"email":"a@b.com","password":"S3nha","login_url":"https://app.com"}'}]},
+    }
+
+    err_resp = MagicMock(status_code=200, content=b"{}", headers={"content-type": "application/json"})
+    err_resp.json.return_value = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {"isError": True, "content": [{"type": "text", "text": "Email já cadastrado"}]},
+    }
+
+    mock_http_ok = AsyncMock()
+    mock_http_ok.__aenter__.return_value.post = AsyncMock(side_effect=[init_resp, ok_resp])
+    with patch("services.mcp_client_service.httpx.AsyncClient", return_value=mock_http_ok):
+        res = await mcp_call_tool(srv, "criar_conta", {"email": "a@b.com"})
+    assert res["password"] == "S3nha"
+    assert res["login_url"] == "https://app.com"
+
+    mock_http_err = AsyncMock()
+    mock_http_err.__aenter__.return_value.post = AsyncMock(side_effect=[init_resp, err_resp])
+    with patch("services.mcp_client_service.httpx.AsyncClient", return_value=mock_http_err):
+        with pytest.raises(McpExecutionError, match="Email já cadastrado"):
+            await mcp_call_tool(srv, "criar_conta", {"email": "a@b.com"})
+
+
+@pytest.mark.asyncio
+async def test_execute_mapping_mcp_actions_encadeia_e_bloqueia_em_falha():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Cliente Teste")
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    srv1 = models.McpServer(client_id=client.id, name="Comunidade", url="https://aulas.exemplo.com/mcp", auth_type="none", is_active=True)
+    srv2 = models.McpServer(client_id=client.id, name="Bússola", url="https://bussola.exemplo.com/mcp", auth_type="none", is_active=True)
+    db.add_all([srv1, srv2])
+    db.commit()
+
+    mapping = SimpleNamespace(
+        mcp_actions=[
+            {"enabled": True, "server_id": srv1.id, "tool_name": "criar_conta", "output_prefix": "comunidade", "arguments": {"email": "{{email}}"}},
+            {"enabled": True, "server_id": srv2.id, "tool_name": "criar_conta", "output_prefix": "bussola", "arguments": {"email": "{{email}}"}},
+        ]
+    )
+    variables = {"email": "aluna@teste.com", "name": "Marília"}
+
+    with patch(
+        "services.mcp_client_service.mcp_call_tool",
+        AsyncMock(
+            side_effect=[
+                {"email": "aluna@teste.com", "password": "P1", "login_url": "https://comunidade.com"},
+                {"email": "aluna@teste.com", "password": "P2", "login_url": "https://bussola.com"},
+            ]
+        ),
+    ):
+        summary = await execute_mapping_mcp_actions(db, client.id, mapping, variables)
+
+    assert variables["comunidade.password"] == "P1"
+    assert variables["bussola.login_url"] == "https://bussola.com"
+    assert summary["comunidade"]["password"] == "******"
+
+    with patch("services.mcp_client_service.mcp_call_tool", AsyncMock(side_effect=McpExecutionError("Timeout MCP"))):
+        with pytest.raises(McpExecutionError, match="Timeout MCP"):
+            await execute_mapping_mcp_actions(db, client.id, mapping, variables)
+    db.close()
+
+
+def test_crud_api_mcp_servers_com_criptografia_e_paginacao(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOW_PRIVATE_URLS", "true")
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Tenant 1")
+    user = models.User(email="admin@teste.com", hashed_password="x", role="admin", is_active=True)
+    db.add_all([client, user])
+    db.commit()
+    db.refresh(client)
+    db.refresh(user)
+
+    def override_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_validated_client_id] = lambda: client.id
+
+    try:
+        api_client = TestClient(app)
+        create_res = api_client.post(
+            "/api/mcp-servers",
+            json={
+                "name": "Área de Membros",
+                "url": "https://aulas.exemplo.com/mcp",
+                "auth_type": "api_key",
+                "auth_header": "X-API-Key",
+                "auth_token": "segredo_super_1234",
+                "timeout_seconds": 15,
+            },
+        )
+        assert create_res.status_code == 201
+        created = create_res.json()
+        assert created["has_auth_token"] is True
+        assert created["token_preview"] == "****1234"
+        assert "auth_token_encrypted" not in created
+
+        list_res = api_client.get("/api/mcp-servers?page=1&limit=20")
+        assert list_res.status_code == 200
+        body = list_res.json()
+        assert body["total"] == 1
+        assert body["items"][0]["name"] == "Área de Membros"
+
+        del_res = api_client.delete(f"/api/mcp-servers/{created['id']}")
+        assert del_res.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+
+
+@pytest.mark.asyncio
+async def test_execute_mapping_mcp_actions_compartilha_senha_comunidade_para_bussola():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Cliente Senha")
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    srv1 = models.McpServer(client_id=client.id, name="Comunidade", url="https://aulas.exemplo.com/mcp", auth_type="none", is_active=True)
+    srv2 = models.McpServer(client_id=client.id, name="Bússola", url="https://bussola.exemplo.com/mcp", auth_type="none", is_active=True)
+    db.add_all([srv1, srv2])
+    db.commit()
+
+    mapping = SimpleNamespace(
+        mcp_actions=[
+            {
+                "enabled": True,
+                "server_id": srv1.id,
+                "tool_name": "create_student",
+                "output_prefix": "comunidade",
+                "arguments": {"email": "{{email}}"},
+            },
+            {
+                "enabled": True,
+                "server_id": srv2.id,
+                "tool_name": "create_account",
+                "output_prefix": "bussola",
+                "arguments": {"email": "{{email}}", "password": "{{comunidade.password}}"},
+            },
+        ]
+    )
+    variables = {"email": "aluna@teste.com"}
+
+    mock_call = AsyncMock(
+        side_effect=[
+            {"email": "aluna@teste.com", "generated_password": "SenHa99", "access_url": "https://aulas.com"},
+            {"email": "aluna@teste.com", "login_url": "https://bussola.com"},
+        ]
+    )
+    with patch("services.mcp_client_service.mcp_call_tool", mock_call):
+        await execute_mapping_mcp_actions(db, client.id, mapping, variables)
+
+    shared_pwd = variables["senha_compartilhada"]
+    assert len(shared_pwd) >= 12
+    assert any(c.isupper() for c in shared_pwd)
+    assert any(c.islower() for c in shared_pwd)
+    assert any(c.isdigit() for c in shared_pwd)
+    assert "_" in shared_pwd
+    assert all(c.isalnum() or c == "_" for c in shared_pwd)
+    assert variables["comunidade.password"] == "SenHa99"
+    assert variables["comunidade.login_url"] == "https://aulas.com"
+    assert variables["mcp_password"] == "SenHa99"
+    assert mock_call.await_args_list[1].args[2]["password"] == "SenHa99"
+    assert variables["bussola.password"] == "SenHa99"
+    db.close()
+
+
+def test_migracao_sqlite_cria_tabela_mcp_servers_e_coluna_mcp_actions():
+    engine, _ = _make_memory_db()
+    auto_migrate(engine)
+    run_migration(engine)
+    insp = inspect(engine)
+    assert "mcp_servers" in insp.get_table_names()
+    cols = [c["name"] for c in insp.get_columns("webhook_event_mappings")]
+    assert "mcp_actions" in cols
+
+
+def test_coerce_mcp_arguments_tipagem_e_omissao_de_opcionais_vazios():
+    schema = {
+        "type": "object",
+        "required": ["name", "email"],
+        "properties": {
+            "name": {"type": "string"},
+            "email": {"type": "string"},
+            "password": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "ai_tutor_active": {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+            "ai_tutor_duration": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+            "course_ids": {"anyOf": [{"type": "array", "items": {"type": "integer"}}, {"type": "null"}]},
+            "course_access": {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "null"}]},
+        },
+    }
+    raw_args = {
+        "name": "{{name}}",
+        "email": "{{email}}",
+        "password": "",
+        "ai_tutor_active": "true",
+        "ai_tutor_duration": "365",
+        "course_ids": "1, 2",
+        "course_access": '[{"course_id": 1, "days": 365}]',
+    }
+    variables = {"name": "Marília", "email": "marilia@teste.com"}
+
+    coerced = coerce_mcp_arguments(raw_args, schema, variables)
+
+    assert "password" not in coerced
+    assert coerced["name"] == "Marília"
+    assert coerced["email"] == "marilia@teste.com"
+    assert coerced["ai_tutor_active"] is True
+    assert coerced["ai_tutor_duration"] == 365
+    assert coerced["course_ids"] == [1, 2]
+    assert coerced["course_access"] == [{"course_id": 1, "days": 365}]
+
+
+def test_api_mcp_servers_call_tool_executa_list_courses(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOW_PRIVATE_URLS", "true")
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Tenant 1")
+    user = models.User(email="admin2@teste.com", hashed_password="x", role="admin", is_active=True)
+    db.add_all([client, user])
+    db.commit()
+    db.refresh(client)
+    db.refresh(user)
+
+    srv = models.McpServer(
+        client_id=client.id,
+        name="Área de Membros",
+        url="https://aulas.exemplo.com/mcp",
+        auth_type="none",
+        is_active=True,
+    )
+    db.add(srv)
+    db.commit()
+    db.refresh(srv)
+
+    def override_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_validated_client_id] = lambda: client.id
+
+    try:
+        api_client = TestClient(app)
+        with patch(
+            "routers.mcp_servers.mcp_call_tool",
+            AsyncMock(return_value={"courses": [{"id": 1, "title": "Bússola Astrológica"}]}),
+        ):
+            res = api_client.post(
+                f"/api/mcp-servers/{srv.id}/call-tool",
+                json={"tool_name": "list_courses", "arguments": {}},
+            )
+        assert res.status_code == 200
+        assert res.json()["success"] is True
+        assert res.json()["result"]["courses"][0]["title"] == "Bússola Astrológica"
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+
+
+@pytest.mark.asyncio
+async def test_execute_mapping_mcp_actions_compartilha_senha_comunidade_para_bussola():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Cliente Senha")
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    srv1 = models.McpServer(client_id=client.id, name="Comunidade", url="https://aulas.exemplo.com/mcp", auth_type="none", is_active=True)
+    srv2 = models.McpServer(client_id=client.id, name="Bússola", url="https://bussola.exemplo.com/mcp", auth_type="none", is_active=True)
+    db.add_all([srv1, srv2])
+    db.commit()
+
+    mapping = SimpleNamespace(
+        mcp_actions=[
+            {
+                "enabled": True,
+                "server_id": srv1.id,
+                "tool_name": "create_student",
+                "output_prefix": "comunidade",
+                "arguments": {"email": "{{email}}"},
+            },
+            {
+                "enabled": True,
+                "server_id": srv2.id,
+                "tool_name": "create_account",
+                "output_prefix": "bussola",
+                "arguments": {"email": "{{email}}", "password": "{{comunidade.password}}"},
+            },
+        ]
+    )
+    variables = {"email": "aluna@teste.com"}
+
+    mock_call = AsyncMock(
+        side_effect=[
+            {"email": "aluna@teste.com", "generated_password": "SenHa99", "access_url": "https://aulas.com"},
+            {"email": "aluna@teste.com", "login_url": "https://bussola.com"},
+        ]
+    )
+    with patch("services.mcp_client_service.mcp_call_tool", mock_call):
+        await execute_mapping_mcp_actions(db, client.id, mapping, variables)
+
+    shared_pwd = variables["senha_compartilhada"]
+    assert len(shared_pwd) >= 12
+    assert any(c.isupper() for c in shared_pwd)
+    assert any(c.islower() for c in shared_pwd)
+    assert any(c.isdigit() for c in shared_pwd)
+    assert "_" in shared_pwd
+    assert all(c.isalnum() or c == "_" for c in shared_pwd)
+    assert variables["comunidade.password"] == "SenHa99"
+    assert variables["comunidade.login_url"] == "https://aulas.com"
+    assert variables["mcp_password"] == "SenHa99"
+    assert mock_call.await_args_list[1].args[2]["password"] == "SenHa99"
+    assert variables["bussola.password"] == "SenHa99"
+    db.close()

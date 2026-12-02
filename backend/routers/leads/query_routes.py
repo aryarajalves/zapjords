@@ -30,8 +30,8 @@ router = APIRouter()
 
 @router.get("/leads", response_model=schemas.WebhookLeadListResponse, summary="Listar Leads de Webhooks")
 def list_leads(
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
     search: Optional[str] = None,
     event_type: Optional[str] = None,
     product_name: Optional[str] = None,
@@ -63,6 +63,13 @@ def list_leads(
     etiquetas informadas (mesmo que também possua etiquetas de 'tag').
     """
 
+
+    if not isinstance(skip, int):
+        skip = 0
+    if not isinstance(limit, int):
+        limit = 50
+    skip = max(0, skip)
+    limit = max(1, min(limit, 100))
 
     # Verificar se o cliente tem um projeto associado
     active_client = db.query(models.Client).filter(models.Client.id == client_id).first()
@@ -126,7 +133,7 @@ def list_leads(
             query = query.filter(~or_(*(models.WebhookLead.phone.like(f"%{s}") for s in blocked_suffixes)))
 
     total = query.count()
-    items = query.order_by(desc(models.WebhookLead.updated_at)).offset(skip).limit(limit).all()
+    items = query.order_by(desc(models.WebhookLead.updated_at), desc(models.WebhookLead.id)).offset(skip).limit(limit).all()
 
     # Dynamic Redirection Logic
     try:
@@ -254,7 +261,7 @@ def get_lead_ddi_ddd_filters(
     ddds = set()
     has_blocked = False
     has_resting = False
-    for (phone,) in query.all():
+    for (phone,) in query.distinct().yield_per(1000):
         ddi, ddd = extract_ddi_ddd(phone)
         if ddi:
             ddis.add(ddi)
@@ -381,18 +388,33 @@ def get_lead_custom_variables(
     logger.info(f"🔍 Buscando chaves de variáveis customizadas para o cliente {client_id}")
     
     try:
-        leads = db.query(models.WebhookLead.variables).filter(
-            models.WebhookLead.client_id == client_id,
-            models.WebhookLead.variables.isnot(None)
-        ).all()
-        
-        unique_keys = set()
-        for row in leads:
-            vars_dict = row[0]
-            if isinstance(vars_dict, dict):
-                for k in vars_dict.keys():
-                    unique_keys.add(k)
-                    
+        from sqlalchemy import text
+        dialect = db.bind.dialect.name if getattr(db, "bind", None) is not None else ""
+        if dialect == "postgresql":
+            rows = db.execute(
+                text("""
+                    SELECT DISTINCT json_object_keys(variables)
+                    FROM webhook_leads
+                    WHERE client_id = :cid
+                      AND variables IS NOT NULL
+                      AND json_typeof(variables) = 'object'
+                """),
+                {"cid": client_id}
+            ).fetchall()
+            unique_keys = {r[0] for r in rows if r and r[0]}
+        else:
+            leads = db.query(models.WebhookLead.variables).filter(
+                models.WebhookLead.client_id == client_id,
+                models.WebhookLead.variables.isnot(None)
+            ).yield_per(1000)
+
+            unique_keys = set()
+            for row in leads:
+                vars_dict = row[0]
+                if isinstance(vars_dict, dict):
+                    for k in vars_dict.keys():
+                        unique_keys.add(k)
+
         result = sorted(list(unique_keys))
         logger.info(f"✅ Encontradas {len(result)} chaves de variáveis customizadas para o cliente {client_id}: {result}")
         return result
@@ -455,73 +477,77 @@ def export_leads_csv(
             interaction_to=interaction_to
         )
 
-        # Filtros de DDI/DDD
-        if filter_ddi or filter_ddd:
-            filtered_ids = []
-            for lead_obj in query.all():
-                ddi, ddd = extract_ddi_ddd(lead_obj.phone)
-                if filter_ddi and ddi != filter_ddi:
-                    continue
-                if filter_ddd and ddd != filter_ddd:
-                    continue
-                filtered_ids.append(lead_obj.id)
-            query = query.filter(models.WebhookLead.id.in_(filtered_ids)) if filtered_ids else query.filter(False)
-
-        # Filtro de status de bloqueio / repouso
+        blocked_suffixes = set()
+        resting_suffix_map = {}
         if block_status:
             related_client_ids = _get_related_client_ids(db, client_id)
             blocked_suffixes = _get_blocked_suffixes(db, related_client_ids)
             resting_suffix_map = _get_resting_suffix_map(db, related_client_ids)
 
-            matching_ids = []
-            for lead_obj in query.all():
-                suffix = _phone_suffix(lead_obj.phone)
+    ordered_query = query.order_by(desc(models.WebhookLead.updated_at), desc(models.WebhookLead.id))
+
+    def csv_stream():
+        output = io.StringIO()
+        output.write('\ufeff')
+        writer = csv.writer(output, delimiter=';')
+        writer.writerow([
+            'Nome', 'Telefone', 'Email', 'Etiquetas', 'Ultimo Evento', 'Data Evento',
+            'Produto', 'Plataforma', 'Metodo Pagamento', 'Preço', 'Total Eventos'
+        ])
+        yield output.getvalue()
+        output.seek(0)
+        output.truncate(0)
+
+        rows_in_chunk = 0
+        for lead in ordered_query.yield_per(500):
+            if filter_ddi or filter_ddd:
+                ddi, ddd = extract_ddi_ddd(lead.phone)
+                if filter_ddi and ddi != filter_ddi:
+                    continue
+                if filter_ddd and ddd != filter_ddd:
+                    continue
+
+            if block_status:
+                suffix = _phone_suffix(lead.phone)
                 is_blocked = suffix in blocked_suffixes
                 is_resting = suffix in resting_suffix_map
+                if block_status == 'normal' and (is_blocked or is_resting):
+                    continue
+                if block_status in ('unblocked', 'not_blocked') and is_blocked:
+                    continue
+                if block_status == 'blocked' and not is_blocked:
+                    continue
+                if block_status == 'resting' and not is_resting:
+                    continue
 
-                if block_status == 'normal' and not is_blocked and not is_resting:
-                    matching_ids.append(lead_obj.id)
-                elif block_status in ('unblocked', 'not_blocked') and not is_blocked:
-                    matching_ids.append(lead_obj.id)
-                elif block_status == 'blocked' and is_blocked:
-                    matching_ids.append(lead_obj.id)
-                elif block_status == 'resting' and is_resting:
-                    matching_ids.append(lead_obj.id)
+            status_formatted = lead.last_event_type.replace('_', ' ').title() if lead.last_event_type else '-'
+            writer.writerow([
+                lead.name or '-',
+                lead.phone or '-',
+                lead.email or '-',
+                lead.tags or '-',
+                status_formatted,
+                lead.last_event_at.strftime("%d/%m/%Y %H:%M:%S") if lead.last_event_at else '-',
+                lead.product_name or '-',
+                lead.platform or '-',
+                lead.payment_method or '-',
+                lead.price or '-',
+                lead.total_events or 1
+            ])
+            rows_in_chunk += 1
+            if rows_in_chunk >= 200:
+                yield output.getvalue()
+                output.seek(0)
+                output.truncate(0)
+                rows_in_chunk = 0
 
-            query = query.filter(models.WebhookLead.id.in_(matching_ids)) if matching_ids else query.filter(False)
+        rem = output.getvalue()
+        if rem:
+            yield rem
 
-    leads = query.order_by(desc(models.WebhookLead.updated_at)).all()
-
-    output = io.StringIO()
-    output.write('\ufeff') # Add BOM for Excel compatibility
-    writer = csv.writer(output, delimiter=';')
-    writer.writerow([
-        'Nome', 'Telefone', 'Email', 'Etiquetas', 'Ultimo Evento', 'Data Evento', 
-        'Produto', 'Plataforma', 'Metodo Pagamento', 'Preço', 'Total Eventos'
-    ])
-
-    for lead in leads:
-        status_formatted = lead.last_event_type.replace('_', ' ').title() if lead.last_event_type else '-'
-        writer.writerow([
-            lead.name or '-',
-            lead.phone or '-',
-            lead.email or '-',
-            lead.tags or '-',
-            status_formatted,
-            lead.last_event_at.strftime("%d/%m/%Y %H:%M:%S") if lead.last_event_at else '-',
-            lead.product_name or '-',
-            lead.platform or '-',
-            lead.payment_method or '-',
-            lead.price or '-',
-            lead.total_events or 1
-        ])
-
-    output.seek(0)
-    
     filename = f"leads_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-    
     return StreamingResponse(
-        iter([output.getvalue()]),
+        csv_stream(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )

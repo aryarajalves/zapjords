@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { API_URL, WS_URL } from '../../../config';
 import { fetchWithAuth } from '../../../AuthContext';
 import { toast } from 'react-hot-toast';
+import { fetchWebhookHistoryPage, exportWebhookHistoryJson } from './webhookHistoryApi';
 
 export function useWebhookHistory(activeClient, fetchIntegrations) {
   const [webhookHistory, setWebhookHistory] = useState([]);
@@ -12,13 +13,35 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
   const [selectedHistoryIds, setSelectedHistoryIds] = useState([]);
   const [historyPageSize, setHistoryPageSize] = useState(20);
   const [historyCurrentPage, setHistoryCurrentPage] = useState(1);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyTotalPages, setHistoryTotalPages] = useState(1);
+  const [historyEventTypes, setHistoryEventTypes] = useState([]);
   const [webhookHistoryStatusFilter, setWebhookHistoryStatusFilter] = useState('');
   const [webhookHistoryMappingFilter, setWebhookHistoryMappingFilter] = useState('');
+  const [webhookHistoryDeliveryFilter, setWebhookHistoryDeliveryFilter] = useState('');
+  const [webhookHistoryDateFilter, setWebhookHistoryDateFilter] = useState('');
+  const [stressTestFilter, setStressTestFilter] = useState(false);
   const [webhookHistorySearch, setWebhookHistorySearch] = useState('');
   const [isSavingJson, setIsSavingJson] = useState(false);
   const [syncProgress, setSyncProgress] = useState({ current: 0, total: 0 });
 
   const currentIntegrationIdRef = useRef(null);
+  const filterStateRef = useRef({
+    page: 1,
+    limit: 20,
+    mapping: '',
+    delivery: '',
+    date: '',
+    stressTest: false
+  });
+  filterStateRef.current = {
+    page: historyCurrentPage,
+    limit: historyPageSize,
+    mapping: webhookHistoryMappingFilter,
+    delivery: webhookHistoryDeliveryFilter,
+    date: webhookHistoryDateFilter,
+    stressTest: stressTestFilter
+  };
 
   // Prevenir F5 durante sincronização
   useEffect(() => {
@@ -33,16 +56,29 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isSyncingAll]);
 
-  const fetchHistory = useCallback(async (integrationId, status = '', search = '', isSilent = false, date = '') => {
+  const fetchHistory = useCallback(async (integrationId, status = '', search = '', isSilent = false, date = '', extra = {}) => {
     if (!activeClient || !integrationId) return;
     currentIntegrationIdRef.current = integrationId;
     if (!isSilent) setLoadingHistory(true);
     try {
-      const params = new URLSearchParams({ status: status || '', search: search || '' });
-      if (date) params.set('date', date);
-      const res = await fetchWithAuth(`${API_URL}/webhook-integrations/${integrationId}/history?${params.toString()}`, {}, activeClient.id);
-      if (res.ok) {
-        setWebhookHistory(await res.json());
+      const f = filterStateRef.current;
+      const result = await fetchWebhookHistoryPage({
+        clientId: activeClient.id,
+        integrationId,
+        page: extra.page ?? f.page ?? 1,
+        limit: extra.limit ?? f.limit ?? 20,
+        status,
+        search,
+        date: date !== undefined && date !== '' ? date : (extra.date ?? f.date ?? ''),
+        mapping: extra.mapping ?? f.mapping ?? '',
+        delivery: extra.delivery ?? f.delivery ?? '',
+        stressTest: extra.stressTest ?? f.stressTest ?? false
+      });
+      if (result) {
+        setWebhookHistory(result.items);
+        setHistoryTotal(result.total);
+        setHistoryTotalPages(result.totalPages);
+        setHistoryEventTypes(result.eventTypes);
       }
     } catch (err) {
       console.error(err);
@@ -51,6 +87,32 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       if (!isSilent) setLoadingHistory(false);
     }
   }, [activeClient]);
+
+  const didMountFilterEffect = useRef(false);
+  useEffect(() => {
+    if (!didMountFilterEffect.current) {
+      didMountFilterEffect.current = true;
+      return;
+    }
+    if (currentIntegrationIdRef.current) {
+      fetchHistory(
+        currentIntegrationIdRef.current,
+        webhookHistoryStatusFilter,
+        webhookHistorySearch,
+        false,
+        webhookHistoryDateFilter
+      );
+    }
+  }, [
+    historyCurrentPage,
+    historyPageSize,
+    webhookHistoryStatusFilter,
+    webhookHistoryMappingFilter,
+    webhookHistoryDeliveryFilter,
+    webhookHistoryDateFilter,
+    stressTestFilter,
+    fetchHistory
+  ]);
 
 
   const handleResendWebhook = async (historyId) => {
@@ -128,14 +190,9 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
   };
 
   const handleExportHistory = (integration) => {
-    if (!webhookHistory.length) return toast.error("Não há dados para exportar");
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(webhookHistory, null, 2));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href",     dataStr);
-    downloadAnchorNode.setAttribute("download", `history_${integration.name}_${new Date().toISOString().slice(0,10)}.json`);
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
+    if (!exportWebhookHistoryJson(webhookHistory, integration)) {
+      toast.error("Não há dados para exportar");
+    }
   };
 
   const handleImportHistory = async (file, integrationId) => {
@@ -279,6 +336,17 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     setHistoryPageSize,
     historyCurrentPage,
     setHistoryCurrentPage,
+    historyPagination: {
+      total: historyTotal,
+      totalPages: historyTotalPages,
+      eventTypes: historyEventTypes,
+      deliveryFilter: webhookHistoryDeliveryFilter,
+      setDeliveryFilter: setWebhookHistoryDeliveryFilter,
+      dateFilter: webhookHistoryDateFilter,
+      setDateFilter: setWebhookHistoryDateFilter,
+      stressTestFilter,
+      setStressTestFilter
+    },
     webhookHistoryStatusFilter,
     setWebhookHistoryStatusFilter,
     webhookHistoryMappingFilter,

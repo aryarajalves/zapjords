@@ -397,10 +397,16 @@ def test_send_bulk_all_contacts_without_tag(app_client, auth_headers, db, client
 
 
 def test_email_history_returns_list(app_client, auth_headers, db, client_obj):
-    """Deve retornar lista do histórico (mesmo que vazia inicialmente)."""
+    """Deve retornar objeto paginado do histórico (mesmo que vazio inicialmente)."""
     resp = app_client.get("/api/email/history", headers=auth_headers)
     assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
+    data = resp.json()
+    assert isinstance(data, dict)
+    assert isinstance(data["items"], list)
+    assert data["page"] == 1
+    assert data["limit"] == 20
+    assert data["total"] == 0
+    assert data["total_pages"] == 1
 
 
 def test_email_history_after_dispatch_contains_record(app_client, auth_headers, db, client_obj):
@@ -445,7 +451,9 @@ def test_email_history_after_dispatch_contains_record(app_client, auth_headers, 
     # Verificar histórico
     resp_hist = app_client.get("/api/email/history", headers=auth_headers)
     assert resp_hist.status_code == 200
-    history = resp_hist.json()
+    hist_data = resp_hist.json()
+    history = hist_data["items"]
+    assert hist_data["total"] >= 1
     assert len(history) >= 1
 
     campanha = next((h for h in history if h.get("title") == "Campanha Historico Test"), None)
@@ -653,4 +661,46 @@ def test_preview_recipients_kanban(app_client, auth_headers, db, client_obj):
     assert data["total_valid"] >= 1
     found = any(r["email"] == "preview@kanban.com" for r in data["recipients"])
     assert found is True
+
+
+def test_create_and_update_email_template_with_bussola_limits_and_multiple_profiles(app_client, auth_headers):
+    """Garante criação e atualização de EmailTemplate com os limites de IA e múltiplos perfis da Bússola."""
+    create_payload = {
+        "name": "Convite VIP Bússola",
+        "subject": "Seu acesso chegou",
+        "body_html": "<p>Acesse: {{link_bussola}}</p>",
+        "bussola_invite_role": "client",
+        "bussola_validity_type": "never",
+        "bussola_access_days": 365,
+        "bussola_request_limit_mode": "quota_then_daily",
+        "bussola_max_total_requests": 300,
+        "bussola_daily_request_limit": 5,
+        "bussola_allow_multiple_profiles": True,
+        "bussola_max_extra_profiles": 5,
+    }
+    resp_create = app_client.post("/api/email/templates", json=create_payload, headers=auth_headers)
+    assert resp_create.status_code == 200
+    created = resp_create.json()
+    assert created["bussola_access_days"] == 365
+    assert created["bussola_request_limit_mode"] == "quota_then_daily"
+    assert created["bussola_max_total_requests"] == 300
+    assert created["bussola_daily_request_limit"] == 5
+    assert created["bussola_allow_multiple_profiles"] is True
+    assert created["bussola_max_extra_profiles"] == 5
+
+    update_payload = {
+        **create_payload,
+        "bussola_request_limit_mode": "strict",
+        "bussola_access_days": None,
+        "bussola_allow_multiple_profiles": False,
+        "bussola_max_extra_profiles": None,
+    }
+    resp_update = app_client.put(f"/api/email/templates/{created['id']}", json=update_payload, headers=auth_headers)
+    assert resp_update.status_code == 200
+    updated = resp_update.json()
+    assert updated["bussola_request_limit_mode"] == "strict"
+    assert updated["bussola_access_days"] is None
+    assert updated["bussola_allow_multiple_profiles"] is False
+    assert updated["bussola_max_extra_profiles"] is None
+
 

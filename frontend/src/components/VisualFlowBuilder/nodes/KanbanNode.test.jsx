@@ -53,10 +53,10 @@ describe('KanbanNode Component', () => {
                     json: () => Promise.resolve(mockPipelines)
                 });
             }
-            if (strUrl.includes('/board')) {
+            if (strUrl.includes('/api/crm/stages')) {
                 return Promise.resolve({
                     ok: true,
-                    json: () => Promise.resolve({ stages: mockStages })
+                    json: () => Promise.resolve(mockStages)
                 });
             }
             if (strUrl.includes('/api/crm/products')) {

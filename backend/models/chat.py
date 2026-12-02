@@ -5,6 +5,11 @@ from database import Base
 
 class ChatConversation(Base):
     __tablename__ = "chat_conversations"
+    __table_args__ = (
+        Index("idx_chat_convo_client_status_time", "client_id", "status", "last_message_at"),
+        Index("ix_chat_convo_client_pinned_time", "client_id", "pinned", "last_message_at"),
+        Index("ix_chat_convo_client_phone", "client_id", "phone"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -13,7 +18,7 @@ class ChatConversation(Base):
     contact_name = Column(String, nullable=True)
     instagram = Column(String(100), nullable=True, index=True)
     last_message_content = Column(String, nullable=True)
-    last_message_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_message_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     status = Column(String, default="open", index=True)  # open, resolved, archived
     unread_count = Column(Integer, default=0)
     user_read_states = Column(JSON, default=dict)  # Mapeamento {str(user_id): unread_count_no_momento_da_leitura}
@@ -26,7 +31,7 @@ class ChatConversation(Base):
     private_note = Column(String, nullable=True)
     human_handover_at = Column(DateTime(timezone=True), nullable=True)
     
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     @validates('labels')

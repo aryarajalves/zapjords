@@ -58,10 +58,10 @@ export default function EmailAudienceSelector({
 
   const fetchStages = async (pipelineId) => {
     try {
-      const res = await fetch(`${API_URL}/crm/pipelines/${pipelineId}/board`, { headers: getHeaders() });
+      const res = await fetch(`${API_URL}/crm/stages?pipeline_id=${pipelineId}`, { headers: getHeaders() });
       if (res.ok) {
         const data = await res.json();
-        setStages(data.stages || []);
+        setStages(Array.isArray(data) ? data : (data.stages || []));
       }
     } catch (err) {
       console.error("Erro ao carregar etapas do funil:", err);

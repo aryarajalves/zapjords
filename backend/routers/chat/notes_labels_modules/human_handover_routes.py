@@ -1,7 +1,8 @@
 ﻿from datetime import datetime, timezone
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import or_, func, text
 
 import models
 from core.deps import get_db, get_current_user
@@ -47,38 +48,79 @@ async def list_chat_agents(
 @router.get("/chat/human-conversations")
 async def list_human_conversations(
     page: int = Query(1, ge=1),
-    limit: int = Query(20, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=200),
     client_id: int = Depends(get_client_id),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    if not isinstance(page, int):
+        page = 1
+    if not isinstance(limit, int):
+        limit = 20
+    if not isinstance(search, str):
+        search = None
+    page = max(1, page)
+    limit = max(1, min(limit, 100))
+
     human_label = get_setting("WA_HUMAN_LABEL", "", client_id=client_id).strip()
     if not human_label:
         return {"total": 0, "data": []}
 
-    conversations = db.query(models.ChatConversation).filter(
-        models.ChatConversation.client_id == client_id,
-        models.ChatConversation.status == "open"
-    ).all()
-
     clean_human_label = human_label.lower()
-    human_convos = []
-    for c in conversations:
-        if isinstance(c.labels, list) and clean_human_label in [l.lower() for l in c.labels]:
-            handover_iso = c.human_handover_at.isoformat() if c.human_handover_at else c.last_message_at.isoformat() if c.last_message_at else None
-            human_convos.append({
-                "id": c.id,
-                "phone": c.phone,
-                "contact_name": c.contact_name or c.phone,
-                "human_handover_at": handover_iso,
-                "last_message_content": c.last_message_content,
-                "labels": c.labels
-            })
+    query = db.query(models.ChatConversation).filter(
+        models.ChatConversation.client_id == client_id,
+        models.ChatConversation.status == "open",
+        models.ChatConversation.labels.isnot(None)
+    )
 
-    total = len(human_convos)
-    start_idx = (page - 1) * limit
-    end_idx = start_idx + limit
-    paginated_convos = human_convos[start_idx:end_idx]
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                models.ChatConversation.contact_name.ilike(term),
+                models.ChatConversation.phone.ilike(term)
+            )
+        )
+
+    order_expr = func.coalesce(
+        models.ChatConversation.human_handover_at,
+        models.ChatConversation.last_message_at,
+        models.ChatConversation.created_at
+    )
+    dialect = db.bind.dialect.name if getattr(db, "bind", None) is not None else ""
+
+    if dialect == "postgresql":
+        query = query.filter(
+            text(
+                "jsonb_typeof(chat_conversations.labels::jsonb) = 'array' AND EXISTS ("
+                "SELECT 1 FROM jsonb_array_elements_text(chat_conversations.labels::jsonb) AS elem "
+                "WHERE LOWER(TRIM(elem)) = :human_lbl)"
+            ).bindparams(human_lbl=clean_human_label)
+        )
+        total = query.count()
+        paginated = query.order_by(order_expr.desc(), models.ChatConversation.id.desc()).offset((page - 1) * limit).limit(limit).all()
+    else:
+        conversations = query.order_by(order_expr.desc(), models.ChatConversation.id.desc()).all()
+        matched = [
+            c for c in conversations
+            if isinstance(c.labels, list) and clean_human_label in [str(l).strip().lower() for l in c.labels if isinstance(l, str)]
+        ]
+        total = len(matched)
+        start_idx = (page - 1) * limit
+        paginated = matched[start_idx:start_idx + limit]
+
+    paginated_convos = []
+    for c in paginated:
+        handover_iso = c.human_handover_at.isoformat() if c.human_handover_at else c.last_message_at.isoformat() if c.last_message_at else None
+        paginated_convos.append({
+            "id": c.id,
+            "phone": c.phone,
+            "contact_name": c.contact_name or c.phone,
+            "human_handover_at": handover_iso,
+            "last_message_content": c.last_message_content,
+            "labels": c.labels
+        })
 
     return {
         "total": total,

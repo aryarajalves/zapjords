@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Query, BackgroundTasks
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, cast, String, text
+from sqlalchemy import or_, and_, not_, cast, String, text
 from typing import List, Optional
 from datetime import datetime
+import math
 import uuid
 import models, schemas
 from database import SessionLocal
@@ -22,18 +23,37 @@ def get_db():
     finally:
         db.close()
 
-@router.get("/{integration_id}/history", response_model=List[schemas.WebhookHistory], summary="Listar histórico de recebimento")
+@router.get("/{integration_id}/history", response_model=schemas.WebhookHistoryPaginatedResponse, summary="Listar histórico de recebimento")
 def list_webhook_history(
     integration_id: str,
-    skip: int = 0,
-    limit: int = 50,
-    search: Optional[str] = Query(None),
-    date: Optional[str] = Query(None, description="Filtro de data (YYYY-MM-DD no fuso America/Sao_Paulo)"),
-    delivery_status: Optional[str] = Query(None, description="Filtro por entrega no WhatsApp: delivered, pending, failed"),
+    page: Optional[int] = Query(None, ge=1),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=200),
+    status: Optional[str] = Query(None, max_length=120),
+    event_type: Optional[str] = Query(None, max_length=120),
+    mapping: Optional[str] = Query(None, max_length=20),
+    stress_test: Optional[str] = Query(None, max_length=20),
+    date: Optional[str] = Query(None, max_length=20, description="Filtro de data (YYYY-MM-DD no fuso America/Sao_Paulo)"),
+    delivery_status: Optional[str] = Query(None, max_length=30, description="Filtro por entrega no WhatsApp: delivered, pending, failed"),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
+    page = page if isinstance(page, int) and page >= 1 else None
+    skip = max(0, skip) if isinstance(skip, int) else 0
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 20
+    search = search if isinstance(search, str) else None
+    status = status if isinstance(status, str) else None
+    event_type = event_type if isinstance(event_type, str) else None
+    mapping = mapping if isinstance(mapping, str) else None
+    stress_test = stress_test if isinstance(stress_test, str) else None
+    date = date if isinstance(date, str) else None
+    delivery_status = delivery_status if isinstance(delivery_status, str) else None
+
+    eff_page = page if page is not None else (skip // limit) + 1
+    offset = (page - 1) * limit if page is not None else skip
+
     try:
         uuid_obj = uuid.UUID(integration_id)
     except ValueError:
@@ -46,20 +66,59 @@ def list_webhook_history(
     if not integration:
         raise HTTPException(status_code=404, detail="Integration not found")
 
+    event_types = [
+        r[0] for r in db.query(models.WebhookHistory.event_type)
+        .filter(
+            models.WebhookHistory.integration_id == uuid_obj,
+            models.WebhookHistory.event_type.isnot(None),
+            models.WebhookHistory.event_type != "",
+        )
+        .distinct()
+        .order_by(models.WebhookHistory.event_type.asc())
+        .all()
+    ]
+
     query = db.query(models.WebhookHistory).filter(
         models.WebhookHistory.integration_id == uuid_obj
     )
-    
+
+    eff_event_type = (event_type or status or "").strip()
+    if eff_event_type:
+        query = query.filter(models.WebhookHistory.event_type == eff_event_type)
+
+    if mapping and mapping.strip().lower() in ("mapped", "unmapped"):
+        is_unmapped = and_(
+            models.WebhookHistory.status == "skipped",
+            or_(
+                models.WebhookHistory.error_message.ilike("%mapeamento%"),
+                models.WebhookHistory.error_message.ilike("%mapping%"),
+            ),
+        )
+        if mapping.strip().lower() == "unmapped":
+            query = query.filter(is_unmapped)
+        else:
+            query = query.filter(not_(is_unmapped))
+
+    if stress_test and stress_test.strip().lower() in ("only", "exclude"):
+        is_stress_expr = or_(
+            cast(models.WebhookHistory.processed_data, String).ilike('%"is_stress_test": true%'),
+            cast(models.WebhookHistory.processed_data, String).ilike('%"is_stress_test":true%'),
+        )
+        if stress_test.strip().lower() == "only":
+            query = query.filter(models.WebhookHistory.processed_data.isnot(None), is_stress_expr)
+        else:
+            query = query.filter(or_(models.WebhookHistory.processed_data.is_(None), not_(is_stress_expr)))
+
     if search and search.strip():
         search = search.strip()
         search_digits = "".join(filter(str.isdigit, search))
-        
+
         filters = [
             cast(models.WebhookHistory.processed_data['name'], String).ilike(f"%{search}%"),
             cast(models.WebhookHistory.processed_data['phone'], String).ilike(f"%{search}%"),
             cast(models.WebhookHistory.payload, String).ilike(f"%{search}%")
         ]
-        
+
         if search_digits and len(search_digits) > 5:
             filters.append(cast(models.WebhookHistory.processed_data['phone'], String).ilike(f"%{search_digits}%"))
             filters.append(cast(models.WebhookHistory.payload, String).ilike(f"%{search_digits}%"))
@@ -81,21 +140,57 @@ def list_webhook_history(
         except ValueError:
             raise HTTPException(status_code=400, detail="Formato de data inválido. Use YYYY-MM-DD.")
 
-    fetch_limit = max(limit, 200) if (date and date.strip()) or delivery_status else limit
-    history = query.order_by(models.WebhookHistory.created_at.desc()).offset(skip).limit(fetch_limit).all()
     from services.webhook_delivery_status import enrich_webhook_history_whatsapp_delivery
-    enrich_webhook_history_whatsapp_delivery(db, uuid_obj, history)
+    ordered_query = query.order_by(models.WebhookHistory.created_at.desc(), models.WebhookHistory.id.desc())
 
-    if delivery_status:
+    if delivery_status and delivery_status.strip():
         ds = delivery_status.strip().lower()
-        if ds == "delivered":
-            history = [h for h in history if (h.whatsapp_delivery or {}).get("delivered") is True]
-        elif ds == "pending":
-            history = [h for h in history if (h.whatsapp_delivery or {}).get("status") in ("sent", "queued")]
-        elif ds == "failed":
-            history = [h for h in history if (h.whatsapp_delivery or {}).get("status") in ("failed", "cancelled")]
+        total = 0
+        page_items = []
+        batch = []
 
-    return history
+        def _match_delivery(item) -> bool:
+            wd = item.whatsapp_delivery or {}
+            if ds == "delivered":
+                return wd.get("delivered") is True
+            if ds == "pending":
+                return wd.get("status") in ("sent", "queued")
+            if ds == "failed":
+                return wd.get("status") in ("failed", "cancelled")
+            return True
+
+        for row in ordered_query.yield_per(200):
+            batch.append(row)
+            if len(batch) >= 200:
+                enrich_webhook_history_whatsapp_delivery(db, uuid_obj, batch)
+                for h in batch:
+                    if _match_delivery(h):
+                        if offset <= total < offset + limit:
+                            page_items.append(h)
+                        total += 1
+                batch = []
+        if batch:
+            enrich_webhook_history_whatsapp_delivery(db, uuid_obj, batch)
+            for h in batch:
+                if _match_delivery(h):
+                    if offset <= total < offset + limit:
+                        page_items.append(h)
+                    total += 1
+    else:
+        total = query.count()
+        page_items = ordered_query.offset(offset).limit(limit).all()
+        if page_items:
+            enrich_webhook_history_whatsapp_delivery(db, uuid_obj, page_items)
+
+    total_pages = max(1, math.ceil(total / limit)) if total > 0 else 1
+    return {
+        "items": page_items,
+        "total": total,
+        "page": eff_page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "event_types": event_types,
+    }
 
 @router.put("/history/{history_id}", summary="Editar Payload do JSON do Histórico")
 async def edit_webhook_history(

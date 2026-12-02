@@ -191,12 +191,13 @@ async def handle_external_webhook(
 
         logger.info(f"📥 [WEBHOOK] {integration.name} ({integration.platform}) | Evento: {event_type}")
 
-        # 2.1. Extração rápida do telefone para verificação de duplicidade
+        # 2.1. Extração rápida do telefone e produto para verificação de duplicidade
         phone = extracted_data.get("phone")
+        dedup_product = str(extracted_data.get("product_name") or "").strip().lower()
         
         # Deduplicação inteligente de webhooks concorrentes (janela de 60 segundos para qualquer plataforma)
         if phone:
-            dedup_lock_key = f"webhook_dedup_{integration.id}_{phone}_{event_type}"
+            dedup_lock_key = f"webhook_dedup_{integration.id}_{phone}_{event_type}_{dedup_product}"
             is_duplicate = False
             orig_history_id = None
             
@@ -219,7 +220,8 @@ async def handle_external_webhook(
                 
                 for rh in recent_histories:
                     r_data = rh.processed_data or {}
-                    if r_data.get("phone") == phone:
+                    r_product = str(r_data.get("product_name") or "").strip().lower()
+                    if r_data.get("phone") == phone and r_product == dedup_product:
                         is_duplicate = True
                         orig_history_id = rh.id
                         break
@@ -229,7 +231,7 @@ async def handle_external_webhook(
                 if orig_history:
                     orig_history.duplicate_count = (orig_history.duplicate_count or 0) + 1
                     db.commit()
-                    logger.info(f"🚫 [WEBHOOK_DEDUPLICATION] Evento duplicado para {phone} e {event_type}. Centralizado no histórico #{orig_history_id}")
+                    logger.info(f"🚫 [WEBHOOK_DEDUPLICATION] Evento duplicado para {phone}, {event_type} e produto '{extracted_data.get('product_name') or ''}'. Centralizado no histórico #{orig_history_id}")
                     try:
                         asyncio.create_task(rabbitmq.publish_event("webhook_history_update", {
                             "history_id": int(orig_history.id),

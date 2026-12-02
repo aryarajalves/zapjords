@@ -37,8 +37,7 @@ export default function ChatContactSidebar({
     onOpenClearModal,
     mediaData,
     isLoadingMedia,
-    isMediaModalOpen,
-    setIsMediaModalOpen,
+    isMediaModalOpen, setIsMediaModalOpen, loadConversationMedia,
     getFirstName,
     activeClientId,
     conversations = [],
@@ -53,7 +52,8 @@ export default function ChatContactSidebar({
     handleDeleteNoteMsg,
     onClose,
     onOpenCrm,
-    onOpenSendTemplate
+    onOpenSendTemplate,
+    onOpenMcpAccess
 }) {
     const [isMaximizedOpen, setIsMaximizedOpen] = React.useState(false);
     const [isShareModalOpen, setIsShareModalOpen] = React.useState(false);
@@ -157,6 +157,7 @@ export default function ChatContactSidebar({
                 getFirstName={getFirstName}
                 onShareContact={() => setIsShareModalOpen(true)}
                 onOpenSendTemplate={onOpenSendTemplate}
+                onOpenMcpAccess={onOpenMcpAccess}
                 userMessagesCount={userMessagesCount}
                 agentMessagesCount={agentMessagesCount}
                 totalMessagesCount={totalMessagesCount}
@@ -326,6 +327,7 @@ export default function ChatContactSidebar({
                 isLoading={isLoadingMedia}
                 activeClientId={activeClientId}
                 onDeleteNote={handleDeleteNoteMsg}
+                onLoadTabPage={loadConversationMedia ? (opts) => loadConversationMedia(selectedConvo.id, opts) : undefined}
             />
 
             {/* Modal de Compartilhar Contato */}

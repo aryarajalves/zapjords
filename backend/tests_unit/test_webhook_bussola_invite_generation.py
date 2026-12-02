@@ -114,3 +114,59 @@ async def test_execute_webhook_resend_logic_bussola_invite(db_session):
         assert body_param == "https://bussolaastrologica.com.br/cadastro?token=bussola_resend_999"
         assert "https://bussolaastrologica.com.br/cadastro?token=bussola_resend_999" in trigger.private_message
         assert trigger.processed_data.get("link_bussola") == "https://bussolaastrologica.com.br/cadastro?token=bussola_resend_999"
+
+
+@pytest.mark.asyncio
+async def test_ensure_trigger_bussola_invite_forwards_limits_and_profiles(db_session):
+    client_id = 15
+    integ_id = uuid.uuid4()
+
+    mapping = models.WebhookEventMapping(
+        integration_id=integ_id,
+        event_type="compra_aprovada",
+        template_name="compra_aprovada_bussola_vip",
+        bussola_auto_create_invite=True,
+        bussola_invite_role="client",
+        bussola_validity_type="never",
+        bussola_access_days=365,
+        bussola_request_limit_mode="quota_then_daily",
+        bussola_max_total_requests=300,
+        bussola_daily_request_limit=5,
+        bussola_allow_multiple_profiles=True,
+        bussola_max_extra_profiles=5,
+        is_active=True
+    )
+    db_session.add(mapping)
+    db_session.commit()
+
+    trigger = models.ScheduledTrigger(
+        client_id=client_id,
+        integration_id=integ_id,
+        event_type="compra_aprovada",
+        contact_phone="5585998259498",
+        contact_name="Cliente VIP",
+        template_name="compra_aprovada_bussola_vip",
+        template_components=[{"type": "body", "parameters": [{"text": "-", "type": "text"}]}],
+        private_message="Link: -",
+        processed_data={"name": "Cliente VIP"}
+    )
+    db_session.add(trigger)
+    db_session.commit()
+    db_session.refresh(trigger)
+
+    with patch("services.bussola_invite_service.generate_bussola_invite", new_callable=AsyncMock) as mock_gen:
+        mock_gen.return_value = {"invite_url": "https://bussolaastrologica.com.br/cadastro?token=vip_1"}
+        await ensure_trigger_bussola_invite(db_session, trigger, trigger.template_components)
+
+        mock_gen.assert_awaited_once_with(
+            client_id=client_id,
+            role="client",
+            validity_type="never",
+            custom_api_key=None,
+            access_days=365,
+            request_limit_mode="quota_then_daily",
+            max_total_requests=300,
+            daily_request_limit=5,
+            allow_multiple_profiles=True,
+            max_extra_profiles=5,
+        )

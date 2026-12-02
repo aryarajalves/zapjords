@@ -30,7 +30,13 @@ export function useRecurringSchedules(activeClient) {
         invite_duration_hours: 0,
         invite_course_access: [],
         bussola_invite_role: 'client',
-        bussola_validity_type: 'never'
+        bussola_validity_type: 'never',
+        bussola_access_days: null,
+        bussola_request_limit_mode: 'strict',
+        bussola_max_total_requests: null,
+        bussola_daily_request_limit: null,
+        bussola_allow_multiple_profiles: false,
+        bussola_max_extra_profiles: null
     });
 
     const fetchSchedules = useCallback(async () => {
@@ -145,7 +151,15 @@ export function useRecurringSchedules(activeClient) {
                     invite_duration_hours: Number(editInviteConfig.invite_duration_hours || 0),
                     invite_course_access: Array.isArray(editInviteConfig.invite_course_access) ? editInviteConfig.invite_course_access : null,
                     bussola_invite_role: editInviteConfig.bussola_invite_role || 'client',
-                    bussola_validity_type: editInviteConfig.bussola_validity_type || 'never'
+                    bussola_validity_type: editInviteConfig.bussola_validity_type || 'never',
+                    bussola_access_days: editInviteConfig.bussola_access_days ?? null,
+                    bussola_request_limit_mode: editInviteConfig.bussola_request_limit_mode || 'strict',
+                    bussola_max_total_requests: editInviteConfig.bussola_max_total_requests ?? null,
+                    bussola_daily_request_limit: editInviteConfig.bussola_daily_request_limit ?? null,
+                    bussola_allow_multiple_profiles: Boolean(editInviteConfig.bussola_allow_multiple_profiles),
+                    bussola_max_extra_profiles: editInviteConfig.bussola_allow_multiple_profiles
+                        ? (editInviteConfig.bussola_max_extra_profiles ?? null)
+                        : null
                 })
             }, activeClient.id);
 
@@ -190,12 +204,26 @@ export function useRecurringSchedules(activeClient) {
         }
     };
 
-    const fetchContacts = async (id) => {
+    const fetchContacts = async (id, { page = 1, limit = 50, filter_type = 'all', interaction_filter_days = null, created_filter_days = null, search = '' } = {}) => {
         try {
-            const response = await fetchWithAuth(`${API_URL}/schedules/recurring/${id}/contacts`, {}, activeClient.id);
+            const params = new URLSearchParams({
+                page: String(page),
+                limit: String(Math.min(100, Math.max(1, limit))),
+                filter_type: filter_type || 'all',
+            });
+            if (interaction_filter_days) params.append('interaction_filter_days', String(interaction_filter_days));
+            if (created_filter_days) params.append('created_filter_days', String(created_filter_days));
+            if (search && search.trim()) params.append('search', search.trim());
+
+            const response = await fetchWithAuth(`${API_URL}/schedules/recurring/${id}/contacts?${params.toString()}`, {}, activeClient.id);
             if (response.ok) {
                 const data = await response.json();
-                setViewingContacts({ ...data, id }); // guardar o ID do trigger para salvar depois
+                setViewingContacts(prev => ({
+                    ...data,
+                    id,
+                    _queryKey: `${id}|${page}|${limit}|${filter_type}|${interaction_filter_days || ''}|${created_filter_days || ''}`,
+                    _keepLocalState: prev?.id === id && Boolean(prev?._keepLocalState)
+                }));
             } else {
                 toast.error('Erro ao buscar contatos');
             }
@@ -259,7 +287,13 @@ export function useRecurringSchedules(activeClient) {
             invite_duration_hours: Number(schedule.invite_duration_hours || 0),
             invite_course_access: Array.isArray(schedule.invite_course_access) ? schedule.invite_course_access : [],
             bussola_invite_role: schedule.bussola_invite_role || 'client',
-            bussola_validity_type: schedule.bussola_validity_type || 'never'
+            bussola_validity_type: schedule.bussola_validity_type || 'never',
+            bussola_access_days: schedule.bussola_access_days ?? null,
+            bussola_request_limit_mode: schedule.bussola_request_limit_mode || 'strict',
+            bussola_max_total_requests: schedule.bussola_max_total_requests ?? null,
+            bussola_daily_request_limit: schedule.bussola_daily_request_limit ?? null,
+            bussola_allow_multiple_profiles: Boolean(schedule.bussola_allow_multiple_profiles),
+            bussola_max_extra_profiles: schedule.bussola_max_extra_profiles ?? null
         });
     };
 

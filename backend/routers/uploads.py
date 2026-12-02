@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Header
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Header, Query
 from typing import Optional
 import shutil
 import os
@@ -301,34 +301,32 @@ async def upload_file(
 @router.get("/uploads/list", summary="Listar mídias enviadas pelo cliente")
 def list_uploaded_media(
     media_type: Optional[str] = None,
-    page: int = 1,
-    limit: Optional[int] = None,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-    """Retorna todas as mídias salvas pertencentes ao cliente, com suporte a paginação."""
+    """Retorna as mídias salvas pertencentes ao cliente, com paginação obrigatória."""
     client_id_int = x_client_id
-    
+    if not isinstance(page, int):
+        page = 1
+    if not isinstance(limit, int):
+        limit = 20
+    page = max(1, page)
+    limit = max(1, min(limit, 100))
+
     query = db.query(models.UploadedMedia).filter(models.UploadedMedia.client_id == client_id_int)
-    
+
     if media_type:
         query = query.filter(models.UploadedMedia.media_type == media_type.upper())
-        
-    query = query.order_by(models.UploadedMedia.created_at.desc())
-    
+
+    query = query.order_by(models.UploadedMedia.created_at.desc(), models.UploadedMedia.id.desc())
+
     total = query.count()
-    
-    if limit is not None:
-        page = max(1, page)
-        limit = max(1, limit)
-        offset = (page - 1) * limit
-        medias = query.offset(offset).limit(limit).all()
-        pages = (total + limit - 1) // limit
-    else:
-        medias = query.all()
-        pages = 1
-        limit = total
+    offset = (page - 1) * limit
+    medias = query.offset(offset).limit(limit).all()
+    pages = (total + limit - 1) // limit if total > 0 else 1
         
     items = [
         {

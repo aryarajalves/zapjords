@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { FiZap, FiCheckCircle, FiAlertCircle, FiX, FiUser, FiMessageSquare, FiRefreshCw } from 'react-icons/fi';
 import { API_URL, WS_URL } from '../../../config';
 import { fetchWithAuth } from '../../../AuthContext';
+import { isTokenExpired, handleSessionExpired } from '../../../utils/tokenUtils';
 import { useClient } from '../../../contexts/ClientContext';
 import { toast } from 'react-hot-toast';
 import useScrollLock from '../../../hooks/useScrollLock';
@@ -116,6 +117,7 @@ const AutomationPipelineModal = ({ trigger: initialTrigger, onClose, onStop, onD
         let ws;
         const wsBase = WS_URL.endsWith('/ws') ? WS_URL : `${WS_URL}/ws`;
         const wsToken = localStorage.getItem('token');
+        if (isTokenExpired(wsToken)) { handleSessionExpired(); return; }
         const wsFinalUrl = wsToken ? `${wsBase}?token=${wsToken}` : wsBase;
         
         try {

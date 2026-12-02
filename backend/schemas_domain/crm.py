@@ -199,6 +199,7 @@ class StageWithDealsResponse(SalesPipelineStageResponse):
     deals: List[SalesDealResponse] = []
     total_deals: int = 0
     total_value: float = 0.0
+    has_more: bool = False
     percentage: Optional[float] = 0.0
     followup_overdue_count: Optional[int] = 0
     window_open_deals: Optional[int] = 0
@@ -249,4 +250,18 @@ class SalesDealHistoryResponse(BaseModel):
     won_at: Optional[datetime] = None
     deal_status: Optional[str] = "open"
     timeline: List[SalesDealActivityItem] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 50
+    total_pages: int = 1
+    has_more: bool = False
+
+
+class StageDealsPageResponse(BaseModel):
+    items: List[SalesDealResponse] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 50
+    total_pages: int = 1
+    has_more: bool = False
 

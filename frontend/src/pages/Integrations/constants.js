@@ -2,7 +2,7 @@
 
 export const EVENT_TYPES = [
   { value: 'compra_aprovada', label: 'Compra Aprovada' },
-  { value: 'compra_aprovada_ob', label: 'Compra Aprovada (Order Bump)' },
+  { value: 'compra_aprovada_ob', label: 'Order Bump Aprovado' },
   { value: 'compra_aprovada_com_ob', label: 'Compra Aprovada + Order Bump' },
   { value: 'compra_aprovada_upsell', label: 'Compra Aprovada (Upsell)' },
   { value: 'compra_concluida', label: 'Compra Concluída (Pós-Garantia)' },

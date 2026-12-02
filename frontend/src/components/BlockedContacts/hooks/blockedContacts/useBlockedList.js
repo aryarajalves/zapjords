@@ -1,16 +1,19 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { toast } from 'react-hot-toast';
-import { cleanNumbers, getLast8 } from '../../utils/blockedUtils';
 
 /**
- * Hook para listagem, paginação, filtros, seleção e exclusão de contatos bloqueados/em repouso.
+ * Hook para listagem, paginação server-side, filtros, seleção e exclusão de contatos bloqueados/em repouso.
  */
 export function useBlockedList({ activeClient }) {
     const [contacts, setContacts] = useState([]);
+    const [total, setTotal] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
+    const [availableReasons, setAvailableReasons] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [reasonFilter, setReasonFilter] = useState('');
     const [selectedIds, setSelectedIds] = useState(new Set());
     const [listTab, setListTab] = useState('permanent'); // 'permanent' | 'resting'
@@ -19,15 +22,33 @@ export function useBlockedList({ activeClient }) {
 
     const activeClientId = activeClient?.id;
 
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchTerm);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
     const fetchBlockedContacts = useCallback(async () => {
         if (!activeClientId) return;
         setLoading(true);
         try {
-            const endpoint = listTab === 'resting' ? `${API_URL}/resting/` : `${API_URL}/blocked/`;
-            const res = await fetchWithAuth(endpoint, {}, activeClientId);
+            const baseEndpoint = listTab === 'resting' ? `${API_URL}/resting/` : `${API_URL}/blocked/`;
+            const params = new URLSearchParams({
+                page: String(currentPage),
+                limit: String(Math.min(100, Math.max(1, Number(itemsPerPage) || 50))),
+            });
+            if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim());
+            if (reasonFilter.trim()) params.append('reason', reasonFilter.trim());
+
+            const res = await fetchWithAuth(`${baseEndpoint}?${params.toString()}`, {}, activeClientId);
             if (res && res.ok) {
                 const data = await res.json();
-                setContacts(Array.isArray(data) ? data : []);
+                const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+                setContacts(items);
+                setTotal(typeof data?.total === 'number' ? data.total : items.length);
+                setTotalPages(typeof data?.total_pages === 'number' ? Math.max(1, data.total_pages) : 1);
+                setAvailableReasons(Array.isArray(data?.reasons) ? data.reasons : []);
                 setSelectedIds(new Set());
             }
         } catch (err) {
@@ -36,11 +57,15 @@ export function useBlockedList({ activeClient }) {
         } finally {
             setLoading(false);
         }
-    }, [activeClientId, listTab]);
+    }, [activeClientId, listTab, currentPage, itemsPerPage, debouncedSearch, reasonFilter]);
 
     useEffect(() => {
         fetchBlockedContacts();
     }, [fetchBlockedContacts]);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchTerm, reasonFilter, listTab, itemsPerPage]);
 
     const performUnblock = async (id) => {
         try {
@@ -48,6 +73,7 @@ export function useBlockedList({ activeClient }) {
             const res = await fetchWithAuth(endpoint, { method: 'DELETE' }, activeClient?.id);
             if (res && res.ok) {
                 setContacts(prev => prev.filter(c => c.id !== id));
+                setTotal(prev => Math.max(0, prev - 1));
                 setSelectedIds(prev => {
                     const newSet = new Set(prev);
                     newSet.delete(id);
@@ -90,67 +116,43 @@ export function useBlockedList({ activeClient }) {
         }
     };
 
-    const filteredContacts = useMemo(() => {
-        let result = Array.isArray(contacts) ? contacts : [];
+    const filteredContacts = contacts;
+    const paginatedContacts = contacts;
 
-        // Filtro por motivo (dropdown)
-        if (reasonFilter) {
-            result = result.filter(c =>
-                (c.reason || '').toLowerCase().includes(reasonFilter.toLowerCase())
-            );
+    const exportBlockedContacts = async () => {
+        if (total === 0 && contacts.length === 0) {
+            toast.error("Nenhum contato bloqueado para exportar.");
+            return;
         }
 
-        if (!searchTerm) return result;
-        const cleanSearch = searchTerm.trim();
-
-        if (/[\n, ]/.test(cleanSearch)) {
-            const searchNumbers = cleanNumbers(cleanSearch);
-            if (searchNumbers.length > 0) {
-                const searchSuffixes = searchNumbers.map(n => getLast8(n));
-                return result.filter(c => {
-                    const contactSuffix = getLast8(c.phone);
-                    return searchSuffixes.some(suffix => {
-                        if (suffix.length === 8) return contactSuffix.endsWith(suffix);
-                        return c.phone.includes(suffix);
-                    });
-                });
+        const baseEndpoint = listTab === 'resting' ? `${API_URL}/resting/` : `${API_URL}/blocked/`;
+        const allToExport = [];
+        const maxPages = 100;
+        try {
+            for (let p = 1; p <= maxPages; p++) {
+                const params = new URLSearchParams({ page: String(p), limit: '100' });
+                if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim());
+                if (reasonFilter.trim()) params.append('reason', reasonFilter.trim());
+                const res = await fetchWithAuth(`${baseEndpoint}?${params.toString()}`, {}, activeClientId);
+                if (!res || !res.ok) break;
+                const data = await res.json();
+                const batch = Array.isArray(data) ? data : (data?.items || []);
+                allToExport.push(...batch);
+                const totalAvailable = typeof data?.total === 'number' ? data.total : allToExport.length;
+                if (batch.length < 100 || allToExport.length >= totalAvailable) break;
             }
+        } catch (err) {
+            console.error("Erro ao exportar contatos:", err);
         }
 
-        return result.filter(c => {
-            if (c.reason?.toLowerCase().includes(cleanSearch.toLowerCase())) return true;
-            if (c.name?.toLowerCase().includes(cleanSearch.toLowerCase())) return true;
-            if (c.email?.toLowerCase().includes(cleanSearch.toLowerCase())) return true;
-            if (c.phone) {
-                const singleSuffix = getLast8(cleanSearch);
-                const contactSuffix = getLast8(c.phone);
-                if (singleSuffix.length === 8 && contactSuffix.endsWith(singleSuffix)) return true;
-                if ((singleSuffix && c.phone.includes(singleSuffix)) || c.phone.includes(cleanSearch)) return true;
-            }
-            return false;
-        });
-    }, [contacts, searchTerm, reasonFilter]);
-
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [searchTerm]);
-
-    const paginatedContacts = useMemo(() => {
-        if (itemsPerPage === 'all') return filteredContacts;
-        const start = (currentPage - 1) * itemsPerPage;
-        return filteredContacts.slice(start, start + itemsPerPage);
-    }, [filteredContacts, currentPage, itemsPerPage]);
-
-    const totalPages = itemsPerPage === 'all' ? 1 : Math.ceil(filteredContacts.length / itemsPerPage);
-
-    const exportBlockedContacts = () => {
-        if (filteredContacts.length === 0) {
+        const listToExport = allToExport.length > 0 ? allToExport : contacts;
+        if (listToExport.length === 0) {
             toast.error("Nenhum contato bloqueado para exportar.");
             return;
         }
 
         const headers = ["Canal", "Telefone", "E-mail", "Nome", "Motivo", "Data/Hora"];
-        const rows = filteredContacts.map(c => [
+        const rows = listToExport.map(c => [
             c.email && !c.phone ? "E-mail" : (c.phone && !c.email ? "WhatsApp" : "WhatsApp/E-mail"),
             c.phone || "",
             c.email || "",
@@ -190,13 +192,13 @@ export function useBlockedList({ activeClient }) {
     };
 
     const selectAllFiltered = () => {
-        const allIds = filteredContacts.map(c => c.id);
+        const allIds = paginatedContacts.map(c => c.id);
         setSelectedIds(new Set(allIds));
     };
 
     const clearSelection = () => setSelectedIds(new Set());
 
-    const isAllFilteredSelected = filteredContacts.length > 0 && filteredContacts.every(c => selectedIds.has(c.id));
+    const isAllFilteredSelected = paginatedContacts.length > 0 && paginatedContacts.every(c => selectedIds.has(c.id));
 
     const toggleSelectRow = (id) => {
         const newSet = new Set(selectedIds);
@@ -208,6 +210,8 @@ export function useBlockedList({ activeClient }) {
     return {
         contacts,
         setContacts,
+        total,
+        availableReasons,
         loading,
         setLoading,
         searchTerm,

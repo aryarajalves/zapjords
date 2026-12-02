@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from database import Base
@@ -34,6 +34,9 @@ class Client(Base):
 
 class AppConfig(Base):
     __tablename__ = "app_config"
+    __table_args__ = (
+        Index("ix_app_config_client_key", "client_id", "key"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
@@ -45,6 +48,10 @@ class AppConfig(Base):
 
 class BlockedContact(Base):
     __tablename__ = "blocked_contacts"
+    __table_args__ = (
+        Index("ix_blocked_contacts_client_created", "client_id", "created_at"),
+        Index("ix_blocked_contacts_client_phone", "client_id", "phone"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
@@ -62,6 +69,10 @@ class BlockedContact(Base):
 
 class ContactWindow(Base):
     __tablename__ = "contact_windows"
+    __table_args__ = (
+        Index("ix_contact_windows_client_phone", "client_id", "phone"),
+        Index("ix_contact_windows_client_last_interaction", "client_id", "last_interaction_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
@@ -80,6 +91,10 @@ class ContactWindow(Base):
 
 class RestingContact(Base):
     __tablename__ = "resting_contacts"
+    __table_args__ = (
+        Index("ix_resting_contacts_client_phone_expires", "client_id", "phone", "expires_at"),
+        Index("ix_resting_contacts_client_created", "client_id", "created_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)

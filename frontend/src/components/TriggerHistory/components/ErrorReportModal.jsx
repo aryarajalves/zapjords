@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 
-const ErrorReportModal = ({ errorModal, setErrorModal }) => {
+const ErrorReportModal = ({ errorModal, setErrorModal, fetchErrors }) => {
     const [page, setPage] = useState(1);
-    const [perPage, setPerPage] = useState(20);
+    const [perPage, setPerPage] = useState(50);
 
-    // Resetar para página 1 e 20 itens por página ao abrir o modal
+    // Resetar para página 1 e 50 itens por página ao abrir o modal
     useEffect(() => {
         if (errorModal.isOpen) {
-            setPage(1);
-            setPerPage(20);
+            setPage(errorModal.page || 1);
+            setPerPage(errorModal.limit || 50);
         }
-    }, [errorModal.isOpen]);
+    }, [errorModal.isOpen, errorModal.triggerId]);
 
     if (!errorModal.isOpen) return null;
 
@@ -36,9 +36,25 @@ const ErrorReportModal = ({ errorModal, setErrorModal }) => {
     };
 
     const errorsList = errorModal.errors || [];
-    const totalCount = errorsList.length;
-    const totalPages = Math.ceil(totalCount / perPage) || 1;
-    const displayErrors = errorsList.slice((page - 1) * perPage, page * perPage);
+    const isServerPaginated = Boolean(fetchErrors && errorModal.triggerId);
+    const totalCount = isServerPaginated ? (errorModal.total ?? errorsList.length) : errorsList.length;
+    const totalPages = isServerPaginated ? (errorModal.totalPages || Math.max(1, Math.ceil(totalCount / perPage))) : (Math.ceil(totalCount / perPage) || 1);
+    const displayErrors = isServerPaginated ? errorsList : errorsList.slice((page - 1) * perPage, page * perPage);
+
+    const handlePageChange = (nextPage) => {
+        setPage(nextPage);
+        if (isServerPaginated) {
+            fetchErrors(errorModal.triggerId, { page: nextPage, limit: perPage });
+        }
+    };
+
+    const handlePerPageChange = (nextPerPage) => {
+        setPerPage(nextPerPage);
+        setPage(1);
+        if (isServerPaginated) {
+            fetchErrors(errorModal.triggerId, { page: 1, limit: nextPerPage });
+        }
+    };
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50 backdrop-blur-sm animated-fade-in">
@@ -91,17 +107,12 @@ const ErrorReportModal = ({ errorModal, setErrorModal }) => {
                             <select
                                 id="errors-per-page"
                                 value={perPage}
-                                onChange={(e) => {
-                                    setPerPage(Number(e.target.value));
-                                    setPage(1);
-                                }}
+                                onChange={(e) => handlePerPageChange(Number(e.target.value))}
                                 className="text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1 outline-none font-bold text-gray-700 dark:text-gray-300 focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer"
                             >
                                 <option value={20}>20</option>
                                 <option value={50}>50</option>
                                 <option value={100}>100</option>
-                                <option value={500}>500</option>
-                                <option value={totalCount}>Todos ({totalCount})</option>
                             </select>
                         </div>
                         <div className="flex items-center gap-2">
@@ -110,7 +121,7 @@ const ErrorReportModal = ({ errorModal, setErrorModal }) => {
                             </span>
                             <button
                                 id="errors-prev-page"
-                                onClick={() => setPage(p => Math.max(1, p - 1))}
+                                onClick={() => handlePageChange(Math.max(1, page - 1))}
                                 disabled={page <= 1}
                                 className="px-2 py-1 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all text-xs font-bold flex items-center gap-1"
                             >
@@ -122,7 +133,7 @@ const ErrorReportModal = ({ errorModal, setErrorModal }) => {
                             </span>
                             <button
                                 id="errors-next-page"
-                                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                                onClick={() => handlePageChange(Math.min(totalPages, page + 1))}
                                 disabled={page >= totalPages}
                                 className="px-2 py-1 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all text-xs font-bold flex items-center gap-1"
                             >

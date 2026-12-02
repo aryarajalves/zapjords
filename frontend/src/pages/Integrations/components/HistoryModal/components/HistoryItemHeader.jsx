@@ -41,7 +41,12 @@ export default function HistoryItemHeader({
         <span className="text-xs text-gray-500 font-mono font-medium">
           {new Date(item.created_at).toLocaleString()}
         </span>
-        <span className="px-3 py-1 bg-blue-50 dark:bg-blue-400/5 rounded-full text-xs font-bold text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-400/10">
+        <span className={`px-3 py-1 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 ${
+          item.event_type === 'compra_aprovada_ob'
+            ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-500/30'
+            : 'bg-blue-50 dark:bg-blue-400/5 text-blue-600 dark:text-blue-400 border-blue-100 dark:border-blue-400/10'
+        }`}>
+          {item.event_type === 'compra_aprovada_ob' && <FiZap size={11} />}
           {EVENT_TYPES.find(e => e.value === item.event_type)?.label || item.event_type || 'Evento não detectado'}
         </span>
         {item.duplicate_count > 0 && (

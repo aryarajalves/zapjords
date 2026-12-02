@@ -5,6 +5,7 @@ export default function Filters({
     searchTerm, setSearchTerm,
     reasonFilter, setReasonFilter,
     contacts,
+    availableReasons,
     selectedCount, onBulkDelete, onExport,
     listTab
 }) {
@@ -22,13 +23,16 @@ export default function Filters({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    // Derivar motivos únicos dos contatos carregados
+    // Usar motivos vindos do backend (ou fallback local)
     const reasonOptions = useMemo(() => {
+        if (Array.isArray(availableReasons) && availableReasons.length > 0) {
+            return availableReasons;
+        }
         if (!contacts) return [];
         const set = new Set();
         contacts.forEach(c => { if (c.reason) set.add(c.reason); });
         return Array.from(set).sort();
-    }, [contacts]);
+    }, [availableReasons, contacts]);
 
     return (
         <div className="p-6 border-b border-white/5 bg-white/5 dark:bg-gray-900/30 flex flex-col gap-4">

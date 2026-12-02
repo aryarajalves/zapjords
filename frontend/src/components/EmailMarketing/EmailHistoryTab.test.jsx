@@ -19,19 +19,26 @@ describe('Modularização de EmailHistoryTab', () => {
     });
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => [
-        {
-          id: 101,
-          title: 'Campanha Black Friday',
-          subject: 'Ofertas Imperdíveis',
-          tag_name: 'VIPs',
-          total_contacts: 150,
-          total_sent: 148,
-          total_failed: 2,
-          status: 'completed',
-          created_at: '2026-09-12T10:00:00Z'
-        }
-      ]
+      json: async () => ({
+        items: [
+          {
+            id: 101,
+            title: 'Campanha Black Friday',
+            subject: 'Ofertas Imperdíveis',
+            tag_name: 'VIPs',
+            total_contacts: 150,
+            total_sent: 148,
+            total_failed: 2,
+            status: 'completed',
+            created_at: '2026-09-12T10:00:00Z'
+          }
+        ],
+        total: 1,
+        total_unfiltered: 1,
+        page: 1,
+        limit: 20,
+        total_pages: 1
+      })
     });
   });
 

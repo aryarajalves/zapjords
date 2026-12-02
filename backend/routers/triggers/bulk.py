@@ -291,8 +291,7 @@ async def reserve_bulk_send(
         invite_role=payload.get("invite_role", "aluno"),
         invite_duration_hours=int(payload.get("invite_duration_hours") or 0),
         invite_course_access=payload.get("invite_course_access"),
-        bussola_invite_role=payload.get("bussola_invite_role", "client"),
-        bussola_validity_type=payload.get("bussola_validity_type", "never")
+        **__import__("services.bussola_invite_service", fromlist=["extract_bussola_invite_columns"]).extract_bussola_invite_columns(payload)
     )
     db.add(trigger)
     db.commit()
@@ -368,8 +367,7 @@ async def schedule_bulk_send(
         invite_role=payload.get("invite_role", "aluno"),
         invite_duration_hours=int(payload.get("invite_duration_hours") or 0),
         invite_course_access=payload.get("invite_course_access"),
-        bussola_invite_role=payload.get("bussola_invite_role", "client"),
-        bussola_validity_type=payload.get("bussola_validity_type", "never")
+        **__import__("services.bussola_invite_service", fromlist=["extract_bussola_invite_columns"]).extract_bussola_invite_columns(payload)
     )
     db.add(trigger)
     db.commit()

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { WS_URL } from '../config';
 import { useAuth } from '../AuthContext';
+import { isTokenExpired, handleSessionExpired } from '../utils/tokenUtils';
 import {
     LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area
 } from 'recharts';
@@ -24,10 +25,17 @@ const Monitoring = () => {
 
     useEffect(() => {
         let ws;
+        let reconnectTimeout = null;
+        let isMounted = true;
         const connectWS = () => {
+            if (!isMounted) return;
             try {
                 const wsBase = WS_URL.endsWith('/ws') ? WS_URL : `${WS_URL}/ws`;
                 const wsToken = localStorage.getItem('token');
+                if (isTokenExpired(wsToken)) {
+                    handleSessionExpired();
+                    return;
+                }
                 const wsFinalUrl = wsToken ? `${wsBase}?token=${wsToken}` : wsBase;
                 ws = new WebSocket(wsFinalUrl);
 
@@ -42,7 +50,13 @@ const Monitoring = () => {
                 };
                 ws.onclose = () => {
                     setConnected(false);
-                    setTimeout(connectWS, 5000);
+                    if (isTokenExpired(localStorage.getItem('token'))) {
+                        handleSessionExpired();
+                        return;
+                    }
+                    if (isMounted) {
+                        reconnectTimeout = setTimeout(connectWS, 5000);
+                    }
                 };
 
                 ws.onmessage = (event) => {
@@ -61,7 +75,14 @@ const Monitoring = () => {
         };
 
         connectWS();
-        return () => ws && ws.close();
+        return () => {
+            isMounted = false;
+            if (reconnectTimeout) clearTimeout(reconnectTimeout);
+            if (ws) {
+                ws.onclose = null;
+                ws.close();
+            }
+        };
     }, [activeClient]);
 
     if (user?.role !== 'super_admin') {

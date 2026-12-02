@@ -81,7 +81,9 @@ from routers import (
     crm_products,     # Catálogo de Produtos do CRM
     infrastructure,   # Infraestrutura & Recursos do Servidor
     team_performance, # Desempenho da equipe e métricas de vendedores
-    ai_copilot        # Copiloto de Atendimento e Vendas com IA
+    ai_copilot,       # Copiloto de Atendimento e Vendas com IA
+    mcp_servers,      # Cliente MCP Externo (Streamable HTTP)
+    mcp_presets       # Presets de Combos MCP e execução via Chat
 )
 
 # Webhooks de entrada (sistemas externos, gestão de eventos)
@@ -126,7 +128,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from core.deps import get_db
 
 # Logger centralizado do projeto — usado para registrar eventos e erros
-from core.logger import logger
+from core.logger import logger, configure_uvicorn_logging
 
 # Exceção lançada quando o rate limit é excedido
 from slowapi.errors import RateLimitExceeded
@@ -366,6 +368,8 @@ app.include_router(crm_stage_order.router, prefix="/api")
 app.include_router(crm_products.router, prefix="/api")
 app.include_router(infrastructure.router, prefix="/api")
 app.include_router(ai_copilot.router, prefix="/api/ai", tags=["AI Copilot"])
+app.include_router(mcp_servers.router, prefix="/api", tags=["MCP Servers"])
+app.include_router(mcp_presets.router, prefix="/api", tags=["MCP Presets"])
 
 # --- Fim dos Webhooks ---
 
@@ -421,6 +425,7 @@ def resume_stuck_imports():
 
 @app.on_event("startup")
 async def startup_event():
+    configure_uvicorn_logging()
     logger.info("🚀 Iniciando ZapVoice API...")
 
     # Inicia o worker de retry de webhooks em background

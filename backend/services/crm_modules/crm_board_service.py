@@ -1,8 +1,9 @@
+import math
 from typing import Optional, Dict, Any, List
 from datetime import datetime, timezone, timedelta
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import or_, func, case
 
 from core.logger import setup_logger
 from models.crm import SalesPipeline, SalesPipelineStage, SalesDeal
@@ -157,14 +158,18 @@ def build_pipeline_board_data(
     client_id: int,
     pipeline_id: int,
     current_user: Any = None,
-    create_default_stages_fn=None
+    create_default_stages_fn=None,
+    stage_limit: int = 50,
 ) -> Dict[str, Any]:
     """
     Constrói o quadro Kanban completo enriquecido com:
     - Janela de 24h aberta por card (window_open, window_expires_at, window_remaining_seconds)
     - Mensagens não lidas individuais para o usuário autenticado (unread_count)
     - Porcentagem e contagem de janela 24h aberta por etapa e no pipeline geral
+    - Limite por coluna (`stage_limit`) mantendo KPIs totais agregados no SQL
     """
+    stage_limit = max(1, min(stage_limit, 100)) if isinstance(stage_limit, int) else 50
+
     pipe = db.query(SalesPipeline).filter(
         SalesPipeline.id == pipeline_id,
         SalesPipeline.client_id == client_id
@@ -175,26 +180,51 @@ def build_pipeline_board_data(
 
     stages = db.query(SalesPipelineStage).filter(
         SalesPipelineStage.pipeline_id == pipeline_id
-    ).order_by(SalesPipelineStage.order_index.asc()).all()
+    ).order_by(SalesPipelineStage.order_index.asc(), SalesPipelineStage.id.asc()).all()
 
     if not stages and create_default_stages_fn:
         stages = create_default_stages_fn(db, pipeline_id, client_id)
 
-    # Buscar todos os deals do pipeline em 1 única query rápida e agrupar por estágio
-    all_deals = db.query(SalesDeal).filter(
+    # Agregação SQL por stage_id para manter totais e conversão 100% exatos mesmo com stage_limit
+    agg_rows = db.query(
+        SalesDeal.stage_id,
+        func.count(SalesDeal.id),
+        func.coalesce(func.sum(SalesDeal.value), 0.0),
+    ).filter(
         SalesDeal.pipeline_id == pipeline_id,
         SalesDeal.client_id == client_id
-    ).order_by(SalesDeal.updated_at.desc()).all()
+    ).group_by(SalesDeal.stage_id).all()
+    stage_totals_map: Dict[int, tuple] = {
+        sid: (int(cnt or 0), float(val or 0.0)) for sid, cnt, val in agg_rows
+    }
+
+    # Buscar até `stage_limit` deals mais recentes por estágio via window function
+    ranked_subq = db.query(
+        SalesDeal.id.label("deal_id"),
+        func.row_number().over(
+            partition_by=SalesDeal.stage_id,
+            order_by=(SalesDeal.updated_at.desc(), SalesDeal.id.desc())
+        ).label("rn")
+    ).filter(
+        SalesDeal.pipeline_id == pipeline_id,
+        SalesDeal.client_id == client_id
+    ).subquery()
+
+    limited_deals = (
+        db.query(SalesDeal)
+        .join(ranked_subq, SalesDeal.id == ranked_subq.c.deal_id)
+        .filter(ranked_subq.c.rn <= stage_limit)
+        .order_by(SalesDeal.updated_at.desc(), SalesDeal.id.desc())
+        .all()
+    )
 
     stage_deals_map: Dict[int, List[SalesDeal]] = {}
-    for d in all_deals:
-        if d.stage_id not in stage_deals_map:
-            stage_deals_map[d.stage_id] = []
-        stage_deals_map[d.stage_id].append(d)
+    for d in limited_deals:
+        stage_deals_map.setdefault(d.stage_id, []).append(d)
 
     now_utc = datetime.now(timezone.utc)
     current_user_id = getattr(current_user, "id", None) if current_user else None
-    convo_lookup = _build_conversations_lookup(db, client_id, all_deals)
+    convo_lookup = _build_conversations_lookup(db, client_id, limited_deals)
 
     stages_data = []
     board_total_deals = 0
@@ -206,8 +236,7 @@ def build_pipeline_board_data(
 
     for s in stages:
         deals = stage_deals_map.get(s.id, [])
-        stage_deals_count = len(deals)
-        stage_total_val = sum(float(d.value or 0.0) for d in deals)
+        stage_deals_count, stage_total_val = stage_totals_map.get(s.id, (0, 0.0))
 
         board_total_deals += stage_deals_count
         board_total_val += stage_total_val
@@ -305,8 +334,8 @@ def build_pipeline_board_data(
             deals_serialized.append(d_dict)
 
         stage_window_pct = (
-            round((stage_window_open_cnt / stage_deals_count) * 100, 1)
-            if stage_deals_count > 0
+            round((stage_window_open_cnt / len(deals)) * 100, 1)
+            if len(deals) > 0
             else 0.0
         )
 
@@ -333,7 +362,8 @@ def build_pipeline_board_data(
             "updated_at": s.updated_at,
             "deals": deals_serialized,
             "total_deals": stage_deals_count,
-            "total_value": stage_total_val
+            "total_value": stage_total_val,
+            "has_more": stage_deals_count > len(deals_serialized)
         })
 
     board_conversion_rate = round((board_won_deals / board_total_deals) * 100, 2) if board_total_deals > 0 else 0.0
@@ -373,4 +403,111 @@ def build_pipeline_board_data(
         "total_window_open_deals": board_window_open_deals,
         "window_open_percentage": board_window_open_pct,
         "total_unread_deals": board_unread_deals
+    }
+
+
+def list_stage_deals_paginated(
+    db: Session,
+    client_id: int,
+    stage_id: int,
+    page: int = 1,
+    limit: int = 50,
+    current_user: Any = None,
+) -> Dict[str, Any]:
+    """Lista os deals de uma coluna específica do Kanban com paginação real no banco."""
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 50
+
+    stage = db.query(SalesPipelineStage).filter(
+        SalesPipelineStage.id == stage_id,
+        SalesPipelineStage.client_id == client_id,
+    ).first()
+    if not stage:
+        raise HTTPException(status_code=404, detail="Coluna não encontrada")
+
+    base_query = db.query(SalesDeal).filter(
+        SalesDeal.client_id == client_id,
+        SalesDeal.stage_id == stage_id,
+    )
+    total = base_query.count()
+    deals = (
+        base_query.order_by(SalesDeal.updated_at.desc(), SalesDeal.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+
+    convo_lookup = _build_conversations_lookup(db, client_id, deals)
+    now_utc = datetime.now(timezone.utc)
+    current_user_id = getattr(current_user, "id", None) if current_user else None
+    is_fo = getattr(stage, "is_followup", False) or False
+    fo_delay_val = getattr(stage, "followup_delay_value", None) or 3
+    fo_delay_unit = getattr(stage, "followup_delay_unit", None) or "hours"
+
+    items = []
+    for d in deals:
+        d_entered = d.stage_entered_at or d.updated_at or d.created_at
+        chat_metrics = resolve_deal_chat_metrics(
+            deal_phone=d.contact_phone,
+            lookup=convo_lookup,
+            now_utc=now_utc,
+            current_user_id=current_user_id,
+        )
+        d_dict = {
+            "id": d.id,
+            "client_id": d.client_id,
+            "pipeline_id": d.pipeline_id,
+            "stage_id": d.stage_id,
+            "lead_id": d.lead_id,
+            "product_id": d.product_id,
+            "contact_phone": d.contact_phone,
+            "contact_name": d.contact_name,
+            "contact_email": d.contact_email,
+            "title": d.title,
+            "product_name": d.product_name,
+            "channel": d.channel,
+            "original_value": float(d.original_value or 0.0),
+            "value": float(d.value or 0.0),
+            "status": d.status,
+            "lost_reason": d.lost_reason,
+            "notes": d.notes,
+            "custom_followup_delay_value": getattr(d, "custom_followup_delay_value", None),
+            "custom_followup_delay_unit": getattr(d, "custom_followup_delay_unit", "hours") or "hours",
+            "last_interaction_at": d.last_interaction_at,
+            "stage_entered_at": d_entered,
+            "conversation_id": chat_metrics["conversation_id"],
+            "window_open": chat_metrics["window_open"],
+            "window_expires_at": chat_metrics["window_expires_at"],
+            "window_remaining_seconds": chat_metrics["window_remaining_seconds"],
+            "unread_count": chat_metrics["unread_count"],
+            "created_at": d.created_at,
+            "updated_at": d.updated_at,
+            "needs_followup": False,
+        }
+        deal_custom_val = getattr(d, "custom_followup_delay_value", None)
+        deal_custom_unit = getattr(d, "custom_followup_delay_unit", None) or "hours"
+        has_custom_fo = deal_custom_val is not None and deal_custom_val > 0
+        if (is_fo or has_custom_fo) and d_entered:
+            eff_val = deal_custom_val if has_custom_fo else fo_delay_val
+            eff_unit = deal_custom_unit if has_custom_fo else fo_delay_unit
+            mult = 60 if eff_unit == "minutes" else (86400 if eff_unit == "days" else 3600)
+            deal_limit_sec = eff_val * mult
+            entered_utc = d_entered if d_entered.tzinfo else d_entered.replace(tzinfo=timezone.utc)
+            elapsed = (now_utc - entered_utc).total_seconds()
+            needs_fo = elapsed >= deal_limit_sec
+            d_dict["needs_followup"] = needs_fo
+            if needs_fo:
+                d_dict["followup_overdue_seconds"] = elapsed - deal_limit_sec
+            else:
+                d_dict["followup_remaining_seconds"] = deal_limit_sec - elapsed
+        items.append(d_dict)
+
+    total_pages = max(1, math.ceil(total / limit)) if total > 0 else 1
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "has_more": (page * limit) < total,
     }

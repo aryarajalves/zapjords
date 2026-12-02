@@ -28,6 +28,8 @@ Este arquivo registra a estrutura atual do banco de dados e todas as alteraçõe
 - **`email_templates`**: Modelos de e-mail marketing e newsletters com blocos visuais.
 - **`email_dispatches`**: Disparos em massa e newsletters com contadores de envio, aberturas, cliques e dados analíticos.
 - **`email_funnels`**: Funis automáticos de e-mail marketing (boas-vindas, nutrição, gatilhos por tag).
+- **`mcp_servers`**: Servidores MCP externos (Streamable HTTP) cadastrados por cliente para execução de ferramentas em automações.
+- **`mcp_presets`**: Presets (combos) salvos de ações MCP externas para execução rápida pelo Chat.
 - **`email_funnel_executions`**: Histórico e execução passo a passo dos leads nos funis de e-mail.
 
 ---
@@ -35,6 +37,10 @@ Este arquivo registra a estrutura atual do banco de dados e todas as alteraçõe
 ## 🕒 Histórico de Migrações (Últimas Alterações)
 
 | Data | Alteração | Tabela | Colunas Adicionadas | Script de Migração |
+| 02/12/2026 | Suporte a Presets (Combos) de Ações MCP para execução rápida pelo Chat | `mcp_presets` | Tabela `mcp_presets` (`id`, `client_id`, `name`, `description`, `mcp_actions`, `default_delivery_mode`, `template_name`, `template_language`, `template_variables`, `free_message_template`, `save_private_note`, `is_active`, `created_by_user_id`, `created_at`, `updated_at`) | `backend/scripts/database/add_mcp_presets_table.py` |
+| 01/12/2026 | Suporte a Cliente MCP Externo (Streamable HTTP) e ações MCP em mapeamentos de webhook | `mcp_servers`, `webhook_event_mappings` | Tabela `mcp_servers` (`id`, `client_id`, `name`, `url`, `auth_type`, `auth_header`, `auth_token_encrypted`, `timeout_seconds`, `is_active`, `cached_tools`, `last_synced_at`, `last_error`, `created_at`, `updated_at`) e coluna `webhook_event_mappings.mcp_actions` (`JSONB`/`JSON`) | `backend/scripts/database/add_mcp_client_tables.py` |
+| 30/11/2026 | Índices compostos secundários de performance para paginação e ordenação determinística (Fase 3) | `scheduled_triggers`, `webhook_leads`, `webhook_events`, `sales_deals`, `sales_deal_activities`, `contact_import_history`, `uploaded_medias`, `ai_usage_logs` | 15 índices compostos criados/validados (`ix_scheduled_triggers_client_parent_created`, `ix_scheduled_triggers_client_integ_created`, `ix_scheduled_triggers_client_pinned_created`, `ix_scheduled_triggers_client_folder_created`, `ix_webhook_leads_client_updated_id`, `ix_webhook_leads_project_updated_id`, `ix_webhook_leads_client_created`, `ix_webhook_events_webhook_created_id`, `ix_sales_deals_client_stage_updated_id`, `ix_sales_deal_activities_client_deal_created_id`, `ix_contact_import_history_client_created_id`, `ix_contact_import_history_project_created_id`, `ix_uploaded_medias_client_created_id`, `ix_uploaded_medias_client_type_created_id`, `ix_ai_usage_logs_client_created_id`) | `backend/scripts/database/add_pagination_phase3_indexes.py` |
+| 30/11/2026 | Índices compostos e individuais de performance para paginação (Fase 1) e remoção de `__table_args__` duplicado em `MessageStatus` | `chat_conversations`, `message_status`, `hot_leads`, `sales_deals`, `email_dispatches`, `email_inbounds`, `email_funnel_executions`, `instagram_logs`, `app_config`, `blocked_contacts`, `contact_windows`, `resting_contacts` | 28 índices criados/validados (`idx_chat_convo_client_status_time`, `ix_chat_convo_client_pinned_time`, `ix_chat_convo_client_phone`, `ix_message_status_trigger_time_id`, `ix_sales_deals_client_pipeline_stage_created`, `ix_sales_deals_client_status_created`, `ix_email_funnel_exec_status_sched`, etc.) | `backend/scripts/database/add_pagination_performance_indexes.py` |
 | 17/11/2026 | Vínculo de Etiqueta da Aba de Contatos por Coluna do Kanban | `sales_pipeline_stages` | `contact_tag_trigger` (VARCHAR(100)) | `backend/scripts/database/add_stage_contact_tag_trigger.py` |
 | 17/11/2026 | Configuração de Acessos e Convites (Área de Membros e Bússola) em Disparos em Massa e Recorrentes | `scheduled_triggers`, `recurring_triggers` | `invite_role` (VARCHAR), `invite_duration_hours` (INTEGER), `invite_course_access` (JSONB), `bussola_invite_role` (VARCHAR), `bussola_validity_type` (VARCHAR) | `backend/scripts/database/add_trigger_invite_columns.py` |
 | 17/11/2026 | Configuração de Acessos e Convites (Área de Membros e Bússola) por Template de E-mail | `email_templates` | `invite_role` (VARCHAR), `invite_duration_hours` (INTEGER), `invite_course_access` (JSONB), `bussola_invite_role` (VARCHAR), `bussola_validity_type` (VARCHAR), `bussola_custom_api_key` (VARCHAR) | `backend/scripts/database/add_email_template_invite_columns.py` |
@@ -336,4 +342,56 @@ docker exec zapvoice_app python /app/scripts/database/add_bussola_invite_columns
 **Como aplicar em produção:**
 ```bash
 docker exec zapvoice_app python /app/scripts/add_is_pinned_to_webhook_integrations.py
+```
+
+---
+
+## 📋 Migração: Limites de IA e Múltiplos Perfis no Convite do App Bússola (2026-11-25)
+
+**Tabela afetada:** `webhook_event_mappings`
+
+**Script:** `backend/scripts/database/add_bussola_invite_limits_columns.py`
+
+**Novas colunas:**
+
+| Coluna | Tipo | Default | Descrição |
+|--------|------|---------|-----------|
+| `bussola_access_days` | `INTEGER` | `NULL` | Dias de acesso à IA após o cadastro (`NULL` = vitalício) |
+| `bussola_request_limit_mode` | `VARCHAR` | `'strict'` | Modo de limite de requisições da IA (`'strict'` ou `'quota_then_daily'`) |
+| `bussola_max_total_requests` | `INTEGER` | `NULL` | Limite máximo total ou franquia inicial livre de novas Leituras do Dia com IA (`NULL` = ilimitado) |
+| `bussola_daily_request_limit` | `INTEGER` | `NULL` | Limite diário de novas Leituras do Dia com IA (`NULL` = ilimitado) |
+| `bussola_allow_multiple_profiles` | `BOOLEAN` | `FALSE` | Libera o aluno a cadastrar múltiplas pessoas (perfis extras) na conta |
+| `bussola_max_extra_profiles` | `INTEGER` | `NULL` | Máximo de perfis extras permitidos quando `bussola_allow_multiple_profiles = TRUE` (`NULL` = ilimitado) |
+
+**Contexto:** Permite configurar diretamente nos gatilhos de webhook do ZapVoice os parâmetros de acesso à IA e cadastro de múltiplas pessoas aceitos pelo endpoint `POST /admin/invites` do App Bússola Astrológica.
+
+**Como aplicar em produção:**
+```bash
+docker exec zapvoice_app python /app/scripts/database/add_bussola_invite_limits_columns.py
+```
+
+---
+
+## 📋 Migração: Limites de IA e Múltiplos Perfis no Convite Bússola (E-mail Marketing, Disparo em Massa e Recorrentes) (2026-11-25)
+
+**Tabelas afetadas:** `email_templates`, `scheduled_triggers`, `recurring_triggers`
+
+**Script:** `backend/scripts/database/add_bussola_invite_limits_all_tables.py`
+
+**Novas colunas em cada tabela:**
+
+| Coluna | Tipo | Default | Descrição |
+|--------|------|---------|-----------|
+| `bussola_access_days` | `INTEGER` | `NULL` | Dias de acesso à IA após o cadastro (`NULL` = vitalício) |
+| `bussola_request_limit_mode` | `VARCHAR` | `'strict'` | Modo de limite de requisições da IA (`'strict'` ou `'quota_then_daily'`) |
+| `bussola_max_total_requests` | `INTEGER` | `NULL` | Limite máximo total ou franquia inicial livre de novas Leituras do Dia com IA (`NULL` = ilimitado) |
+| `bussola_daily_request_limit` | `INTEGER` | `NULL` | Limite diário de novas Leituras do Dia com IA (`NULL` = ilimitado) |
+| `bussola_allow_multiple_profiles` | `BOOLEAN` | `FALSE` | Libera o aluno a cadastrar múltiplas pessoas (perfis extras) na conta |
+| `bussola_max_extra_profiles` | `INTEGER` | `NULL` | Máximo de perfis extras permitidos quando `bussola_allow_multiple_profiles = TRUE` (`NULL` = ilimitado) |
+
+**Contexto:** Estende a configuração dos limites de IA e múltiplos perfis do convite do App Bússola Astrológica para Templates de E-mail Marketing, Disparos em Massa (`ScheduledTrigger`) e Disparos Recorrentes (`RecurringTrigger`).
+
+**Como aplicar em produção:**
+```bash
+docker exec zapvoice_app python /app/scripts/database/add_bussola_invite_limits_all_tables.py
 ```

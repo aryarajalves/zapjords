@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth, fetchWithAuth } from '../../AuthContext';
 import { useClient } from '../../contexts/ClientContext';
 import { API_URL } from '../../config';
@@ -9,6 +9,8 @@ import {
     FiMessageSquare, FiExternalLink, FiX 
 } from 'react-icons/fi';
 import ConfirmModal from '../../components/ConfirmModal';
+import HotLeadsPagination from './HotLeadsPagination';
+import HotLeadCard from './HotLeadCard';
 
 export default function HotLeads() {
     const { user } = useAuth();
@@ -18,31 +20,34 @@ export default function HotLeads() {
     const [sellers, setSellers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [priorityFilter, setPriorityFilter] = useState('all');
+    const [page, setPage] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
+    const limit = 18;
 
     // Estado do Modal de Confirmação de Exclusão (usando ConfirmModal global)
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [leadToDelete, setLeadToDelete] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
-    // Carrega dados da API
-    const fetchData = async () => {
-        if (!activeClient) return;
-        setLoading(true);
-        try {
-            // Carregar Leads Quentes
-            const leadsRes = await fetchWithAuth(`${API_URL}/hot-leads`, {
-                headers: { 'X-Client-ID': activeClient.id }
-            });
-            if (leadsRes.ok) {
-                const data = await leadsRes.json();
-                setLeads(data.items || []);
-            } else {
-                toast.error("Erro ao carregar leads quentes.");
-            }
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(search);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [search]);
 
-            // Carregar Vendedores se for Admin/SuperAdmin/Premium
-            if (user && user.role !== 'vendedor') {
+    useEffect(() => {
+        setPage(1);
+    }, [debouncedSearch, priorityFilter, activeClient?.id]);
+
+    // Carrega vendedores apenas quando cliente/perfil muda
+    useEffect(() => {
+        const fetchSellers = async () => {
+            if (!activeClient || !user || user.role === 'vendedor') return;
+            try {
                 const sellersRes = await fetchWithAuth(`${API_URL}/hot-leads/sellers`, {
                     headers: { 'X-Client-ID': activeClient.id }
                 });
@@ -50,6 +55,35 @@ export default function HotLeads() {
                     const data = await sellersRes.json();
                     setSellers(data || []);
                 }
+            } catch (err) {
+                console.error(err);
+            }
+        };
+        fetchSellers();
+    }, [activeClient, user?.role]);
+
+    // Carrega leads quentes paginados da API
+    const fetchData = useCallback(async () => {
+        if (!activeClient) return;
+        setLoading(true);
+        try {
+            const params = new URLSearchParams({
+                page: String(page),
+                limit: String(limit),
+            });
+            if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim());
+            if (priorityFilter && priorityFilter !== 'all') params.append('priority', priorityFilter);
+
+            const leadsRes = await fetchWithAuth(`${API_URL}/hot-leads?${params.toString()}`, {
+                headers: { 'X-Client-ID': activeClient.id }
+            });
+            if (leadsRes.ok) {
+                const data = await leadsRes.json();
+                setLeads(data.items || []);
+                setTotal(typeof data.total === 'number' ? data.total : (data.items || []).length);
+                setTotalPages(typeof data.total_pages === 'number' ? Math.max(1, data.total_pages) : 1);
+            } else {
+                toast.error("Erro ao carregar leads quentes.");
             }
         } catch (err) {
             console.error(err);
@@ -57,11 +91,11 @@ export default function HotLeads() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [activeClient, page, limit, debouncedSearch, priorityFilter]);
 
     useEffect(() => {
         fetchData();
-    }, [activeClient]);
+    }, [fetchData]);
 
     // Trata atribuição de vendedor
     const handleAssignSeller = async (leadId, sellerId) => {
@@ -139,16 +173,8 @@ export default function HotLeads() {
         }
     };
 
-    // Filtros e busca
-    const filteredLeads = useMemo(() => {
-        return leads.filter(lead => {
-            const matchesSearch = 
-                (lead.contact_name || '').toLowerCase().includes(search.toLowerCase()) ||
-                (lead.contact_phone || '').includes(search);
-            const matchesPriority = priorityFilter === 'all' || lead.priority === priorityFilter;
-            return matchesSearch && matchesPriority;
-        });
-    }, [leads, search, priorityFilter]);
+    // Dados já filtrados e paginados no backend
+    const filteredLeads = leads;
 
     return (
         <div className="p-8 max-w-7xl mx-auto animate-in fade-in duration-500">
@@ -215,126 +241,30 @@ export default function HotLeads() {
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {filteredLeads.map((lead) => {
-                        const isHigh = lead.priority === 'Alta';
-                        const isLow = lead.priority === 'Baixa';
-                        const badgeColor = isHigh 
-                            ? 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400 border-red-100 dark:border-red-900/30'
-                            : isLow
-                                ? 'bg-slate-50 text-slate-600 dark:bg-slate-900/20 dark:text-slate-400 border-slate-100 dark:border-slate-900/30'
-                                : 'bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400 border-orange-100 dark:border-orange-900/30';
-
-                        return (
-                            <div 
-                                key={lead.id}
-                                className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700/80 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between group relative overflow-hidden"
-                            >
-                                {/* Categoria Accent */}
-                                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-orange-500 to-amber-500" />
-                                
-                                <div>
-                                    <div className="flex justify-between items-start mb-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-950/20 flex items-center justify-center text-orange-600 dark:text-orange-400 font-extrabold border border-orange-100 dark:border-orange-900/30">
-                                                {lead.contact_name ? lead.contact_name[0].toUpperCase() : '?'}
-                                            </div>
-                                            <div>
-                                                <h3 className="font-bold text-gray-900 dark:text-white leading-tight">
-                                                    {lead.contact_name || 'Sem Nome'}
-                                                </h3>
-                                                <p className="text-xs text-gray-400 font-mono mt-0.5">{lead.contact_phone}</p>
-                                            </div>
-                                        </div>
-
-                                        <span className={`px-2 py-0.5 text-[10px] font-black border rounded-md uppercase tracking-wider ${badgeColor}`}>
-                                            {lead.priority}
-                                        </span>
-                                    </div>
-
-                                    {/* Alerta/Categoria */}
-                                    <div className="mb-4">
-                                        <span className="text-[10px] font-black text-orange-500 dark:text-orange-400 uppercase tracking-widest block mb-1">
-                                            {lead.alert_name || 'Gatilho Desconhecido'}
-                                        </span>
-                                        {lead.context_message && (
-                                            <p className="text-xs text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800/40 italic leading-relaxed">
-                                                "{lead.context_message}"
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700/50 flex flex-col gap-3">
-                                    {/* Atribuição de Vendedor (Se não for vendedor) */}
-                                    {user && user.role !== 'vendedor' && (
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider">Atribuir:</span>
-                                            <select
-                                                value={lead.assigned_user_id || ''}
-                                                onChange={(e) => handleAssignSeller(lead.id, e.target.value)}
-                                                className="text-xs font-bold px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-orange-500 cursor-pointer max-w-[160px] truncate"
-                                            >
-                                                <option value="">👤 Fila / Sem Vendedor</option>
-                                                {sellers.map(s => (
-                                                    <option key={s.id} value={s.id}>👤 {s.full_name}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    )}
-
-                                    {/* Status Atribuído se for Vendedor */}
-                                    {user && user.role === 'vendedor' && (
-                                        <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                                            <FiClock size={12} />
-                                            <span>Atribuído a você</span>
-                                        </div>
-                                    )}
-
-                                    {/* Rodapé do Card com Ações */}
-                                    <div className="flex items-center justify-between mt-1">
-                                        <div className="flex gap-2">
-                                            <a
-                                                href={`https://wa.me/${lead.contact_phone}`}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-950/20 rounded-lg transition-colors"
-                                                title="Chamar no WhatsApp"
-                                            >
-                                                <FiExternalLink size={16} />
-                                            </a>
-                                            <button
-                                                onClick={() => {
-                                                    // Abre o chat do Chatwoot se disponível
-                                                    toast.success("Abrindo conversa...");
-                                                    window.open(`https://wa.me/${lead.contact_phone}`, "_blank");
-                                                }}
-                                                className="p-2 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-lg transition-colors"
-                                                title="Ver Conversa"
-                                            >
-                                                <FiMessageSquare size={16} />
-                                            </button>
-                                        </div>
-
-                                        {/* Ações de Admin */}
-                                        {user && user.role !== 'vendedor' && (
-                                            <button
-                                                onClick={() => {
-                                                    setLeadToDelete(lead);
-                                                    setIsDeleteModalOpen(true);
-                                                }}
-                                                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition"
-                                                title="Remover da Fila"
-                                            >
-                                                <FiTrash2 size={16} />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
+                    {filteredLeads.map((lead) => (
+                        <HotLeadCard
+                            key={lead.id}
+                            lead={lead}
+                            user={user}
+                            sellers={sellers}
+                            onAssignSeller={handleAssignSeller}
+                            onRequestDelete={(selected) => {
+                                setLeadToDelete(selected);
+                                setIsDeleteModalOpen(true);
+                            }}
+                        />
+                    ))}
                 </div>
             )}
+
+            <HotLeadsPagination
+                page={page}
+                totalPages={totalPages}
+                total={total}
+                limit={limit}
+                visibleCount={filteredLeads.length}
+                onPageChange={setPage}
+            />
 
             {/* Modal de Confirmação de Exclusão usando ConfirmModal global */}
             <ConfirmModal

@@ -72,9 +72,12 @@ describe('Users Page (Users/index.jsx)', () => {
 
         fetchWithAuth.mockImplementation((url, options = {}) => {
             if (url.includes('/auth/users') && (!options.method || options.method === 'GET')) {
+                const filtered = url.includes('search=Carlos')
+                    ? mockUsersList.filter(u => u.full_name.includes('Carlos'))
+                    : mockUsersList;
                 return Promise.resolve({
                     ok: true,
-                    json: () => Promise.resolve(mockUsersList)
+                    json: () => Promise.resolve({ items: filtered, total: filtered.length, page: 1, limit: 5, total_pages: 1 })
                 });
             }
             if (url.includes('/clients/') && (!options.method || options.method === 'GET')) {
@@ -140,8 +143,10 @@ describe('Users Page (Users/index.jsx)', () => {
         const searchInput = screen.getByPlaceholderText(/Buscar por nome ou email/i);
         fireEvent.change(searchInput, { target: { value: 'Carlos' } });
 
-        expect(screen.getByText('Carlos Vendedor')).toBeInTheDocument();
-        expect(screen.queryByText('Ana Maria')).not.toBeInTheDocument();
+        await waitFor(() => {
+            expect(screen.getByText('Carlos Vendedor')).toBeInTheDocument();
+            expect(screen.queryByText('Ana Maria')).not.toBeInTheDocument();
+        });
     });
 
     it('switches between tabs (Invitations and Projects)', async () => {

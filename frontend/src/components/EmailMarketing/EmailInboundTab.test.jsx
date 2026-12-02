@@ -41,6 +41,10 @@ const mockInboundsResponse = {
       created_at: '2026-09-13T14:30:00Z'
     }
   ],
+  total: 2,
+  page: 1,
+  limit: 20,
+  total_pages: 1,
   total_unread: 1
 };
 

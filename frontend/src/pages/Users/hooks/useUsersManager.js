@@ -1,13 +1,17 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { API_URL, WS_URL } from '../../../config';
 import { fetchWithAuth, useAuth } from '../../../AuthContext';
+import { isTokenExpired, handleSessionExpired } from '../../../utils/tokenUtils';
 import { toast } from 'react-hot-toast';
+import { fetchUsersPage, fetchInvitationsPage, fetchClientsList } from './usersApi';
 
 export function useUsersManager() {
     const { user: currentUser } = useAuth();
     const [users, setUsers] = useState([]);
+    const [usersTotal, setUsersTotal] = useState(0);
     const [clients, setClients] = useState([]);
     const [invitations, setInvitations] = useState([]);
+    const [invitationsTotal, setInvitationsTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('users'); // 'users', 'invitations', 'projects'
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -21,6 +25,7 @@ export function useUsersManager() {
 
     // Filtros
     const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState('all');
 
     // Paginação - Usuários
@@ -32,8 +37,16 @@ export function useUsersManager() {
     const [inviteItemsPerPage, setInviteItemsPerPage] = useState(5);
 
     useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchTerm);
+            setUserCurrentPage(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
+    useEffect(() => {
         setUserCurrentPage(1);
-    }, [searchTerm, roleFilter]);
+    }, [roleFilter]);
 
     const [userData, setUserData] = useState({
         email: '',
@@ -57,6 +70,7 @@ export function useUsersManager() {
         try {
             const wsBase = WS_URL.endsWith('/ws') ? WS_URL : `${WS_URL}/ws`;
             const wsToken = localStorage.getItem('token');
+            if (isTokenExpired(wsToken)) { handleSessionExpired(); return; }
             const wsFinalUrl = wsToken ? `${wsBase}?token=${wsToken}` : wsBase;
             ws = new WebSocket(wsFinalUrl);
 
@@ -102,64 +116,49 @@ export function useUsersManager() {
         setLoading(false);
     };
 
-    const fetchInvitations = async () => {
-        try {
-            const res = await fetchWithAuth(`${API_URL}/auth/invitations`);
-            if (res.ok) {
-                const data = await res.json();
-                setInvitations(data);
-            }
-        } catch (err) {
-            console.error("Error fetching invitations:", err);
-            toast.error("Erro ao carregar convites.");
+    const fetchInvitations = useCallback(async () => {
+        const res = await fetchInvitationsPage({ page: inviteCurrentPage, limit: inviteItemsPerPage });
+        if (res) {
+            setInvitations(res.items);
+            setInvitationsTotal(res.total);
         }
-    };
+    }, [inviteCurrentPage, inviteItemsPerPage]);
 
-    const fetchUsers = async () => {
-        try {
-            const res = await fetchWithAuth(`${API_URL}/auth/users`);
-            if (res.ok) {
-                const data = await res.json();
-
-                // Ordenar: Super Admin sempre no topo, depois alfabético
-                const sortedUsers = data.sort((a, b) => {
-                    if (a.role === 'super_admin' && b.role !== 'super_admin') return -1;
-                    if (a.role !== 'super_admin' && b.role === 'super_admin') return 1;
-                    return (a.full_name || '').localeCompare(b.full_name || '');
-                });
-
-                setUsers(sortedUsers);
-            }
-        } catch (err) {
-            console.error("Error fetching users:", err);
-            toast.error("Erro ao carregar usuários.");
+    const fetchUsers = useCallback(async () => {
+        const res = await fetchUsersPage({
+            page: userCurrentPage,
+            limit: userItemsPerPage,
+            search: debouncedSearch,
+            role: roleFilter
+        });
+        if (res) {
+            setUsers(res.items);
+            setUsersTotal(res.total);
         }
-    };
+    }, [userCurrentPage, userItemsPerPage, debouncedSearch, roleFilter]);
+
+    const didMountPagination = useRef(false);
+    useEffect(() => {
+        if (!didMountPagination.current) {
+            didMountPagination.current = true;
+            return;
+        }
+        fetchUsers();
+    }, [fetchUsers]);
+
+    const didMountInvitations = useRef(false);
+    useEffect(() => {
+        if (!didMountInvitations.current) {
+            didMountInvitations.current = true;
+            return;
+        }
+        fetchInvitations();
+    }, [fetchInvitations]);
 
     const fetchClients = async () => {
-        try {
-            const res = await fetchWithAuth(`${API_URL}/clients/`);
-            if (res.ok) {
-                const data = await res.json();
-                setClients(data);
-            }
-        } catch (err) {
-            console.error("Error fetching clients:", err);
-        }
+        const list = await fetchClientsList();
+        if (list) setClients(list);
     };
-
-    // Filtros calculados
-    const filteredUsers = useMemo(() => {
-        return users.filter(user => {
-            const matchesSearch =
-                (user.full_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                user.email.toLowerCase().includes(searchTerm.toLowerCase());
-
-            const matchesRole = roleFilter === 'all' || user.role === roleFilter;
-
-            return matchesSearch && matchesRole;
-        });
-    }, [users, searchTerm, roleFilter]);
 
     const handleOpenDirectCreateModal = () => {
         setIsDirectCreateModalOpen(true);
@@ -346,7 +345,9 @@ export function useUsersManager() {
         setInviteItemsPerPage,
         userData,
         setUserData,
-        filteredUsers,
+        filteredUsers: users,
+        usersTotal,
+        invitationsTotal,
         fetchUsers,
         fetchClients,
         fetchInvitations,

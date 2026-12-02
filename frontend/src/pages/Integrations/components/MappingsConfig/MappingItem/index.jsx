@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { FiZap, FiUser, FiCode, FiSliders, FiMessageSquare } from 'react-icons/fi';
+import { FiZap, FiUser, FiCode, FiSliders, FiMessageSquare, FiServer } from 'react-icons/fi';
 import { EVENT_TYPES, PLATFORM_EVENT_TYPES } from '../../../constants';
 import VariablesSection from '../VariablesSection';
+import McpActionsSection from '../McpActionsSection';
 import MappingItemHeader from './MappingItemHeader';
 import MappingItemTabs from './MappingItemTabs';
 import TriggerTabContent from './TriggerTabContent';
@@ -59,6 +60,12 @@ export default function MappingItem({
       badge: (templateVars || []).length > 0 ? (templateVars || []).length : null 
     },
     { id: 'contato',   label: 'Contato & Tags', icon: FiUser },
+    {
+      id: 'mcp',
+      label: 'Ações MCP',
+      icon: FiServer,
+      badge: (mapping.mcp_actions || []).length > 0 ? mapping.mcp_actions.length : null,
+    },
     { id: 'avancado',  label: 'Avançado',  icon: FiSliders },
   ];
 
@@ -137,6 +144,17 @@ export default function MappingItem({
               chatwootLabels={chatwootLabels}
               existingInternalTags={existingInternalTags}
             />
+          )}
+
+          {activeTab === 'mcp' && (
+            <div className="p-5">
+              <McpActionsSection
+                mapping={mapping}
+                mIndex={mIndex}
+                updateMapping={updateMapping}
+                customFieldsMapping={customFieldsMapping}
+              />
+            </div>
           )}
 
           {activeTab === 'avancado' && (

@@ -110,11 +110,18 @@ def update_checkout_config(
 def list_checkout_leads(
     search: Optional[str] = Query(None, description="Busca por nome, email ou telefone"),
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(50, ge=1, le=100),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
+    if not isinstance(skip, int):
+        skip = 0
+    if not isinstance(limit, int):
+        limit = 50
+    skip = max(0, skip)
+    limit = max(1, min(limit, 100))
+
     query = db.query(models.CheckoutLead).filter(models.CheckoutLead.client_id == x_client_id)
 
     if search:
@@ -126,18 +133,26 @@ def list_checkout_leads(
         )
 
     total = query.count()
-    items = query.order_by(models.CheckoutLead.created_at.desc()).offset(skip).limit(limit).all()
+    items = query.order_by(models.CheckoutLead.created_at.desc(), models.CheckoutLead.id.desc()).offset(skip).limit(limit).all()
 
-    # Buscar todas as conversas ativas do cliente para comparar pelos últimos 8 dígitos
-    all_chats = db.query(models.ChatConversation.id, models.ChatConversation.phone).filter(
-        models.ChatConversation.client_id == x_client_id
-    ).all()
+    # Buscar apenas conversas correspondentes aos telefones da página atual
+    page_last8 = set()
+    for item in items:
+        clean_p = "".join(filter(str.isdigit, str(item.phone or "")))
+        if len(clean_p) >= 8:
+            page_last8.add(clean_p[-8:])
 
     chat_by_last8 = {}
-    for chat_id, chat_phone in all_chats:
-        clean_c_phone = "".join(filter(str.isdigit, str(chat_phone or "")))
-        if len(clean_c_phone) >= 8:
-            chat_by_last8[clean_c_phone[-8:]] = chat_id
+    if page_last8:
+        from sqlalchemy import or_
+        matched_chats = db.query(models.ChatConversation.id, models.ChatConversation.phone).filter(
+            models.ChatConversation.client_id == x_client_id,
+            or_(*(models.ChatConversation.phone.like(f"%{s}") for s in page_last8))
+        ).all()
+        for chat_id, chat_phone in matched_chats:
+            clean_c_phone = "".join(filter(str.isdigit, str(chat_phone or "")))
+            if len(clean_c_phone) >= 8:
+                chat_by_last8[clean_c_phone[-8:]] = chat_id
 
     result_items = []
     for item in items:

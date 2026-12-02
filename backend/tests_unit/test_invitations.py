@@ -269,8 +269,9 @@ def test_list_invitations_success(client_app, auth_headers, db):
     resp = client_app.get("/api/auth/invitations", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data) >= 2
-    tokens = [item["token"] for item in data]
+    assert data["total"] >= 2
+    assert len(data["items"]) >= 2
+    tokens = [item["token"] for item in data["items"]]
     assert "token-list-1" in tokens
     assert "token-list-2" in tokens
 

@@ -54,7 +54,7 @@ def list_email_funnels(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-    funnels = db.query(models.EmailFunnel).filter_by(client_id=client_id).order_by(models.EmailFunnel.created_at.desc()).all()
+    funnels = db.query(models.EmailFunnel).filter_by(client_id=client_id).order_by(models.EmailFunnel.created_at.desc(), models.EmailFunnel.id.desc()).all()
     return [{
         "id": f.id,
         "name": f.name,
@@ -200,7 +200,7 @@ def toggle_funnel_status(
 def list_funnel_executions(
     funnel_id: int,
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, le=100),
+    page_size: int = Query(default=20, ge=1, le=100),
     status: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
     client_id: int = Depends(get_validated_client_id),
@@ -222,7 +222,7 @@ def list_funnel_executions(
     total_count = query.count()
     total_pages = max(1, math.ceil(total_count / page_size))
     offset = (page - 1) * page_size
-    items = query.order_by(models.EmailFunnelExecution.created_at.desc()).offset(offset).limit(page_size).all()
+    items = query.order_by(models.EmailFunnelExecution.created_at.desc(), models.EmailFunnelExecution.id.desc()).offset(offset).limit(page_size).all()
 
     return {
         "items": [{

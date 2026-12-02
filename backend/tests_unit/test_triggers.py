@@ -337,7 +337,9 @@ def test_delete_trigger_non_super_admin_forbidden(app_client, db, client_obj, fu
 def test_list_failures_json_empty(app_client, auth_headers, trigger_pending):
     resp = app_client.get(f"/api/triggers/{trigger_pending.id}/failures", headers=auth_headers)
     assert resp.status_code == 200
-    assert resp.json() == []
+    data = resp.json()
+    assert data["items"] == []
+    assert data["total"] == 0
 
 
 def test_list_failures_json_with_failures(app_client, auth_headers, db, client_obj, funnel):
@@ -362,8 +364,9 @@ def test_list_failures_json_with_failures(app_client, auth_headers, db, client_o
     resp = app_client.get(f"/api/triggers/{t.id}/failures", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data) == 1
-    assert data[0]["phone"] == "5511900009999"
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["phone"] == "5511900009999"
 
 
 # -- GET /triggers/{id}/messages ----------------------------------------------

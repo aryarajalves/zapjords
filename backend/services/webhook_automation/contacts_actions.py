@@ -28,12 +28,10 @@ async def generate_platform_and_bussola_invites(mapping, variables: dict, histor
     # Convite da Bússola Astrológica
     if getattr(mapping, "bussola_auto_create_invite", False):
         try:
-            from services.bussola_invite_service import generate_bussola_invite
+            from services.bussola_invite_service import generate_bussola_invite, extract_bussola_invite_options
             bussola_res = await generate_bussola_invite(
                 client_id=client_id,
-                role=getattr(mapping, "bussola_invite_role", "client") or "client",
-                validity_type=getattr(mapping, "bussola_validity_type", "never") or "never",
-                custom_api_key=getattr(mapping, "bussola_custom_api_key", None)
+                **extract_bussola_invite_options(mapping)
             )
             if bussola_res and bussola_res.get("invite_url"):
                 bussola_link = bussola_res["invite_url"]

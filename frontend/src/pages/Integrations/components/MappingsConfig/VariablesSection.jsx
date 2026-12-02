@@ -15,21 +15,41 @@ const VariablesSection = ({
   customFieldsMapping = {},
   templates = []
 }) => {
-  // Converte o mapeamento de campos customizados em opções para o dropdown
+  // Converte o mapeamento de campos customizados e ações MCP em opções para o dropdown
   const customOptions = Object.keys(customFieldsMapping || {}).map(key => ({
     value: key,
     label: `Personalizado: {{${key}}}`
   }));
 
+  const activeMcpActions = (mapping.mcp_actions || []).filter(
+    act => act && act.enabled !== false && (act.output_prefix || act.tool_name)
+  );
+  const mcpOptions = [
+    ...activeMcpActions.flatMap(act => {
+      const prefix = String(act.output_prefix || act.tool_name).trim();
+      return ['email', 'password', 'login_url'].map(field => ({
+        value: `${prefix}.${field}`,
+        label: `MCP (${prefix}): {{${prefix}.${field}}}`
+      }));
+    }),
+    ...(activeMcpActions.length > 0
+      ? [
+          { value: 'senha_compartilhada', label: 'MCP: Senha única compartilhada ({{senha_compartilhada}})' },
+          { value: 'mcp_password', label: 'MCP: Última senha gerada ({{mcp_password}})' },
+        ]
+      : []),
+  ];
+
   // Mescla com as opções padrão, inserindo antes do 'custom' (campo manual)
   const getDynamicOptions = (baseOptions) => {
     const options = [...baseOptions];
     const customIdx = options.findIndex(opt => opt.value === 'custom');
-    
+    const extraOptions = [...mcpOptions, ...customOptions];
+
     if (customIdx !== -1) {
-      options.splice(customIdx, 0, ...customOptions);
+      options.splice(customIdx, 0, ...extraOptions);
     } else {
-      options.push(...customOptions);
+      options.push(...extraOptions);
     }
     return options;
   };

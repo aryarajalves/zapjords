@@ -42,18 +42,45 @@ export const useKanbanRecipients = ({
         setIsProcessing(true);
 
         try {
-            const res = await fetchWithAuth(`${API_URL}/crm/deals/contacts-query`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    pipeline_ids: selectedKanbanPipelines,
-                    stage_ids: selectedKanbanStages.length > 0 ? selectedKanbanStages : null
-                })
-            }, activeClient.id);
+            const pageSize = 100;
+            const maxPages = 100;
+            const items = [];
+            const seenPhones = new Set();
+            let fetchOk = true;
 
-            if (res && res.ok) {
+            for (let p = 1; p <= maxPages; p++) {
+                const res = await fetchWithAuth(`${API_URL}/crm/deals/contacts-query`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        pipeline_ids: selectedKanbanPipelines,
+                        stage_ids: selectedKanbanStages.length > 0 ? selectedKanbanStages : null,
+                        page: p,
+                        limit: pageSize
+                    })
+                }, activeClient.id);
+
+                if (!res || !res.ok) {
+                    fetchOk = false;
+                    break;
+                }
                 const data = await res.json();
-                const items = data.items || [];
+                const batch = data.items || [];
+                batch.forEach(deal => {
+                    const digits = String(deal.phone || '').replace(/\D/g, '');
+                    const suffix = digits.length >= 8 ? digits.slice(-8) : digits;
+                    if (suffix && !seenPhones.has(suffix)) {
+                        seenPhones.add(suffix);
+                        items.push(deal);
+                    }
+                });
+                if (!data.has_more && (batch.length < pageSize || items.length >= (data.total || 0))) {
+                    break;
+                }
+                if (data.has_more === false) break;
+            }
+
+            if (fetchOk) {
 
                 if (items.length === 0) {
                     setIsProcessing(false);

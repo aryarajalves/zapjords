@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -30,6 +31,30 @@ def br_time_converter(*args):
 # Aplica o conversor globalmente para o logging
 logging.Formatter.converter = br_time_converter
 
+SENSITIVE_QUERY_PATTERN = re.compile(
+    r'((?:token|access_token|api_key)=)[^&\s"\']+',
+    re.IGNORECASE,
+)
+
+
+def mask_sensitive_log_text(text: str) -> str:
+    """Mascara valores sensíveis (tokens/chaves em query strings) nos logs."""
+    return SENSITIVE_QUERY_PATTERN.sub(r"\1****", text)
+
+
+class PlainBrFormatter(logging.Formatter):
+    """Formatter padrão sem cores com horário de Brasília e máscara de segredos."""
+
+    def __init__(self):
+        super().__init__(
+            "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+            datefmt="%d/%m/%y %H:%M:%S",
+        )
+
+    def format(self, record):
+        return mask_sensitive_log_text(super().format(record))
+
+
 # Configuração de cores para terminal (opcional)
 class ColoredFormatter(logging.Formatter):
     """Formatter com cores para melhor visualização no terminal"""
@@ -50,9 +75,9 @@ class ColoredFormatter(logging.Formatter):
     }
 
     def format(self, record):
-        log_fmt = self.FORMATS.get(record.levelno)
+        log_fmt = self.FORMATS.get(record.levelno, self.FORMATS[logging.INFO])
         formatter = logging.Formatter(log_fmt, datefmt='%d/%m/%y %H:%M:%S')
-        return formatter.format(record)
+        return mask_sensitive_log_text(formatter.format(record))
 
 
 def setup_logger(name: str = "zapvoice", level: str = "INFO") -> logging.Logger:
@@ -94,7 +119,7 @@ def setup_logger(name: str = "zapvoice", level: str = "INFO") -> logging.Logger:
             atTime=None,
         )
         file_handler.setLevel(log_level)
-        file_handler.setFormatter(logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt='%d/%m/%y %H:%M:%S'))
+        file_handler.setFormatter(PlainBrFormatter())
         logger.addHandler(file_handler)
     except Exception as err:
         pass
@@ -103,5 +128,15 @@ def setup_logger(name: str = "zapvoice", level: str = "INFO") -> logging.Logger:
     return logger
 
 
+def configure_uvicorn_logging() -> None:
+    """Aplica o formato padrão (data/hora de Brasília e máscara) aos loggers do Uvicorn."""
+    logging.Formatter.converter = br_time_converter
+    for uvicorn_logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        uv_logger = logging.getLogger(uvicorn_logger_name)
+        for handler in uv_logger.handlers:
+            handler.setFormatter(ColoredFormatter())
+
+
 # Logger padrão da aplicação
 logger = setup_logger("zapvoice", "INFO")
+configure_uvicorn_logging()

@@ -80,6 +80,11 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
         # 5. Geração Automática de Convites (ZapVoice e Bússola Astrológica)
         await generate_platform_and_bussola_invites(mapping, variables, history_id, client_id)
 
+        # 5.5. Execução de Ações MCP Externas (Streamable HTTP, zero LLM)
+        # Se falhar, lança McpExecutionError que marca o history como 'failed' e bloqueia o disparo.
+        from services.mcp_client_service import execute_mapping_mcp_actions
+        await execute_mapping_mcp_actions(db, client_id, mapping, variables)
+
         # 6. Ação no CRM / Kanban de Vendas
         process_crm_kanban(db, client_id, mapping, phone, variables, integration, history_id)
 
@@ -116,10 +121,12 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
                 tpl = db.query(models.WhatsAppTemplateCache).filter(
                     models.WhatsAppTemplateCache.id == mapping.template_id
                 ).first()
-                if tpl and tpl.components:
-                    header_comp = next((c for c in tpl.components if c.get("type") == "HEADER"), None)
+                if tpl and isinstance(tpl.components, list) and len(tpl.components) > 0:
+                    header_comp = next((c for c in tpl.components if str(c.get("type", "")).upper() == "HEADER"), None)
                     if header_comp:
                         header_format = header_comp.get("format")
+                    else:
+                        header_format = "NONE"
             except Exception as e:
                 logger.error(f"Erro ao obter header_format para mapping {mapping.id}: {e}")
 

@@ -608,3 +608,109 @@ def test_dispatches_dynamic_statistics(client, db_session):
         app.dependency_overrides.pop(dispatches_get_db, None)
 
 
+def test_dispatches_channel_filter_whatsapp_and_email(client, db_session):
+    """
+    Valida o filtro por canal (whatsapp vs email) na listagem de disparos e nas estatísticas.
+    """
+    app.dependency_overrides[dispatches_get_db] = lambda: db_session
+    try:
+        db = db_session
+
+        test_client = models.Client(name="Channel Filter Client")
+        db.add(test_client)
+        db.commit()
+        db.refresh(test_client)
+
+        integration_id = uuid.uuid4()
+        integration = models.WebhookIntegration(
+            id=integration_id,
+            client_id=test_client.id,
+            name="Channel Integration",
+            platform="kiwify",
+            status="active"
+        )
+        db.add(integration)
+
+        t_wa_tpl = models.ScheduledTrigger(
+            client_id=test_client.id,
+            integration_id=integration_id,
+            event_type="compra_aprovada",
+            scheduled_time=datetime.now(timezone.utc),
+            status="completed",
+            is_bulk=False,
+            contact_phone="5511999990001",
+            template_name="tpl_wa",
+            sent_as="TEMPLATE",
+            total_sent=1,
+            total_delivered=1,
+            total_cost=0.35
+        )
+        t_wa_legacy = models.ScheduledTrigger(
+            client_id=test_client.id,
+            integration_id=integration_id,
+            event_type="compra_aprovada",
+            scheduled_time=datetime.now(timezone.utc),
+            status="completed",
+            is_bulk=False,
+            contact_phone="5511999990002",
+            template_name="tpl_legacy",
+            sent_as=None,
+            total_sent=1,
+            total_delivered=1,
+            total_cost=0.0
+        )
+        t_email = models.ScheduledTrigger(
+            client_id=test_client.id,
+            integration_id=integration_id,
+            event_type="compra_aprovada",
+            scheduled_time=datetime.now(timezone.utc),
+            status="completed",
+            is_bulk=False,
+            contact_phone="lead@exemplo.com",
+            template_name="E-mail: Boas Vindas",
+            sent_as="EMAIL",
+            total_sent=1,
+            total_delivered=1,
+            total_cost=0.0
+        )
+        db.add_all([t_wa_tpl, t_wa_legacy, t_email])
+        db.commit()
+
+        from core.security import create_access_token
+        token = create_access_token({"sub": "channel@test.com", "role": "super_admin"})
+        user = models.User(email="channel@test.com", role="super_admin", client_id=test_client.id)
+        db.add(user)
+        db.commit()
+
+        headers = {
+            "X-Client-ID": str(test_client.id),
+            "Authorization": f"Bearer {token}"
+        }
+
+        # 1. Sem filtro -> retorna todos (3)
+        res_all = client.get(f"/api/webhook-integrations/{integration_id}/dispatches", headers=headers)
+        assert res_all.status_code == 200
+        assert res_all.json()["total"] == 3
+
+        # 2. Filtro whatsapp -> retorna 2 (exclui EMAIL)
+        res_wa = client.get(f"/api/webhook-integrations/{integration_id}/dispatches?channel=whatsapp", headers=headers)
+        assert res_wa.status_code == 200
+        data_wa = res_wa.json()
+        assert data_wa["total"] == 2
+        assert all(item["sent_as"] != "EMAIL" for item in data_wa["items"])
+        assert data_wa["stats"]["total_dispatches"] == 2
+        assert data_wa["stats"]["total_cost"] == 0.35
+
+        # 3. Filtro email -> retorna 1 (apenas EMAIL)
+        res_email = client.get(f"/api/webhook-integrations/{integration_id}/dispatches?channel=email", headers=headers)
+        assert res_email.status_code == 200
+        data_email = res_email.json()
+        assert data_email["total"] == 1
+        assert data_email["items"][0]["sent_as"] == "EMAIL"
+        assert data_email["stats"]["total_dispatches"] == 1
+        assert data_email["stats"]["total_cost"] == 0.0
+    finally:
+        app.dependency_overrides.pop(dispatches_get_db, None)
+
+
+

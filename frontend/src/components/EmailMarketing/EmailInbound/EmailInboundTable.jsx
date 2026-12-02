@@ -1,5 +1,5 @@
 import React from 'react';
-import { FiMessageSquare, FiSearch, FiUser, FiClock } from 'react-icons/fi';
+import { FiMessageSquare, FiSearch, FiUser, FiClock, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { formatDate } from './constants';
 
 const EmailInboundTable = ({
@@ -7,9 +7,18 @@ const EmailInboundTable = ({
   loading,
   search,
   setSearch,
+  page = 1,
+  setPage,
+  pageSize = 20,
+  setPageSize,
+  total,
+  totalPages = 1,
   onRefresh,
   onOpenInbound
 }) => {
+  const effectiveTotal = total ?? inbounds.length;
+  const startItem = effectiveTotal > 0 ? (page - 1) * pageSize + 1 : 0;
+  const endItem = Math.min(startItem + inbounds.length - 1, effectiveTotal);
   return (
     <>
       {/* Barra de Filtro e Busca */}
@@ -108,6 +117,53 @@ const EmailInboundTable = ({
               </tbody>
             </table>
           </div>
+          {setPage && (
+            <div className="flex flex-col sm:flex-row items-center justify-between px-4 py-3 border-t border-gray-100 dark:border-gray-700/50 text-xs text-gray-500 dark:text-gray-400 gap-3 bg-gray-50/50 dark:bg-slate-900/30">
+              <div className="flex items-center gap-3">
+                <span>
+                  Exibindo <strong className="text-gray-700 dark:text-gray-200">{startItem}</strong> a{' '}
+                  <strong className="text-gray-700 dark:text-gray-200">{endItem}</strong> de{' '}
+                  <strong className="text-gray-700 dark:text-gray-200">{effectiveTotal}</strong> respostas
+                </span>
+                {setPageSize && (
+                  <select
+                    aria-label="Itens por página"
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    className="bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-200 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs"
+                  >
+                    <option value={20}>20 / pág</option>
+                    <option value={50}>50 / pág</option>
+                    <option value={100}>100 / pág</option>
+                  </select>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+                  disabled={page <= 1}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                >
+                  <FiChevronLeft size={14} /> Anterior
+                </button>
+                <span className="font-semibold text-gray-700 dark:text-gray-300">
+                  Página {page} de {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPage(prev => Math.min(prev + 1, totalPages))}
+                  disabled={page >= totalPages}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                >
+                  Próximo <FiChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </>

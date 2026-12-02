@@ -1,5 +1,5 @@
-import React from 'react';
-import { FiFileText, FiMinimize } from 'react-icons/fi';
+import React, { useRef } from 'react';
+import { FiFileText, FiMinimize, FiPlus } from 'react-icons/fi';
 import ConfirmModal from '../../ConfirmModal';
 
 const Modals = ({ logic }) => {
@@ -9,7 +9,27 @@ const Modals = ({ logic }) => {
         isBodyExpanded, setIsBodyExpanded, setFormData
     } = logic;
 
+    const expandedTextareaRef = useRef(null);
     const bodyCharCount = (formData.body_text || '').length;
+
+    const handleAddVariable = () => {
+        const ta = expandedTextareaRef.current;
+        const text = formData.body_text || '';
+        const nums = [...text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]));
+        const nextNum = nums.length > 0 ? Math.max(...nums) + 1 : 1;
+        const start = ta?.selectionStart ?? text.length;
+        const end = ta?.selectionEnd ?? text.length;
+        const varStr = `{{${nextNum}}}`;
+        const newText = text.substring(0, start) + varStr + text.substring(end);
+        setFormData({ ...formData, body_text: newText });
+        requestAnimationFrame(() => {
+            if (expandedTextareaRef.current) {
+                expandedTextareaRef.current.focus();
+                const pos = start + varStr.length;
+                expandedTextareaRef.current.setSelectionRange(pos, pos);
+            }
+        });
+    };
 
     return (
         <>
@@ -52,15 +72,26 @@ const Modals = ({ logic }) => {
                                     <p className="text-xs text-gray-500 dark:text-gray-400">Edição em tela cheia para melhor visualização</p>
                                 </div>
                             </div>
-                            <button
-                                onClick={() => setIsBodyExpanded(false)}
-                                className="p-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-2xl transition-all text-gray-500 hover:text-gray-800 dark:hover:text-white border border-transparent hover:border-gray-200 dark:hover:border-gray-600"
-                            >
-                                <FiMinimize size={24} />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleAddVariable}
+                                    className="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-xl px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <FiPlus size={14} /> Adicionar Variável
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsBodyExpanded(false)}
+                                    className="p-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-2xl transition-all text-gray-500 hover:text-gray-800 dark:hover:text-white border border-transparent hover:border-gray-200 dark:hover:border-gray-600"
+                                >
+                                    <FiMinimize size={24} />
+                                </button>
+                            </div>
                         </div>
                         <div className="p-6 flex-1 bg-white dark:bg-gray-800">
                             <textarea
+                                ref={expandedTextareaRef}
                                 className="w-full h-full text-lg p-6 bg-gray-50/50 dark:bg-gray-900/30 text-gray-900 dark:text-gray-100 rounded-2xl border border-gray-200 dark:border-gray-700 focus:ring-4 focus:ring-blue-500/10 outline-none resize-none font-sans leading-relaxed shadow-inner"
                                 value={formData.body_text}
                                 onChange={(e) => setFormData({ ...formData, body_text: e.target.value })}

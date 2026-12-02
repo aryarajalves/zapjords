@@ -105,8 +105,9 @@ def test_list_blocked_contacts(app_client, auth_headers, blocked_contact):
     resp = app_client.get("/api/blocked/", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
-    assert isinstance(data, list)
-    assert any(c["phone"] == "5511987654321" for c in data)
+    assert isinstance(data, dict)
+    assert "items" in data and "total" in data
+    assert any(c["phone"] == "5511987654321" for c in data["items"])
 
 
 # -- POST /blocked ------------------------------------------------------------

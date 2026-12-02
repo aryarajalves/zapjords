@@ -166,7 +166,12 @@ def test_update_my_profile_name(mock_ws, client_app, auth_headers):
 def test_list_users(client_app, auth_headers):
     resp = client_app.get("/api/auth/users", headers=auth_headers)
     assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
+    data = resp.json()
+    assert isinstance(data, dict)
+    assert isinstance(data["items"], list)
+    assert "total" in data
+    assert data["page"] == 1
+    assert data["limit"] == 20
 
 
 def test_list_users_unauthorized(client_app, db):
@@ -282,18 +287,18 @@ def test_reset_password_success(client_app, auth_headers, db):
     assert resp.json()["email"] == "resetme@test.com"
 
 
-def test_access_token_default_expiration_72_hours():
+def test_access_token_default_expiration_7_days():
     """
-    Garante que o token JWT gerado por padrão (login) expira em 72 horas (4320 minutos).
+    Garante que o token JWT gerado por padrão (login) expira em 7 dias (168 horas / 10080 minutos).
     """
     from datetime import datetime, timezone
     from jose import jwt
     from core.security import ACCESS_TOKEN_EXPIRE_MINUTES, SECRET_KEY, ALGORITHM
 
-    assert ACCESS_TOKEN_EXPIRE_MINUTES == 4320
+    assert ACCESS_TOKEN_EXPIRE_MINUTES == 10080
     before = datetime.now(timezone.utc).timestamp()
-    token = create_access_token({"sub": "jwt72h@test.com", "role": "admin"})
+    token = create_access_token({"sub": "jwt7d@test.com", "role": "admin"})
     payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
     delta_seconds = payload["exp"] - before
-    assert 71.9 * 3600 <= delta_seconds <= 72.1 * 3600
+    assert 167.9 * 3600 <= delta_seconds <= 168.1 * 3600

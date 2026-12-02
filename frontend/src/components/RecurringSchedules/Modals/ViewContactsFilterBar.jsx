@@ -55,8 +55,6 @@ export const ViewContactsFilterBar = ({
                         <option value={20}>20 contatos</option>
                         <option value={50}>50 contatos</option>
                         <option value={100}>100 contatos</option>
-                        <option value={500}>500 contatos</option>
-                        <option value={1000}>1000 contatos</option>
                     </select>
                 </div>
             </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { WS_URL } from '../../../config';
+import { isTokenExpired, handleSessionExpired } from '../../../utils/tokenUtils';
 
 /**
  * Hook responsável pela sincronização em tempo real da tela de Desempenho da Equipe via WebSocket.
@@ -26,6 +27,10 @@ export function useTeamPerformanceWebSocket({ activeClient, onNewMessageOrUpdate
       try {
         const wsBase = WS_URL.endsWith('/ws') ? WS_URL : `${WS_URL}/ws`;
         const token = localStorage.getItem('token') || '';
+        if (isTokenExpired(token)) {
+          handleSessionExpired();
+          return;
+        }
         const wsUrl = token ? `${wsBase}?token=${token}` : wsBase;
 
         ws = new WebSocket(wsUrl);
@@ -78,6 +83,10 @@ export function useTeamPerformanceWebSocket({ activeClient, onNewMessageOrUpdate
 
         ws.onclose = () => {
           setIsWsConnected(false);
+          if (isTokenExpired(localStorage.getItem('token'))) {
+            handleSessionExpired();
+            return;
+          }
           if (!isDisposed) {
             reconnectTimeout = setTimeout(connect, 3000);
           }
@@ -85,6 +94,10 @@ export function useTeamPerformanceWebSocket({ activeClient, onNewMessageOrUpdate
       } catch (err) {
         console.error('Falha ao conectar WebSocket em TeamPerformance:', err);
         setIsWsConnected(false);
+        if (isTokenExpired(localStorage.getItem('token'))) {
+          handleSessionExpired();
+          return;
+        }
         if (!isDisposed) {
           reconnectTimeout = setTimeout(connect, 5000);
         }

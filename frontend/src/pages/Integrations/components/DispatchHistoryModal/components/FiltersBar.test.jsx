@@ -17,6 +17,8 @@ describe('FiltersBar & AdvancedFiltersPanel Components', () => {
     setDispatchPage: vi.fn(),
     dispatchTypeFilter: '',
     setDispatchTypeFilter: vi.fn(),
+    dispatchChannelFilter: '',
+    setDispatchChannelFilter: vi.fn(),
     dispatchStatusFilter: '',
     setDispatchStatusFilter: vi.fn(),
     dispatchStartDate: '',
@@ -119,7 +121,39 @@ describe('FiltersBar & AdvancedFiltersPanel Components', () => {
 
     expect(setSearchMock).toHaveBeenCalledWith('');
     expect(setPageMock).toHaveBeenCalledWith(1);
-    expect(fetchDispatchesMock).toHaveBeenCalledWith(10, 1, 20, '', '', '', '', '', '', '', '');
+    expect(fetchDispatchesMock).toHaveBeenCalledWith(10, 1, 20, '', '', '', '', '', '', '', false, '');
+  });
+
+  it('renderiza os botões de filtro de Canal (Todos, WhatsApp, E-mail) e aciona os setters corretamente', () => {
+    const setChannelMock = vi.fn();
+    const setPageMock = vi.fn();
+
+    render(
+      <FiltersBar
+        {...defaultProps}
+        setDispatchChannelFilter={setChannelMock}
+        setDispatchPage={setPageMock}
+      />
+    );
+
+    const btnTodos = screen.getByRole('button', { name: 'Todos' });
+    const btnWhatsapp = screen.getByRole('button', { name: /WhatsApp/i });
+    const btnEmail = screen.getByRole('button', { name: /E-mail/i });
+
+    expect(btnTodos).toBeInTheDocument();
+    expect(btnWhatsapp).toBeInTheDocument();
+    expect(btnEmail).toBeInTheDocument();
+
+    fireEvent.click(btnWhatsapp);
+    expect(setChannelMock).toHaveBeenCalledWith('whatsapp');
+    expect(setPageMock).toHaveBeenCalledWith(1);
+
+    fireEvent.click(btnEmail);
+    expect(setChannelMock).toHaveBeenCalledWith('email');
+    expect(setPageMock).toHaveBeenCalledWith(1);
+
+    fireEvent.click(btnTodos);
+    expect(setChannelMock).toHaveBeenCalledWith('');
   });
 
   it('chama onClearAdvanced ao clicar no botão Limpar avançados dentro do painel', () => {

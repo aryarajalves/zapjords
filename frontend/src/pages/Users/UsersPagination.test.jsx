@@ -70,22 +70,24 @@ describe('UserTable com Paginação', () => {
         { id: 6, full_name: 'User 6', email: 'u6@test.com', role: 'vendedor', is_active: true },
     ];
 
-    it('deve exibir apenas 5 usuários quando itemsPerPage = 5', () => {
+    it('deve exibir os 5 usuários retornados do servidor com totalItems = 6', () => {
         render(
             <UserTable
-                users={dummyUsers}
+                users={dummyUsers.slice(0, 5)}
                 handleOpenEditModal={() => {}}
                 confirmDeleteUser={() => {}}
                 currentPage={1}
                 setCurrentPage={() => {}}
                 itemsPerPage={5}
                 setItemsPerPage={() => {}}
+                totalItems={6}
             />
         );
 
         expect(screen.getByText('User 1')).toBeInTheDocument();
         expect(screen.getByText('User 5')).toBeInTheDocument();
         expect(screen.queryByText('User 6')).not.toBeInTheDocument();
+        expect(screen.getByText('6')).toBeInTheDocument();
     });
 });
 
@@ -99,16 +101,17 @@ describe('InvitationTable com Paginação', () => {
         { id: 'inv6', role: 'vendedor', client_ids: [], created_at: '2026-01-01T00:00:00Z', expires_at: null, is_used: false },
     ];
 
-    it('deve limitar a exibição de convites conforme a página', () => {
+    it('deve exibir contagem de convites conforme totalItems server-side na página 2', () => {
         render(
             <InvitationTable
-                invitations={dummyInvites}
+                invitations={dummyInvites.slice(5, 6)}
                 clients={[]}
                 confirmDeleteInvitation={() => {}}
                 currentPage={2}
                 setCurrentPage={() => {}}
                 itemsPerPage={5}
                 setItemsPerPage={() => {}}
+                totalItems={6}
             />
         );
 

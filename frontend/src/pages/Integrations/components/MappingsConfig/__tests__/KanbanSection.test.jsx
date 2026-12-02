@@ -10,16 +10,14 @@ vi.mock('../../../../../contexts/ClientContext', () => ({
 }));
 
 const mockFetch = (url) => {
-  if (url.includes('/board')) {
+  if (url.includes('/crm/stages')) {
     return Promise.resolve({
       ok: true,
-      json: async () => ({
-        stages: [
-          { id: 1001, name: 'Lead', stage_type: 'initial' },
-          { id: 1002, name: 'Venda Fechada', stage_type: 'won' },
-          { id: 1003, name: 'Desistência', stage_type: 'lost' }
-        ]
-      })
+      json: async () => [
+        { id: 1001, name: 'Lead', stage_type: 'initial' },
+        { id: 1002, name: 'Venda Fechada', stage_type: 'won' },
+        { id: 1003, name: 'Desistência', stage_type: 'lost' }
+      ]
     });
   }
   if (url.includes('/crm/pipelines')) {

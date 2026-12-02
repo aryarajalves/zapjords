@@ -90,44 +90,49 @@ function buildSimulatedWhatsAppJson(child) {
 }
 
 const ChildrenFunnelsModal = ({ childrenModal, setChildrenModal, setMonitoringTrigger, fetchChildren }) => {
-    if (!childrenModal.isOpen) return null;
-
-    const filterType = childrenModal.filterType || 'all';
-    const rawChildren = Array.isArray(childrenModal.children) ? childrenModal.children : [];
-    let displayChildren = rawChildren;
-    let modalTitle = 'Funis Iniciados';
-    let modalIcon = '🚀';
-
-    if (filterType === 'followup') {
-        displayChildren = rawChildren.filter(child => child.is_followup);
-        modalTitle = 'Follow-up Ativado';
-        modalIcon = '⏳';
-    } else if (filterType === 'interaction') {
-        displayChildren = rawChildren.filter(child => child.is_interaction && !child.skip_block_check);
-        modalTitle = 'Funis de Interação Iniciados';
-        modalIcon = '🔄';
-    } else if (filterType === 'block') {
-        displayChildren = rawChildren.filter(child => child.skip_block_check);
-        modalTitle = 'Funis de Bloqueio Iniciados';
-        modalIcon = '🚫';
-    }
-
     const [statusFilter, setStatusFilter] = useState('all');
-
-    if (statusFilter !== 'all') {
-        displayChildren = displayChildren.filter(child => {
-            const childStatus = (child.status || '').toLowerCase();
-            if (statusFilter === 'cancelled') {
-                return childStatus === 'cancelled' || childStatus === 'canceled';
-            }
-            return childStatus === statusFilter;
-        });
-    }
-
     const [pageSize, setPageSize] = useState(20);
     const [currentPage, setCurrentPage] = useState(1);
     const [statusExplain, setStatusExplain] = useState(null);
     const [jsonModal, setJsonModal] = useState({ isOpen: false, data: null, title: '' });
+
+    React.useEffect(() => {
+        if (childrenModal.isOpen) {
+            setCurrentPage(1);
+            setStatusFilter('all');
+        }
+    }, [childrenModal.isOpen, childrenModal.triggerId, childrenModal.filterType]);
+
+    React.useEffect(() => {
+        if (!childrenModal.isOpen || !fetchChildren || !childrenModal.triggerId) return;
+        const interval = setInterval(() => {
+            fetchChildren(
+                { id: childrenModal.triggerId, template_name: childrenModal.triggerName },
+                childrenModal.filterType || 'all',
+                true,
+                { page: currentPage, limit: pageSize, status: statusFilter }
+            );
+        }, 3000);
+        return () => clearInterval(interval);
+    }, [childrenModal.isOpen, childrenModal.triggerId, childrenModal.triggerName, childrenModal.filterType, currentPage, pageSize, statusFilter, fetchChildren]);
+
+    if (!childrenModal.isOpen) return null;
+
+    const filterType = childrenModal.filterType || 'all';
+    const rawChildren = Array.isArray(childrenModal.children) ? childrenModal.children : [];
+    let modalTitle = 'Funis Iniciados';
+    let modalIcon = '🚀';
+
+    if (filterType === 'followup') {
+        modalTitle = 'Follow-up Ativado';
+        modalIcon = '⏳';
+    } else if (filterType === 'interaction') {
+        modalTitle = 'Funis de Interação Iniciados';
+        modalIcon = '🔄';
+    } else if (filterType === 'block') {
+        modalTitle = 'Funis de Bloqueio Iniciados';
+        modalIcon = '🚫';
+    }
 
     const STATUS_EXPLANATIONS = {
         'COMPLETED': { titulo: 'Concluído / Disparado', descricao: 'A automação terminou de enviar todas as etapas e mensagens configuradas no funil para este contato com sucesso.' },
@@ -138,22 +143,39 @@ const ChildrenFunnelsModal = ({ childrenModal, setChildrenModal, setMonitoringTr
         'SUSPENDED': { titulo: 'Suspenso (Suspended)', descricao: 'O funil foi temporariamente suspenso.' }
     };
 
-    const totalItems = displayChildren.length;
-    const isShowAll = pageSize === 'all';
-    const totalPages = isShowAll ? 1 : Math.ceil(totalItems / pageSize);
-    const startIndex = isShowAll ? 0 : (currentPage - 1) * pageSize;
-    const paginatedChildren = isShowAll ? displayChildren : displayChildren.slice(startIndex, startIndex + pageSize);
+    const totalItems = typeof childrenModal.total === 'number' ? childrenModal.total : rawChildren.length;
+    const isShowAll = false;
+    const totalPages = childrenModal.totalPages || Math.max(1, Math.ceil(totalItems / pageSize));
+    const paginatedChildren = rawChildren;
 
-    const handlePageChange = (page) => { if (page >= 1 && page <= totalPages) setCurrentPage(page); };
-    const handleLimitChange = (e) => { const val = e.target.value; setPageSize(val === 'all' ? 'all' : parseInt(val)); setCurrentPage(1); };
+    const triggerServerLoad = (nextPage, nextLimit, nextStatus) => {
+        if (fetchChildren && childrenModal.triggerId) {
+            fetchChildren(
+                { id: childrenModal.triggerId, template_name: childrenModal.triggerName },
+                filterType,
+                false,
+                { page: nextPage, limit: nextLimit, status: nextStatus }
+            );
+        }
+    };
 
-    React.useEffect(() => {
-        if (!childrenModal.isOpen || !fetchChildren) return;
-        const interval = setInterval(() => {
-            fetchChildren({ id: childrenModal.triggerId, template_name: childrenModal.triggerName }, childrenModal.filterType, true);
-        }, 3000);
-        return () => clearInterval(interval);
-    }, [childrenModal.isOpen, childrenModal.triggerId, childrenModal.triggerName, childrenModal.filterType, fetchChildren]);
+    const handlePageChange = (page) => {
+        if (page >= 1 && page <= totalPages) {
+            setCurrentPage(page);
+            triggerServerLoad(page, pageSize, statusFilter);
+        }
+    };
+    const handleLimitChange = (e) => {
+        const nextLimit = Math.min(100, Math.max(1, parseInt(e.target.value, 10) || 20));
+        setPageSize(nextLimit);
+        setCurrentPage(1);
+        triggerServerLoad(1, nextLimit, statusFilter);
+    };
+    const handleStatusChange = (nextStatus) => {
+        setStatusFilter(nextStatus);
+        setCurrentPage(1);
+        triggerServerLoad(1, pageSize, nextStatus);
+    };
 
     return (
         <div className="fixed inset-0 z-[15000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
@@ -170,14 +192,14 @@ const ChildrenFunnelsModal = ({ childrenModal, setChildrenModal, setMonitoringTr
                     </div>
                     <div className="flex items-center gap-3">
                         {fetchChildren && (
-                            <button onClick={() => fetchChildren({ id: childrenModal.triggerId, template_name: childrenModal.triggerName }, childrenModal.filterType)} disabled={childrenModal.isLoading} className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold text-xs rounded-xl transition cursor-pointer disabled:opacity-50 border border-gray-200 dark:border-gray-700" title="Atualizar dados">
+                            <button onClick={() => triggerServerLoad(currentPage, pageSize, statusFilter)} disabled={childrenModal.isLoading} className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold text-xs rounded-xl transition cursor-pointer disabled:opacity-50 border border-gray-200 dark:border-gray-700" title="Atualizar dados">
                                 <FiRefreshCw className={`w-3.5 h-3.5 ${childrenModal.isLoading ? 'animate-spin text-blue-500' : ''}`} />
                                 <span className="hidden sm:inline">ATUALIZAR</span>
                             </button>
                         )}
                         <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-gray-550 dark:text-gray-400 uppercase">Status:</span>
-                            <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }} className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-2 text-xs font-bold text-gray-700 dark:text-gray-300 outline-none focus:border-blue-500/50 transition cursor-pointer">
+                            <select value={statusFilter} onChange={(e) => handleStatusChange(e.target.value)} className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-2 text-xs font-bold text-gray-700 dark:text-gray-300 outline-none focus:border-blue-500/50 transition cursor-pointer">
                                 <option value="all">Todos os Status</option>
                                 <option value="completed">Concluído</option>
                                 <option value="processing">Em Execução</option>
@@ -193,8 +215,6 @@ const ChildrenFunnelsModal = ({ childrenModal, setChildrenModal, setMonitoringTr
                                 <option value={20}>20 itens</option>
                                 <option value={50}>50 itens</option>
                                 <option value={100}>100 itens</option>
-                                <option value={500}>500 itens</option>
-                                <option value="all">Todos</option>
                             </select>
                         </div>
                     </div>

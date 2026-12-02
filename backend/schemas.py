@@ -51,6 +51,7 @@ from schemas_domain import (
     WebhookIntegration,
     WebhookHistoryBase,
     WebhookHistory,
+    WebhookHistoryPaginatedResponse,
     BussolaPdfPreviewRequest,
     # Leads
     WebhookLeadBase,
@@ -118,6 +119,7 @@ __all__ = [
     "WebhookIntegration",
     "WebhookHistoryBase",
     "WebhookHistory",
+    "WebhookHistoryPaginatedResponse",
     # Leads
     "WebhookLeadBase",
     "WebhookLead",

@@ -21,12 +21,14 @@ describe('BlockedContacts Component', () => {
         useClient.mockReturnValue({ activeClient: mockClient });
         fetchWithAuth.mockImplementation((url) => {
             if (url.includes('/blocked/')) {
+                const all = [
+                    { id: 1, phone: '5511999999999', name: 'John Doe', reason: 'Manual', created_at: new Date().toISOString() },
+                    { id: 2, phone: '5511888888888', name: 'Jane Smith', reason: 'Importação', created_at: new Date().toISOString() }
+                ];
+                const items = url.includes('search=John') ? [all[0]] : all;
                 return Promise.resolve({
                     ok: true,
-                    json: () => Promise.resolve([
-                        { id: 1, phone: '5511999999999', name: 'John Doe', reason: 'Manual', created_at: new Date().toISOString() },
-                        { id: 2, phone: '5511888888888', name: 'Jane Smith', reason: 'Importação', created_at: new Date().toISOString() }
-                    ])
+                    json: () => Promise.resolve({ items, total: items.length, page: 1, limit: 50, total_pages: 1, reasons: ['Manual', 'Importação'] })
                 });
             }
             if (url.includes('/settings/')) {

@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { fetchWithAuth } from '../../../AuthContext';
 import { useClient } from '../../../contexts/ClientContext';
 import { API_URL, WS_URL } from '../../../config';
+import { isTokenExpired, handleSessionExpired } from '../../../utils/tokenUtils';
 
 export const useCalendarEvents = (refreshKey) => {
     const { activeClient } = useClient();
@@ -49,6 +50,10 @@ export const useCalendarEvents = (refreshKey) => {
         let ws;
         const wsBase = WS_URL.endsWith('/ws') ? WS_URL : `${WS_URL}/ws`;
         const wsToken = localStorage.getItem('token');
+        if (isTokenExpired(wsToken)) {
+            handleSessionExpired();
+            return;
+        }
         const wsFinalUrl = wsToken ? `${wsBase}?token=${wsToken}` : wsBase;
 
         try {

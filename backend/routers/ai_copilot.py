@@ -156,7 +156,7 @@ async def chat_with_copilot(
 def get_financial_summary(
     client_id: int = Depends(get_validated_client_id),
     current_user: User = Depends(get_current_user),
-    limit: int = Query(30, ge=1, le=200),
+    limit: int = Query(30, ge=1, le=100),
     db: Session = Depends(get_db)
 ):
     """Retorna métricas financeiras de consumo de tokens e custos em USD/BRL."""
@@ -202,7 +202,7 @@ def get_financial_summary(
     # Últimos registros individuais
     recent_logs_query = db.query(AIUsageLog).filter(
         AIUsageLog.client_id == client_id
-    ).order_by(desc(AIUsageLog.created_at)).limit(limit).all()
+    ).order_by(desc(AIUsageLog.created_at), desc(AIUsageLog.id)).limit(limit).all()
 
     recent_logs = [
         {

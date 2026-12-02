@@ -51,6 +51,7 @@ export const useTemplateCreator = (onSuccess, refreshKey) => {
     setIsGuideOpen: uiState.setIsGuideOpen,
     // Form & Media State
     loading: formState.loading,
+    submitCooldownSeconds: formState.submitCooldownSeconds,
     editingId: formState.editingId,
     buttonIndexToRemove: formState.buttonIndexToRemove,
     isRemoveButtonModalOpen: formState.isRemoveButtonModalOpen,

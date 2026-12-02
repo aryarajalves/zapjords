@@ -1,6 +1,8 @@
 import os
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import math
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
 from models import User, Client, UserInvitation, PasswordResetToken, ApiKey, user_clients
@@ -332,24 +334,38 @@ async def database_info(
 
 @router.get("/users", summary="Listar Usuários")
 async def list_users(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=200),
+    role: Optional[str] = Query(None, max_length=50),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_super_admin)
 ):
-    """
-    Retorna a lista de todos os usuários cadastrados no sistema.
-    Requer Super Admin. Não retorna senhas.
-    """
+    """Lista usuários cadastrados com paginação e filtros no banco (Requer Super Admin)."""
     import json
-    users = db.query(User).options(selectinload(User.accessible_clients)).all()
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 20
+    search = search.strip() if isinstance(search, str) and search.strip() else None
+    role = role.strip() if isinstance(role, str) and role.strip() else None
+
+    query = db.query(User).options(selectinload(User.accessible_clients))
+    if search:
+        s = f"%{search}%"
+        query = query.filter(or_(User.full_name.ilike(s), User.email.ilike(s), User.phone.ilike(s)))
+    if role and role.lower() != "all":
+        query = query.filter(User.role == role)
+
+    total = query.count()
+    users = query.order_by(User.created_at.desc(), User.id.desc()).offset((page - 1) * limit).limit(limit).all()
     out = []
     for u in users:
         try:
             blocked = json.loads(u.blocked_features or "[]")
-        except:
+        except Exception:
             blocked = []
         try:
             blocked_n = json.loads(u.blocked_nodes or "[]")
-        except:
+        except Exception:
             blocked_n = []
 
         out.append({
@@ -368,7 +384,13 @@ async def list_users(
             "pages_status": json.loads(getattr(u, "pages_status", "{}") or "{}"),
             "created_at": u.created_at.isoformat() if getattr(u, "created_at", None) else None,
         })
-    return out
+    return {
+        "items": out,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": max(1, math.ceil(total / limit)) if total > 0 else 1,
+    }
 
 
 

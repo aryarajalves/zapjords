@@ -50,6 +50,7 @@ from .webhooks import (
     WebhookIntegration,
     WebhookHistoryBase,
     WebhookHistory,
+    WebhookHistoryPaginatedResponse,
     BussolaPdfPreviewRequest,
 )
 from .leads import (
@@ -119,6 +120,7 @@ __all__ = [
     "WebhookIntegration",
     "WebhookHistoryBase",
     "WebhookHistory",
+    "WebhookHistoryPaginatedResponse",
     # Leads
     "WebhookLeadBase",
     "WebhookLead",

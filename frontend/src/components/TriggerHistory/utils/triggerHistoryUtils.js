@@ -83,13 +83,34 @@ export const handleWebSocketMessage = (payload, activeClient, setTriggers, setCh
     }
 };
 
-export const fetchErrorsHelper = async (triggerId, activeClientId, setErrorModal) => {
-    setErrorModal({ isOpen: true, triggerId, errors: [], isLoading: true });
+export const fetchErrorsHelper = async (triggerId, activeClientId, setErrorModal, { page = 1, limit = 50 } = {}) => {
+    setErrorModal(prev => ({
+        ...prev,
+        isOpen: true,
+        triggerId,
+        errors: prev.triggerId === triggerId ? prev.errors : [],
+        page,
+        limit,
+        isLoading: true
+    }));
     try {
-        const res = await fetchWithAuth(`${API_URL}/triggers/${triggerId}/failures`, {}, activeClientId);
+        const params = new URLSearchParams({
+            page: String(page),
+            limit: String(Math.min(100, Math.max(1, limit))),
+        });
+        const res = await fetchWithAuth(`${API_URL}/triggers/${triggerId}/failures?${params.toString()}`, {}, activeClientId);
         if (res.ok) {
             const data = await res.json();
-            setErrorModal(prev => ({ ...prev, errors: data, isLoading: false }));
+            const items = Array.isArray(data) ? data : (data.items || []);
+            setErrorModal(prev => ({
+                ...prev,
+                errors: items,
+                total: typeof data?.total === 'number' ? data.total : items.length,
+                page: data?.page || page,
+                limit: data?.limit || limit,
+                totalPages: data?.total_pages || 1,
+                isLoading: false
+            }));
         } else {
             toast.error("Erro ao buscar relatório de falhas");
             setErrorModal(prev => ({ ...prev, isLoading: false }));
@@ -100,7 +121,7 @@ export const fetchErrorsHelper = async (triggerId, activeClientId, setErrorModal
     }
 };
 
-export const fetchChildrenHelper = async (trigger, activeClientId, setChildrenModal, filterType = 'all', silent = false) => {
+export const fetchChildrenHelper = async (trigger, activeClientId, setChildrenModal, filterType = 'all', silent = false, { page = 1, limit = 20, status = 'all' } = {}) => {
     if (!silent) {
         setChildrenModal(prev => ({ 
             ...prev,
@@ -109,14 +130,33 @@ export const fetchChildrenHelper = async (trigger, activeClientId, setChildrenMo
             triggerName: trigger.template_name || trigger.funnel?.name || 'Disparo', 
             children: prev.isOpen ? prev.children : [], 
             isLoading: true,
-            filterType
+            filterType,
+            page,
+            limit,
+            statusFilter: status
         }));
     }
     try {
-        const res = await fetchWithAuth(`${API_URL}/triggers/${trigger.id}/children`, {}, activeClientId);
+        const params = new URLSearchParams({
+            page: String(page),
+            limit: String(Math.min(100, Math.max(1, limit))),
+            filter_type: filterType || 'all',
+            status: status || 'all',
+        });
+        const res = await fetchWithAuth(`${API_URL}/triggers/${trigger.id}/children?${params.toString()}`, {}, activeClientId);
         if (res.ok) {
             const data = await res.json();
-            setChildrenModal(prev => ({ ...prev, children: data, isLoading: false }));
+            const items = Array.isArray(data) ? data : (data.items || []);
+            setChildrenModal(prev => ({
+                ...prev,
+                children: items,
+                total: typeof data?.total === 'number' ? data.total : items.length,
+                page: data?.page || page,
+                limit: data?.limit || limit,
+                totalPages: data?.total_pages || 1,
+                counts: data?.counts || prev.counts,
+                isLoading: false
+            }));
         } else {
             if (!silent) {
                 const errorData = await res.json().catch(() => ({}));

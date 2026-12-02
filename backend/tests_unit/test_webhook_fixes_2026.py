@@ -238,20 +238,21 @@ async def test_webhook_history_search(db_session, client):
         response = client.get(f"/api/webhook-integrations/{integration_id}/history?search=Alice", headers={"X-Client-ID": "1"})
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 1
-        assert data[0]["processed_data"]["name"] == "Alice Wonderland"
+        assert len(data["items"]) == 1
+        assert data["items"][0]["processed_data"]["name"] == "Alice Wonderland"
         
         # 2. Buscar por telefone do Bob
         response = client.get(f"/api/webhook-integrations/{integration_id}/history?search=552177777", headers={"X-Client-ID": "1"})
         assert response.status_code == 200
         data = response.json()
-        assert len(data) == 1
-        assert data[0]["processed_data"]["name"] == "Bob Builder"
+        assert len(data["items"]) == 1
+        assert data["items"][0]["processed_data"]["name"] == "Bob Builder"
         
         # 3. Buscar algo que não existe (deve retornar vazio/zero)
         response = client.get(f"/api/webhook-integrations/{integration_id}/history?search=Zeca", headers={"X-Client-ID": "1"})
         assert response.status_code == 200
-        assert response.json() == []
+        assert response.json()["items"] == []
+        assert response.json()["total"] == 0
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_validated_client_id, None)

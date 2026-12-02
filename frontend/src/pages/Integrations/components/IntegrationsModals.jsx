@@ -36,6 +36,7 @@ export default function IntegrationsModals({
   webhookHistoryMappingFilter, setWebhookHistoryMappingFilter,
   historyCurrentPage, setHistoryCurrentPage,
   historyPageSize, setHistoryPageSize,
+  historyPagination,
   selectedHistoryIds,
   wrappedResend,
   handleSyncHistory,
@@ -64,6 +65,7 @@ export default function IntegrationsModals({
   dispatchSearch, setDispatchSearch,
   dispatchEventFilter, setDispatchEventFilter,
   dispatchTypeFilter, setDispatchTypeFilter,
+  dispatchChannelFilter, setDispatchChannelFilter,
   dispatchStatusFilter, setDispatchStatusFilter,
   dispatchTemplateFilter, setDispatchTemplateFilter,
   distinctTemplates,
@@ -197,6 +199,7 @@ export default function IntegrationsModals({
         setBulkResendProgress={setBulkResendProgress}
         toast={toast} 
         handleUpdateCustomFieldsMapping={handleUpdateCustomFieldsMapping}
+        historyPagination={historyPagination}
       />
 
       <DispatchHistoryModal
@@ -211,6 +214,8 @@ export default function IntegrationsModals({
         setDispatchEventFilter={setDispatchEventFilter}
         dispatchTypeFilter={dispatchTypeFilter}
         setDispatchTypeFilter={setDispatchTypeFilter}
+        dispatchChannelFilter={dispatchChannelFilter}
+        setDispatchChannelFilter={setDispatchChannelFilter}
         dispatchStatusFilter={dispatchStatusFilter}
         setDispatchStatusFilter={setDispatchStatusFilter}
         dispatchTemplateFilter={dispatchTemplateFilter}

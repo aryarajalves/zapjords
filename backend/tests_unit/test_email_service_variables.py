@@ -137,6 +137,12 @@ async def test_send_single_email_auto_generates_invites_when_variables_present()
         role="client",
         validity_type="never",
         custom_api_key=None,
+        access_days=None,
+        request_limit_mode="strict",
+        max_total_requests=None,
+        daily_request_limit=None,
+        allow_multiple_profiles=False,
+        max_extra_profiles=None,
     )
     sent_html = captured_payload["json"]["htmlContent"]
     assert "https://aulas-crassos-front.aryaraj.shop/register?token=auto_crassus_999" in sent_html
@@ -170,6 +176,12 @@ async def test_send_single_email_passes_template_invite_config_to_generators():
         bussola_invite_role="admin",
         bussola_validity_type="72h",
         bussola_custom_api_key="custom-key-77",
+        bussola_access_days=365,
+        bussola_request_limit_mode="quota_then_daily",
+        bussola_max_total_requests=300,
+        bussola_daily_request_limit=5,
+        bussola_allow_multiple_profiles=True,
+        bussola_max_extra_profiles=5,
     )
     invite_cfg = extract_template_invite_config(template)
 
@@ -224,6 +236,12 @@ async def test_send_single_email_passes_template_invite_config_to_generators():
         role="admin",
         validity_type="72h",
         custom_api_key="custom-key-77",
+        access_days=365,
+        request_limit_mode="quota_then_daily",
+        max_total_requests=300,
+        daily_request_limit=5,
+        allow_multiple_profiles=True,
+        max_extra_profiles=5,
     )
 
 

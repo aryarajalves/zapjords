@@ -1,10 +1,14 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from database import Base
 
 class ContactImportHistory(Base):
     __tablename__ = "contact_import_history"
+    __table_args__ = (
+        Index("ix_contact_import_history_client_created_id", "client_id", "created_at", "id"),
+        Index("ix_contact_import_history_project_created_id", "project_id", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)

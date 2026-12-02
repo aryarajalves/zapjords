@@ -277,17 +277,20 @@ def build_conversation_filter_query(
         if order_by == "oldest":
             query = query.order_by(
                 models.ChatConversation.pinned.desc(),
-                effective_last_at.asc()
+                effective_last_at.asc(),
+                models.ChatConversation.id.asc(),
             )
         elif order_by == "name_asc":
             query = query.order_by(
                 models.ChatConversation.pinned.desc(),
-                func.lower(func.coalesce(models.ChatConversation.contact_name, models.ChatConversation.phone)).asc()
+                func.lower(func.coalesce(models.ChatConversation.contact_name, models.ChatConversation.phone)).asc(),
+                models.ChatConversation.id.asc(),
             )
         elif order_by == "name_desc":
             query = query.order_by(
                 models.ChatConversation.pinned.desc(),
-                func.lower(func.coalesce(models.ChatConversation.contact_name, models.ChatConversation.phone)).desc()
+                func.lower(func.coalesce(models.ChatConversation.contact_name, models.ChatConversation.phone)).desc(),
+                models.ChatConversation.id.desc(),
             )
         elif order_by == "messages_desc":
             msg_count_subq = (
@@ -298,7 +301,8 @@ def build_conversation_filter_query(
             query = query.outerjoin(msg_count_subq, models.ChatConversation.id == msg_count_subq.c.conversation_id).order_by(
                 models.ChatConversation.pinned.desc(),
                 func.coalesce(msg_count_subq.c.cnt, 0).desc(),
-                effective_last_at.desc()
+                effective_last_at.desc(),
+                models.ChatConversation.id.desc(),
             )
         elif order_by == "messages_asc":
             msg_count_subq = (
@@ -309,18 +313,21 @@ def build_conversation_filter_query(
             query = query.outerjoin(msg_count_subq, models.ChatConversation.id == msg_count_subq.c.conversation_id).order_by(
                 models.ChatConversation.pinned.desc(),
                 func.coalesce(msg_count_subq.c.cnt, 0).asc(),
-                effective_last_at.asc()
+                effective_last_at.asc(),
+                models.ChatConversation.id.asc(),
             )
         elif order_by == "unread_desc":
             query = query.order_by(
                 models.ChatConversation.pinned.desc(),
                 models.ChatConversation.unread_count.desc(),
-                effective_last_at.desc()
+                effective_last_at.desc(),
+                models.ChatConversation.id.desc(),
             )
         else:  # default "recent"
             query = query.order_by(
                 models.ChatConversation.pinned.desc(),
-                effective_last_at.desc()
+                effective_last_at.desc(),
+                models.ChatConversation.id.desc(),
             )
 
     return query

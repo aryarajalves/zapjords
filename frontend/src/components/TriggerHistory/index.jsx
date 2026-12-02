@@ -151,6 +151,7 @@ const TriggerHistoryOrchestrator = ({ refreshKey, onNavigateToBulk, onNavigateTo
             <ErrorReportModal 
                 errorModal={errorModal} 
                 setErrorModal={setErrorModal} 
+                fetchErrors={fetchErrors}
             />
 
             <ErrorBoundary onReset={() => setChildrenModal(prev => ({ ...prev, isOpen: false }))}>

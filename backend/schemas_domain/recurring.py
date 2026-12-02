@@ -40,6 +40,47 @@ class RecurringTriggerBase(BaseModel):
     invite_course_access: Optional[List[Dict[str, Any]]] = None
     bussola_invite_role: Optional[str] = "client"
     bussola_validity_type: Optional[str] = "never"
+    bussola_access_days: Optional[int] = None
+    bussola_request_limit_mode: Optional[str] = "strict"
+    bussola_max_total_requests: Optional[int] = None
+    bussola_daily_request_limit: Optional[int] = None
+    bussola_allow_multiple_profiles: Optional[bool] = False
+    bussola_max_extra_profiles: Optional[int] = None
+
+    @field_validator("bussola_allow_multiple_profiles", mode="before")
+    @classmethod
+    def validate_bussola_allow_multiple_profiles(cls, v):
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            return v.strip().lower() in ["true", "1", "yes", "sim"]
+        if isinstance(v, (int, float)):
+            return bool(v)
+        return False
+
+    @field_validator(
+        "bussola_access_days",
+        "bussola_max_total_requests",
+        "bussola_daily_request_limit",
+        "bussola_max_extra_profiles",
+        mode="before",
+    )
+    @classmethod
+    def validate_bussola_optional_positive_ints(cls, v):
+        if v is None or v == "" or str(v).strip().lower() in ["none", "null", "undefined"]:
+            return None
+        try:
+            parsed = int(v)
+            return parsed if parsed >= 1 else None
+        except (TypeError, ValueError):
+            return None
+
+    @field_validator("bussola_request_limit_mode", mode="before")
+    @classmethod
+    def validate_bussola_request_limit_mode(cls, v):
+        if isinstance(v, str) and v.strip() in ("strict", "quota_then_daily"):
+            return v.strip()
+        return "strict"
 
     @field_validator('button_actions', mode='before')
     @classmethod
@@ -92,6 +133,47 @@ class RecurringTriggerUpdate(BaseModel):
     invite_course_access: Optional[List[Dict[str, Any]]] = None
     bussola_invite_role: Optional[str] = "client"
     bussola_validity_type: Optional[str] = "never"
+    bussola_access_days: Optional[int] = None
+    bussola_request_limit_mode: Optional[str] = "strict"
+    bussola_max_total_requests: Optional[int] = None
+    bussola_daily_request_limit: Optional[int] = None
+    bussola_allow_multiple_profiles: Optional[bool] = False
+    bussola_max_extra_profiles: Optional[int] = None
+
+    @field_validator("bussola_allow_multiple_profiles", mode="before")
+    @classmethod
+    def validate_bussola_allow_multiple_profiles(cls, v):
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            return v.strip().lower() in ["true", "1", "yes", "sim"]
+        if isinstance(v, (int, float)):
+            return bool(v)
+        return False
+
+    @field_validator(
+        "bussola_access_days",
+        "bussola_max_total_requests",
+        "bussola_daily_request_limit",
+        "bussola_max_extra_profiles",
+        mode="before",
+    )
+    @classmethod
+    def validate_bussola_optional_positive_ints(cls, v):
+        if v is None or v == "" or str(v).strip().lower() in ["none", "null", "undefined"]:
+            return None
+        try:
+            parsed = int(v)
+            return parsed if parsed >= 1 else None
+        except (TypeError, ValueError):
+            return None
+
+    @field_validator("bussola_request_limit_mode", mode="before")
+    @classmethod
+    def validate_bussola_request_limit_mode(cls, v):
+        if isinstance(v, str) and v.strip() in ("strict", "quota_then_daily"):
+            return v.strip()
+        return "strict"
 
 
 class RecurringTriggerCreate(RecurringTriggerBase):

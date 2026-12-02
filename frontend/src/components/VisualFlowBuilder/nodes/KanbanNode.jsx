@@ -80,12 +80,12 @@ export default function KanbanNode({ id, data }) {
 
         const fetchStages = async () => {
             try {
-                const res = await fetch(resolveUrl(`/api/crm/pipelines/${pipelineId}/board`), {
+                const res = await fetch(resolveUrl(`/api/crm/stages?pipeline_id=${pipelineId}`), {
                     headers: getAuthHeaders()
                 });
                 if (res.ok) {
-                    const boardData = await res.json();
-                    const availableStages = boardData.stages || [];
+                    const stagesData = await res.json();
+                    const availableStages = Array.isArray(stagesData) ? stagesData : (stagesData.stages || []);
                     setStages(availableStages);
 
                     // Se não tiver estágio selecionado, ou o estágio selecionado não pertencer a este pipeline

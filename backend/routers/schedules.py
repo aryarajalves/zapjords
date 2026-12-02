@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException, Header, Query
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, or_
+import math
 from database import SessionLocal
 from core.deps import get_current_user
 from core.permissions import require_premium, require_user, require_feature
@@ -473,37 +474,144 @@ async def trigger_recurring_manual(
 @router.get("/recurring/{rt_id}/contacts")
 async def get_recurring_contacts(
     rt_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=200),
+    filter_type: Optional[str] = Query("all"),
+    interaction_filter_days: Optional[int] = Query(None),
+    created_filter_days: Optional[int] = Query(None),
     x_client_id: Optional[str] = Header(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_user)
 ):
     if not x_client_id:
         raise HTTPException(status_code=400, detail="X-Client-ID header missing")
-    
+
+    page = max(1, page) if isinstance(page, int) else 1
+    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 50
+    search = search.strip() if isinstance(search, str) and search.strip() else None
+    filter_type = filter_type.strip().lower() if isinstance(filter_type, str) and filter_type.strip() else "all"
+    eff_interaction_days = interaction_filter_days if isinstance(interaction_filter_days, int) else None
+    eff_created_days = created_filter_days if isinstance(created_filter_days, int) else None
+
     client_id = int(x_client_id)
     record = db.query(RecurringTrigger).filter(
         RecurringTrigger.id == rt_id,
         RecurringTrigger.client_id == client_id
     ).first()
-    
+
     if not record:
         raise HTTPException(status_code=404, detail="Recorrência não encontrada")
-    
+
+    if eff_interaction_days is None:
+        eff_interaction_days = record.interaction_filter_days
+    if eff_created_days is None:
+        eff_created_days = record.created_filter_days
+
+    def _matches_audience_days(c: dict) -> bool:
+        now = datetime.now(timezone.utc)
+        if eff_interaction_days:
+            li = c.get("last_interaction_at")
+            if not li:
+                return False
+            try:
+                li_dt = datetime.fromisoformat(str(li).replace("Z", "+00:00"))
+                if li_dt.tzinfo is None:
+                    li_dt = li_dt.replace(tzinfo=timezone.utc)
+                if (now - li_dt).total_seconds() / 86400.0 > eff_interaction_days:
+                    return False
+            except Exception:
+                return False
+        if eff_created_days:
+            ca = c.get("created_at")
+            if not ca:
+                return False
+            try:
+                ca_dt = datetime.fromisoformat(str(ca).replace("Z", "+00:00"))
+                if ca_dt.tzinfo is None:
+                    ca_dt = ca_dt.replace(tzinfo=timezone.utc)
+                if (now - ca_dt).total_seconds() / 86400.0 > eff_created_days:
+                    return False
+            except Exception:
+                return False
+        return True
+
+    def _paginate_and_build(contacts_list: list, mode_val: str, extra: dict = None):
+        total_general = len(contacts_list)
+        needs_audience_eval = bool(eff_interaction_days or eff_created_days or filter_type in ("active", "excluded"))
+
+        if needs_audience_eval:
+            enriched_all = enrich_contacts_with_audience_data(db, client_id, contacts_list)
+            active_list = []
+            excluded_list = []
+            for c in enriched_all:
+                matches = _matches_audience_days(c)
+                c["matchesAudience"] = matches
+                if not c.get("is_excluded") and matches:
+                    active_list.append(c)
+                else:
+                    excluded_list.append(c)
+            if filter_type == "active":
+                filtered = active_list
+            elif filter_type == "excluded":
+                filtered = excluded_list
+            else:
+                filtered = enriched_all
+            active_count = len(active_list)
+            excluded_count = len(excluded_list)
+            total_filtered = len(filtered)
+            start_idx = (page - 1) * limit
+            page_contacts = filtered[start_idx:start_idx + limit]
+        else:
+            active_count = sum(1 for c in contacts_list if not c.get("is_excluded"))
+            excluded_count = total_general - active_count
+            total_filtered = total_general
+            start_idx = (page - 1) * limit
+            page_slice = contacts_list[start_idx:start_idx + limit]
+            page_contacts = enrich_contacts_with_audience_data(db, client_id, page_slice) if page_slice else []
+
+        total_pages = max(1, math.ceil(total_filtered / limit)) if limit else 1
+        payload = {
+            "contacts": page_contacts,
+            "items": page_contacts,
+            "mode": mode_val,
+            "count": total_general,
+            "total": total_filtered,
+            "active_count": active_count,
+            "excluded_count": excluded_count,
+            "page": page,
+            "limit": limit,
+            "total_pages": total_pages,
+            "exclusion_list": list(exclusions),
+            "interaction_filter_days": record.interaction_filter_days,
+            "created_filter_days": record.created_filter_days,
+        }
+        if extra:
+            payload.update(extra)
+        return payload
+
     exclusions = set(record.exclusion_list or [])
-    # Se usar etiqueta, buscar no banco local de Leads (tabela WebhookLead) que é onde as etiquetas de contato são armazenadas
     if record.tag:
         from core.logger import logger
-        
         contacts = []
         source = "local_db"
         live_phones = set()
-        
+
         try:
-            leads = db.query(WebhookLead).filter(
+            lead_query = db.query(WebhookLead).filter(
                 WebhookLead.client_id == client_id,
                 func.concat(',', func.replace(func.coalesce(WebhookLead.tags, ''), ', ', ','), ',').ilike(f"%,{record.tag.strip()},%")
-            ).all()
-            for lead in leads:
+            )
+            if search:
+                term = f"%{search}%"
+                lead_query = lead_query.filter(
+                    or_(
+                        WebhookLead.name.ilike(term),
+                        WebhookLead.phone.ilike(term),
+                        WebhookLead.email.ilike(term),
+                    )
+                )
+            for lead in lead_query.order_by(WebhookLead.created_at.desc(), WebhookLead.id.desc()).yield_per(500):
                 if lead.phone in live_phones:
                     continue
                 live_phones.add(lead.phone)
@@ -515,84 +623,75 @@ async def get_recurring_contacts(
                 })
         except Exception as e:
             logger.error(f"❌ Erro ao buscar contatos da etiqueta no banco local: {e}")
-        
-        # Mesclar com o snapshot original se disponível
+
         if record.contacts_list:
             for c in record.contacts_list:
                 phone = c.get('phone')
                 if phone:
                     phone_digits = "".join(filter(str.isdigit, str(phone)))
                     if not is_in_exclusions(phone_digits, live_phones):
-                        # Contato estava no snapshot original mas não está mais ativo na etiqueta
-                        # Forçamos a exclusão para aparecer como "Removido"
                         exclusions.add(phone_digits)
-                        contacts.append({
-                            "phone": phone_digits,
-                            "name": c.get('name') or "Sem Nome",
-                            "email": c.get('email', '-'),
-                            "is_excluded": True
-                        })
-        # Garantir que todo contato que está na lista de exclusão apareça na resposta
+                        if not search or search.lower() in str(c.get('name') or '').lower() or search in phone_digits:
+                            contacts.append({
+                                "phone": phone_digits,
+                                "name": c.get('name') or "Sem Nome",
+                                "email": c.get('email', '-'),
+                                "is_excluded": True
+                            })
         existing_phones = {c["phone"] for c in contacts}
         for excluded_phone in exclusions:
             if excluded_phone not in existing_phones:
-                contacts.append({
-                    "phone": excluded_phone,
-                    "name": "Contato Removido",
-                    "email": "-",
-                    "is_excluded": True
-                })
-                        
-        enriched_contacts = enrich_contacts_with_audience_data(db, client_id, contacts)
-        return {
-            "contacts": enriched_contacts, 
-            "mode": "tag", 
-            "tag": record.tag, 
-            "count": len(enriched_contacts),
-            "exclusion_list": list(exclusions),
-            "source": source,
-            "interaction_filter_days": record.interaction_filter_days,
-            "created_filter_days": record.created_filter_days
-        }
-    
-    # Se usar lista estática (sem tag)
+                if not search or search in str(excluded_phone):
+                    contacts.append({
+                        "phone": excluded_phone,
+                        "name": "Contato Removido",
+                        "email": "-",
+                        "is_excluded": True
+                    })
+
+        return _paginate_and_build(contacts, "tag", {"tag": record.tag, "source": source})
+
     if record.contacts_list:
         contacts = []
         for c in record.contacts_list:
+            c_phone = str(c.get('phone') or '')
+            c_name = str(c.get('name') or 'Sem Nome')
+            c_email = str(c.get('email') or '-')
+            if search and (search.lower() not in c_name.lower() and search not in c_phone and search.lower() not in c_email.lower()):
+                continue
             contacts.append({
                 "phone": c.get('phone'),
-                "name": c.get('name') or "Sem Nome",
-                "email": c.get('email', '-'),
-                "is_excluded": is_in_exclusions(c.get('phone', ''), exclusions),
+                "name": c_name,
+                "email": c_email,
+                "is_excluded": is_in_exclusions(c_phone, exclusions),
                 "created_at": c.get('created_at')
             })
-            
-        # Garantir que todo contato que está na lista de exclusão apareça na resposta
+
         existing_phones = {c["phone"] for c in contacts}
         for excluded_phone in exclusions:
             if excluded_phone not in existing_phones:
-                contacts.append({
-                    "phone": excluded_phone,
-                    "name": "Contato Removido",
-                    "email": "-",
-                    "is_excluded": True,
-                    "created_at": None
-                })
-                
-        enriched_contacts = enrich_contacts_with_audience_data(db, client_id, contacts)
-        return {
-            "contacts": enriched_contacts, 
-            "mode": "static", 
-            "count": len(enriched_contacts),
-            "exclusion_list": list(exclusions),
-            "interaction_filter_days": record.interaction_filter_days,
-            "created_filter_days": record.created_filter_days
-        }
-    
+                if not search or search in str(excluded_phone):
+                    contacts.append({
+                        "phone": excluded_phone,
+                        "name": "Contato Removido",
+                        "email": "-",
+                        "is_excluded": True,
+                        "created_at": None
+                    })
+
+        return _paginate_and_build(contacts, "static")
+
     return {
-        "contacts": [], 
-        "mode": "none", 
-        "count": 0, 
+        "contacts": [],
+        "items": [],
+        "mode": "none",
+        "count": 0,
+        "total": 0,
+        "active_count": 0,
+        "excluded_count": 0,
+        "page": page,
+        "limit": limit,
+        "total_pages": 1,
         "exclusion_list": [],
         "interaction_filter_days": record.interaction_filter_days,
         "created_filter_days": record.created_filter_days

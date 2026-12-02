@@ -10,15 +10,15 @@ const InvitationTable = ({
     currentPage,
     setCurrentPage,
     itemsPerPage,
-    setItemsPerPage
+    setItemsPerPage,
+    totalItems: totalItemsProp
 }) => {
     const [copiedId, setCopiedId] = useState(null);
 
-    const totalItems = invitations.length;
+    const totalItems = totalItemsProp ?? invitations.length;
     const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
     const safePage = Math.min(currentPage, totalPages);
-    const startIndex = (safePage - 1) * itemsPerPage;
-    const paginatedInvitations = invitations.slice(startIndex, startIndex + itemsPerPage);
+    const paginatedInvitations = invitations;
 
     const handleCopy = async (id, token) => {
         try {

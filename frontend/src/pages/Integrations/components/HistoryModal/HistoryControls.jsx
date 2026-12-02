@@ -24,6 +24,7 @@ const HistoryControls = ({
   setWebhookHistoryDeliveryFilter,
   webhookHistoryDateFilter = '',
   setWebhookHistoryDateFilter,
+  eventTypes = [],
 }) => {
 
   return (
@@ -192,7 +193,7 @@ const HistoryControls = ({
               <option value="" className="bg-[#0f172a] text-gray-200">TODOS OS STATUS</option>
               {[...new Set([
                 ...(webhookHistoryStatusFilter ? [webhookHistoryStatusFilter] : []),
-                ...((webhookHistory || []).map(item => item?.event_type).filter(Boolean))
+                ...(eventTypes.length > 0 ? eventTypes : (webhookHistory || []).map(item => item?.event_type).filter(Boolean))
               ])].sort().map(eventType => {
                 const label = EVENT_TYPES.find(e => e.value === eventType)?.label || eventType;
                 return <option key={eventType} value={eventType} className="bg-[#0f172a] text-gray-200">{label.toUpperCase()}</option>;

@@ -9,7 +9,7 @@ services:
     container_name: zapvoice_app
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "8999:8000"
     networks:
       - zapvoice_net
     volumes:
@@ -88,8 +88,8 @@ services:
     env_file:
       - ../backend/.env
     environment:
-      - VITE_API_URL=${VITE_API_URL:-http://localhost:8000/api}
-      - VITE_WS_URL=${VITE_WS_URL:-ws://localhost:8000/ws}
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:8999/api}
+      - VITE_WS_URL=${VITE_WS_URL:-ws://localhost:8999/ws}
       - TZ=America/Sao_Paulo
       # === Simulação de Disparos ===
       - SIMULATE_MESSAGING=${SIMULATE_MESSAGING:-false}

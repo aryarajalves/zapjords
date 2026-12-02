@@ -140,7 +140,7 @@ async def save_capture_page_config(
 async def list_captured_leads(
     search: Optional[str] = None,
     page: int = Query(1, ge=1),
-    limit: int = Query(20, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     client_id: int = Depends(get_client_id),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -148,8 +148,8 @@ async def list_captured_leads(
     if not client_id:
         raise HTTPException(status_code=400, detail="Client ID é obrigatório.")
 
-    page_num = page if isinstance(page, int) else 1
-    limit_num = limit if isinstance(limit, int) else 20
+    page_num = max(1, page) if isinstance(page, int) else 1
+    limit_num = max(1, min(limit, 100)) if isinstance(limit, int) else 20
 
     query = db.query(models.CapturePageLead).filter(models.CapturePageLead.client_id == client_id)
 
@@ -158,7 +158,7 @@ async def list_captured_leads(
         query = query.filter(models.CapturePageLead.email.ilike(search_term))
 
     total_count = query.count()
-    leads = query.order_by(models.CapturePageLead.created_at.desc()).offset((page_num - 1) * limit_num).limit(limit_num).all()
+    leads = query.order_by(models.CapturePageLead.created_at.desc(), models.CapturePageLead.id.desc()).offset((page_num - 1) * limit_num).limit(limit_num).all()
 
     return {
         "leads": [

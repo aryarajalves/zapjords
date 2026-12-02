@@ -367,8 +367,7 @@ async def process_recurring_triggers(db, now_utc):
                 invite_role=getattr(rt, "invite_role", "aluno"),
                 invite_duration_hours=getattr(rt, "invite_duration_hours", 0),
                 invite_course_access=getattr(rt, "invite_course_access", None),
-                bussola_invite_role=getattr(rt, "bussola_invite_role", "client"),
-                bussola_validity_type=getattr(rt, "bussola_validity_type", "never"),
+                **__import__("services.bussola_invite_service", fromlist=["extract_bussola_invite_columns"]).extract_bussola_invite_columns(rt),
                 scheduled_time=scheduled_time_utc,
                 failure_reason=failure_reason
             )
@@ -399,8 +398,7 @@ async def process_recurring_triggers(db, now_utc):
                 invite_role=getattr(rt, "invite_role", "aluno"),
                 invite_duration_hours=getattr(rt, "invite_duration_hours", 0),
                 invite_course_access=getattr(rt, "invite_course_access", None),
-                bussola_invite_role=getattr(rt, "bussola_invite_role", "client"),
-                bussola_validity_type=getattr(rt, "bussola_validity_type", "never"),
+                **__import__("services.bussola_invite_service", fromlist=["extract_bussola_invite_columns"]).extract_bussola_invite_columns(rt),
                 scheduled_time=now_utc
             )
             db.add(new_st)
