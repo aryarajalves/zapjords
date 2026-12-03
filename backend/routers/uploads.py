@@ -451,7 +451,11 @@ async def get_media_proxy(filename: str):
         elif ext == '.pdf':
             content_type = "application/pdf"
             
-        return StreamingResponse(file_obj, media_type=content_type)
+        return StreamingResponse(
+            file_obj,
+            media_type=content_type,
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
     except Exception as e:
         logger.error(f"❌ [MEDIA_PROXY_ERROR] Falha ao ler arquivo {filename}: {str(e)}")
         raise HTTPException(status_code=404, detail="Erro ao ler arquivo do storage")

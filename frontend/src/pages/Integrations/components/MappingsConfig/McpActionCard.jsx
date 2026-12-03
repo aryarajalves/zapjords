@@ -4,6 +4,7 @@ import { FiTrash2, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 
 import { getToolMetadata, groupParamKeys } from './mcpFieldMetadata';
 import McpActionParamField from './McpActionParamField';
+import McpToolCombobox from './McpToolCombobox';
 
 export default function McpActionCard({
   action,
@@ -145,26 +146,18 @@ export default function McpActionCard({
               <label className="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">
                 Ferramenta (Tool)
               </label>
-              <select
-                aria-label={`Ferramenta da ação ${idx + 1}`}
+              <McpToolCombobox
+                ariaLabel={`Ferramenta da ação ${idx + 1}`}
+                tools={availableTools}
                 value={action.tool_name || ''}
-                onChange={(e) => {
-                  const tName = e.target.value;
+                onChange={(tName) => {
                   const shouldAutoPrefix = !action.output_prefix || action.output_prefix === action.tool_name;
                   onActionChange(idx, {
                     tool_name: tName,
                     output_prefix: shouldAutoPrefix ? tName : action.output_prefix,
                   });
                 }}
-                className="w-full px-2.5 py-2 text-xs rounded-lg bg-gray-50 dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 text-gray-800 dark:text-white outline-none"
-              >
-                <option value="">Selecione a ferramenta...</option>
-                {availableTools.map((tool) => (
-                  <option key={tool.name} value={tool.name}>
-                    {getToolMetadata(tool).label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>

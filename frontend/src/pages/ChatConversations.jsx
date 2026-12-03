@@ -9,6 +9,7 @@ import ChatListSidebar from './ChatConversations/components/ChatListSidebar';
 import ActiveChatArea from './ChatConversations/components/ActiveChatArea';
 import ChatContactSidebar from './ChatConversations/ChatContactSidebar';
 import ChatModals from './ChatConversations/components/ChatModals';
+import AutoTagRulesModal from './ChatConversations/Modals/AutoTagRules';
 import FloatingAIChat from '../components/ai/FloatingAIChat';
 
 import { useChatEngine } from './ChatConversations/useChatEngine';
@@ -80,6 +81,7 @@ export default function ChatConversations({ onClose, onNavigate }) {
     const [isCrmModalOpen, setIsCrmModalOpen] = useState(false);
     const [isBulkPipelineModalOpen, setIsBulkPipelineModalOpen] = useState(false);
     const [isBulkTemplateModalOpen, setIsBulkTemplateModalOpen] = useState(false);
+    const [isAutoTagRulesModalOpen, setIsAutoTagRulesModalOpen] = useState(false);
 
     const filterParams = {
         tab: activeTab,
@@ -219,12 +221,25 @@ export default function ChatConversations({ onClose, onNavigate }) {
                 filterParams={filterParams}
             />
 
+            <AutoTagRulesModal
+                isOpen={isAutoTagRulesModalOpen}
+                onClose={() => setIsAutoTagRulesModalOpen(false)}
+                activeClient={activeClient}
+                availableAgents={engine.availableAgents}
+                availableLabels={engine.availableLabels}
+                onApplied={() => {
+                    engine.loadConversations(false);
+                    engine.loadAvailableLabels();
+                }}
+            />
+
             <div className="flex flex-col h-full w-full bg-[#0f172a] text-gray-100 overflow-hidden font-sans">
                 <ChatHeaderNav
                     activeClient={activeClient}
                     user={user}
                     onClose={onClose}
                     onNavigate={onNavigate}
+                    onOpenAutoTagRules={() => setIsAutoTagRulesModalOpen(true)}
                 />
 
                 <div className="flex flex-1 min-h-0 bg-white dark:bg-[#1e293b] overflow-hidden">

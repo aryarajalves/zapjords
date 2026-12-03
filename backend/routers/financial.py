@@ -386,6 +386,12 @@ def get_financial_sales(
         "sales_count": 0,
     })
 
+    # Grouped by day and product for stacked chart
+    product_buckets = defaultdict(lambda: defaultdict(lambda: {
+        "revenue": 0.0,
+        "sales_count": 0,
+    }))
+
     # Ranking of products
     product_stats = defaultdict(lambda: {
         "sales_count": 0,
@@ -535,6 +541,8 @@ def get_financial_sales(
             day_key = dt_br.strftime("%Y-%m-%d")
             buckets[day_key]["revenue"] += price_val
             buckets[day_key]["sales_count"] += 1
+            product_buckets[day_key][p_name]["revenue"] += price_val
+            product_buckets[day_key][p_name]["sales_count"] += 1
         elif evt in REFUND_EVENTS:
             totals["total_refunds"] += 1
             totals["total_revenue"] -= price_val
@@ -544,6 +552,8 @@ def get_financial_sales(
             day_key = dt_br.strftime("%Y-%m-%d")
             buckets[day_key]["revenue"] -= price_val
             buckets[day_key]["sales_count"] -= 1
+            product_buckets[day_key][p_name]["revenue"] -= price_val
+            product_buckets[day_key][p_name]["sales_count"] -= 1
         elif evt in ["pix_gerado", "boleto_impresso"]:
             totals["total_pending"] += 1
 
@@ -634,6 +644,40 @@ def get_financial_sales(
             "total_revenue": round(stats["total_revenue"], 2)
         })
 
+    # Série temporal por produto (Top 6 produtos + Outros) em ordem cronológica crescente
+    top_6_names = [p["product_name"] for p in sorted_products[:6]]
+    top_6_set = set(top_6_names)
+    grouped_products = defaultdict(lambda: defaultdict(lambda: {"revenue": 0.0, "sales_count": 0}))
+    has_other_products = False
+
+    for day_str, prods in product_buckets.items():
+        pkey = group_key(day_str, period)
+        for pname, pdata in prods.items():
+            bucket_name = pname if pname in top_6_set else "Outros"
+            if bucket_name == "Outros":
+                has_other_products = True
+            grouped_products[pkey][bucket_name]["revenue"] += pdata["revenue"]
+            grouped_products[pkey][bucket_name]["sales_count"] += pdata["sales_count"]
+
+    chart_products = list(top_6_names)
+    if has_other_products:
+        chart_products.append("Outros")
+
+    chart_series = []
+    for key in sorted(grouped.keys()):
+        chart_series.append({
+            "period": key,
+            "total_revenue": round(grouped[key]["revenue"], 2),
+            "total_sales": grouped[key]["sales_count"],
+            "by_product": {
+                pname: {
+                    "revenue": round(pdata["revenue"], 2),
+                    "sales_count": pdata["sales_count"],
+                }
+                for pname, pdata in grouped_products[key].items()
+            },
+        })
+
     transactions.sort(key=lambda x: x["created_at"], reverse=True)
 
     totals["total_revenue"] = round(totals["total_revenue"], 2)
@@ -646,6 +690,8 @@ def get_financial_sales(
         "totals": totals,
         "rows": sorted_rows,
         "top_products": sorted_products,
+        "chart_series": chart_series,
+        "chart_products": chart_products,
         "all_products": all_products_list,
         "all_labels": all_labels_list,
         "transactions": transactions

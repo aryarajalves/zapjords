@@ -187,6 +187,20 @@ async def save_inbound_chat_message(
     db.commit()
     logger.info(f"💾 [CHAT-LOCAL] Mensagem de {from_phone} salva localmente (Convo ID: {chat_convo.id})")
 
+    # Aplicar regras automáticas de etiquetagem e atribuição por mensagem
+    if content_text:
+        try:
+            from services.chat_auto_tag_service import apply_rules_to_inbound_message
+            apply_rules_to_inbound_message(
+                db=db,
+                client_id=target_cid,
+                convo=chat_convo,
+                message_text=content_text,
+                is_first_message=bool(getattr(chat_convo, "_is_new_convo", False)),
+            )
+        except Exception as e_auto_tag:
+            logger.error(f"❌ [AUTO_TAG] Erro ao aplicar regras automáticas na convo #{chat_convo.id}: {e_auto_tag}")
+
     # Broadcast em tempo real via WebSocket
     try:
         from rabbitmq_client import rabbitmq

@@ -7,6 +7,7 @@ import { BUSSOLA_FEEDBACK_OPTIONS } from '../../../constants';
 import BussolaPdfPreviewModal from '../../BussolaPdfPreviewModal';
 import EmailMarketingTriggerSection from './EmailMarketingTriggerSection';
 import FeedbackFilterMultiSelect, { formatFeedbackFilterDisplay } from '../FeedbackFilterMultiSelect';
+import ProductFilterMultiSelect from '../ProductFilterMultiSelect';
 
 export default function TriggerTabContent({
   mapping,
@@ -91,16 +92,11 @@ export default function TriggerTabContent({
                 <label className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Produto / Grupo
                 </label>
-                <select
-                  value={mapping.product_name || ''}
-                  onChange={(e) => updateMapping(mIndex, 'product_name', e.target.value || null)}
-                  className="w-full bg-white dark:bg-[#0b1120] border border-gray-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs font-bold text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 transition-all outline-none shadow-inner cursor-pointer"
-                >
-                  <option value="">Todos os Produtos / Grupos</option>
-                  {(discoveredProducts || []).map(prod => (
-                    <option key={prod} value={prod}>{prod}</option>
-                  ))}
-                </select>
+                <ProductFilterMultiSelect
+                  value={mapping.product_name}
+                  onChange={(val) => updateMapping(mIndex, 'product_name', val)}
+                  products={discoveredProducts || []}
+                />
               </div>
             </div>
 

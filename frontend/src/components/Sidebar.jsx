@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FiHome, FiLayers, FiClock, FiSettings, FiLogOut, FiSlash, FiUsers, FiGitMerge, FiPlus, FiCalendar, FiZap, FiDollarSign, FiDatabase, FiInstagram, FiHelpCircle, FiTerminal, FiMessageSquare, FiTrello, FiX, FiServer, FiMail, FiTrendingUp } from 'react-icons/fi';
+import { FiHome, FiLayers, FiClock, FiSettings, FiLogOut, FiSlash, FiUsers, FiGitMerge, FiPlus, FiCalendar, FiZap, FiDollarSign, FiDatabase, FiInstagram, FiHelpCircle, FiTerminal, FiMessageSquare, FiTrello, FiX, FiServer, FiMail, FiTrendingUp, FiCheckSquare } from 'react-icons/fi';
 import ClientSelector from './ClientSelector';
 import ConfirmModal from './ConfirmModal';
 import { useClient } from '../contexts/ClientContext';
@@ -60,6 +60,7 @@ export default function Sidebar({
         { id: 'bulk_sender', label: 'Disparo em Massa', icon: FiHome, roles: ['super_admin', 'admin', 'premium', 'vendedor'], category: 'campanhas' },
         { id: 'email_marketing', label: 'E-mail Marketing', icon: FiMail, roles: ['super_admin', 'admin', 'premium'], category: 'campanhas' },
         { id: 'sales_kanban', label: 'Kanban de Vendas', icon: FiTrello, roles: ['super_admin', 'admin', 'premium', 'vendedor', 'user'], category: 'campanhas' },
+        { id: 'task_board', label: 'Quadro de Tarefas', icon: FiCheckSquare, roles: ['super_admin', 'admin', 'premium', 'vendedor', 'user'], category: 'campanhas' },
         { id: 'recurring_schedules', label: 'Disparo Recorrente Criado', icon: FiClock, roles: ['super_admin', 'admin', 'premium', 'vendedor'], category: 'campanhas' },
         { id: 'schedules', label: 'Agenda de Disparos', icon: FiCalendar, roles: ['super_admin', 'admin', 'premium', 'user', 'vendedor'], category: 'campanhas' },
         { id: 'history', label: 'Histórico', icon: FiClock, roles: ['super_admin', 'admin', 'premium', 'user', 'vendedor'], category: 'campanhas' },

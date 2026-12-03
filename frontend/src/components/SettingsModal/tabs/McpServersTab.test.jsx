@@ -100,4 +100,26 @@ describe('McpServersTab', () => {
 
     expect(await screen.findByText('Combo Teste')).toBeInTheDocument();
   });
+
+  it('clicar em Salvar Preset dentro do SettingsModal (<form> pai) não dispara o submit do formulário pai', async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ items: [], total: 0, page: 1, limit: 50, total_pages: 1 }),
+    }));
+
+    const parentSubmit = vi.fn((e) => e.preventDefault());
+    render(
+      <form onSubmit={parentSubmit}>
+        <McpServersTab user={{ client_id: 1 }} activeClient={{ id: 1 }} />
+      </form>
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Presets \/ Combos de Ações/i }));
+    expect(await screen.findByText('Combo Teste')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Novo Preset/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Preset/i }));
+
+    expect(parentSubmit).not.toHaveBeenCalled();
+  });
 });

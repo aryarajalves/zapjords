@@ -1,5 +1,5 @@
 import React from 'react';
-import { FiMessageSquare, FiX, FiHome, FiClock, FiLayers, FiUsers, FiGlobe, FiTrello } from 'react-icons/fi';
+import { FiMessageSquare, FiX, FiHome, FiClock, FiLayers, FiUsers, FiGlobe, FiTrello, FiTag } from 'react-icons/fi';
 
 const NAV_SHORTCUTS = [
     { view: 'webhook_integrations', label: 'Integração Webhook', icon: FiGlobe, roles: ['super_admin', 'admin', 'premium'] },
@@ -10,9 +10,10 @@ const NAV_SHORTCUTS = [
     { view: 'leads',       label: 'Contatos', icon: FiUsers, roles: ['super_admin', 'admin', 'premium', 'vendedor'] },
 ];
 
-export default function ChatHeaderNav({ activeClient, user, onClose, onNavigate }) {
+export default function ChatHeaderNav({ activeClient, user, onClose, onNavigate, onOpenAutoTagRules }) {
     const userRole = user?.role || 'user';
     const visibleShortcuts = NAV_SHORTCUTS.filter(s => s.roles.includes(userRole));
+    const canManageRules = ['super_admin', 'admin', 'premium'].includes(userRole);
 
     return (
         <div
@@ -29,6 +30,18 @@ export default function ChatHeaderNav({ activeClient, user, onClose, onNavigate 
                 </div>
             </div>
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                {canManageRules && onOpenAutoTagRules && (
+                    <button
+                        type="button"
+                        data-testid="chat-header-auto-tag-rules-btn"
+                        onClick={onOpenAutoTagRules}
+                        title="Regras Automáticas de Etiquetagem"
+                        className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 rounded-xl transition-colors duration-150 text-xs font-bold cursor-pointer shrink-0 select-none"
+                    >
+                        <FiTag size={14} />
+                        <span className="hidden sm:inline">Regras</span>
+                    </button>
+                )}
                 <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar scrollbar-none py-0.5" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
                     {visibleShortcuts.map(s => {
                         const Icon = s.icon;

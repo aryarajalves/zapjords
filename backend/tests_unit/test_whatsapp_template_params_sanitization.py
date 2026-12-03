@@ -162,3 +162,26 @@ async def test_send_template_expoe_error_data_details_em_erro_132018():
     assert res["error"] is True
     assert res["code"] == 132018
     assert "Header does not require parameters" in res["detail"]
+
+
+@pytest.mark.asyncio
+async def test_send_text_and_reaction_official_do_not_raise_name_error():
+    """Garante que send_text_official, send_reaction_official e send_interactive_poll funcionam sem NameError ('re')."""
+    client = WhatsAppClient(client_id=1)
+    captured_payloads = []
+
+    async def fake_meta_request(method, endpoint, **kwargs):
+        captured_payloads.append(kwargs.get("json"))
+        return {"messages": [{"id": "wamid.ok"}]}
+
+    with patch.object(client, "_meta_request", side_effect=fake_meta_request):
+        res_text = await client.send_text_official("5521980367752", "Boa tarde")
+        res_react = await client.send_reaction_official("5521980367752", "wamid.123", "👍")
+        res_poll = await client.send_interactive_poll("5521980367752", "Dúvida?", ["Sim", "Não"])
+
+    assert res_text["messages"][0]["id"] == "wamid.ok"
+    assert res_react["messages"][0]["id"] == "wamid.ok"
+    assert res_poll["messages"][0]["id"] == "wamid.ok"
+    assert [p["to"] for p in captured_payloads] == ["5521980367752", "5521980367752", "5521980367752"]
+    assert captured_payloads[0]["text"]["body"] == "Boa tarde"
+    assert captured_payloads[1]["reaction"]["emoji"] == "👍"

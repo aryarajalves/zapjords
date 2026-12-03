@@ -245,4 +245,125 @@ async def test_send_single_email_passes_template_invite_config_to_generators():
     )
 
 
+@pytest.mark.asyncio
+async def test_send_single_email_substitui_senha_compartilhada_e_vars_mcp_sem_gerar_convites():
+    """
+    Garante que send_single_email substitui {{senha_compartilhada}}, {{mcp_password}} e
+    variáveis dinâmicas MCP (ex: {{create_student.password}}), e NÃO gera convites quando
+    {{link_cadastro}} e {{link_bussola}} estão ausentes do e-mail.
+    """
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from types import SimpleNamespace
+    from services.email_service import send_single_email
+
+    cfg = SimpleNamespace(
+        client_id=1,
+        provider="brevo",
+        brevo_api_key="fake_encrypted_key",
+        from_name="Bússola",
+        from_email="contato@bussola.com",
+    )
+
+    recipient_vars = {
+        "name": "Aryaraj",
+        "first_name": "Aryaraj",
+        "email": "aryaraj@teste.com",
+        "senha_compartilhada": "SenHa_Compartilhada99",
+        "mcp_password": "SenHa_Compartilhada99",
+        "create_student.password": "SenHa_Comunidade88",
+    }
+
+    fake_resp = MagicMock()
+    fake_resp.status_code = 201
+    fake_resp.json.return_value = {"messageId": "msg-123"}
+
+    captured = {}
+
+    async def fake_post(url, json=None, headers=None):
+        captured["payload"] = json
+        return fake_resp
+
+    mock_http = AsyncMock()
+    mock_http.__aenter__.return_value.post = fake_post
+
+    with patch("services.email_service.decrypt_token", return_value="brevo-key"), \
+         patch("services.platform_invite_service.generate_platform_invite", new_callable=AsyncMock) as mock_plat, \
+         patch("services.bussola_invite_service.generate_bussola_invite", new_callable=AsyncMock) as mock_bussola, \
+         patch("httpx.AsyncClient", return_value=mock_http):
+        res = await send_single_email(
+            config=cfg,
+            to_email="aryaraj@teste.com",
+            subject="Acesso liberado para {{primeiro_nome}} ({{senha_compartilhada}})",
+            body_html="<p>Login: {{email}} | Senha: {{senha_compartilhada}} | Alt: {{mcp_password}} | Com: {{create_student.password}}</p>",
+            recipient_name=recipient_vars,
+            invite_config={"auto_create_invite": True, "bussola_auto_create_invite": True},
+        )
+
+    assert res["success"] is True
+    assert captured["payload"]["subject"] == "Acesso liberado para Aryaraj (SenHa_Compartilhada99)"
+    assert "SenHa_Compartilhada99" in captured["payload"]["htmlContent"]
+    assert "SenHa_Comunidade88" in captured["payload"]["htmlContent"]
+    assert "{{" not in captured["payload"]["htmlContent"]
+    mock_plat.assert_not_awaited()
+    mock_bussola.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_send_single_email_respeita_toggles_desativados_mesmo_com_variaveis_de_link():
+    """
+    Garante que extract_template_invite_config preserva auto_create_invite=False e
+    bussola_auto_create_invite=False, e que send_single_email NÃO chama os geradores
+    quando os toggles estão desativados, mesmo com {{link_cadastro}} e {{link_bussola}} no HTML.
+    """
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from types import SimpleNamespace
+    from services.email_service import extract_template_invite_config, send_single_email
+
+    template = SimpleNamespace(
+        auto_create_invite=False,
+        bussola_auto_create_invite=False,
+        invite_role="aluno",
+        invite_duration_hours=0,
+        invite_course_access=[],
+        bussola_invite_role="client",
+        bussola_validity_type="never",
+    )
+    inv_cfg = extract_template_invite_config(template)
+    assert inv_cfg["auto_create_invite"] is False
+    assert inv_cfg["bussola_auto_create_invite"] is False
+
+    cfg = SimpleNamespace(
+        client_id=1,
+        provider="brevo",
+        brevo_api_key="fake_encrypted_key",
+        from_name="Bússola",
+        from_email="contato@bussola.com",
+    )
+
+    fake_resp = MagicMock()
+    fake_resp.status_code = 201
+    fake_resp.json.return_value = {"messageId": "msg-off"}
+
+    mock_http = AsyncMock()
+    mock_http.__aenter__.return_value.post = AsyncMock(return_value=fake_resp)
+
+    with patch("services.email_service.decrypt_token", return_value="brevo-key"), \
+         patch("services.platform_invite_service.generate_platform_invite", new_callable=AsyncMock) as mock_plat, \
+         patch("services.bussola_invite_service.generate_bussola_invite", new_callable=AsyncMock) as mock_bussola, \
+         patch("httpx.AsyncClient", return_value=mock_http):
+        res = await send_single_email(
+            config=cfg,
+            to_email="aryaraj@teste.com",
+            subject="Teste toggles off",
+            body_html="<p>{{link_cadastro}} | {{link_bussola}}</p>",
+            recipient_name="Aryaraj",
+            invite_config=inv_cfg,
+        )
+
+    assert res["success"] is True
+    mock_plat.assert_not_awaited()
+    mock_bussola.assert_not_awaited()
+
+
+
 

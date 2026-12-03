@@ -44,6 +44,8 @@ from .ai_usage import AIUsageLog
 from .ai_prompt_preset import AIPromptPreset
 from .mcp_server import McpServer
 from .mcp_preset import McpPreset
+from .task_board import TaskBoardColumn, TaskBoardCard, TaskBoardComment
+from .chat_auto_tag_rule import ChatAutoTagRule
 
 # This allows importing all models from the models package
 __all__ = [
@@ -51,6 +53,10 @@ __all__ = [
     "AIUsageLog",
     "McpServer",
     "McpPreset",
+    "TaskBoardColumn",
+    "TaskBoardCard",
+    "TaskBoardComment",
+    "ChatAutoTagRule",
     "Base",
     "user_clients",
     "User",

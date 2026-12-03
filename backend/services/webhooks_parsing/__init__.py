@@ -2,9 +2,11 @@ from services.webhooks_parsing.event_helpers import (
     compute_dynamic_manychat_tag,
     get_brasilia_now,
     is_refund_eligible_for_lead,
+    mapping_matches_product,
     normalize_event_type,
     normalize_phone_suf,
     normalize_product_key,
+    parse_mapping_products,
 )
 from services.webhooks_parsing.payload_parser import parse_webhook_payload
 from services.webhooks_parsing.variable_mapper import (
@@ -26,4 +28,6 @@ __all__ = [
     'normalize_phone_suf',
     'normalize_product_key',
     'is_refund_eligible_for_lead',
+    'parse_mapping_products',
+    'mapping_matches_product',
 ]

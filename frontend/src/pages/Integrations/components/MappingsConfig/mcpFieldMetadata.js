@@ -58,6 +58,11 @@ const PARAM_TRANSLATIONS = {
     tooltip: 'E-mail usado pelo aluno para fazer login na plataforma.',
     placeholder: 'Ex: {{email}}',
   },
+  student_email: {
+    label: 'E-mail do aluno',
+    tooltip: 'E-mail cadastrado do aluno na plataforma. Use {{email}} no webhook para localizar a conta existente automaticamente, sem precisar informar o ID do aluno.',
+    placeholder: 'Ex: {{email}}',
+  },
   phone: {
     label: 'Telefone / WhatsApp',
     tooltip: 'Número de telefone salvo no cadastro do aluno.',
@@ -79,8 +84,8 @@ const PARAM_TRANSLATIONS = {
     placeholder: 'Ex: 1, 2 (ou [1, 2])',
   },
   course_access: {
-    label: 'Acesso detalhado por curso',
-    tooltip: 'Opcional (JSON). Define prazos individuais por curso quando precisar de validades diferentes.',
+    label: 'Cursos e tempo de acesso',
+    tooltip: 'Escolha quais cursos liberar e por quanto tempo cada um ficará ativo (ex.: 1 Ano, Vitalício). Em alunos já cadastrados, mantém os cursos anteriores e adiciona ou renova os selecionados aqui.',
     placeholder: 'Ex: [{"course_id": 1, "days": 365}]',
   },
   ai_tutor_active: {
@@ -123,9 +128,9 @@ const PARAM_TRANSLATIONS = {
     placeholder: 'Ex: never',
   },
   student_id: {
-    label: 'ID do aluno',
-    tooltip: 'Identificador numérico do aluno na plataforma.',
-    placeholder: 'Ex: 123',
+    label: 'ID do aluno (opcional se usar e-mail)',
+    tooltip: 'Código numérico interno do aluno na plataforma. Não precisa preencher no webhook se você já informar o E-mail do aluno ({{email}}), pois o sistema localiza a conta automaticamente pelo e-mail.',
+    placeholder: 'Deixe vazio se informar o e-mail do aluno',
   },
   course_id: {
     label: 'ID do curso',
@@ -287,7 +292,7 @@ export function getParamMetadata(argKey, propMeta = {}) {
 }
 
 const BASIC_PARAM_KEYS = new Set([
-  'name', 'email', 'phone', 'whatsapp', 'password', 'birth_date',
+  'name', 'email', 'student_email', 'user_email', 'phone', 'whatsapp', 'password', 'birth_date',
   'role', 'is_active', 'student_id', 'course_id', 'search', 'page', 'limit',
 ]);
 

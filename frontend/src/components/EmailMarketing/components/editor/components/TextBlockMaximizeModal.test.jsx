@@ -35,6 +35,8 @@ describe('TextBlockMaximizeModal Unit Tests', () => {
 
       const focusSpy = vi.spyOn(textarea, 'focus');
 
+      expect(screen.getByRole('button', { name: /\{\{senha_compartilhada\}\}/i })).toBeInTheDocument();
+
       const varBtn = screen.getByRole('button', { name: /\{\{link_bussola\}\}/i });
 
       const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true });

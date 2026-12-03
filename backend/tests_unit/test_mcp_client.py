@@ -441,3 +441,50 @@ async def test_execute_mapping_mcp_actions_compartilha_senha_comunidade_para_bus
     assert mock_call.await_args_list[1].args[2]["password"] == "SenHa99"
     assert variables["bussola.password"] == "SenHa99"
     db.close()
+
+
+@pytest.mark.asyncio
+async def test_execute_mapping_mcp_actions_formata_erro_com_servidor_e_ferramenta():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Tenant Erro MCP")
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    srv = models.McpServer(
+        client_id=client.id,
+        name="MCP - App Bussola",
+        url="https://bussola.exemplo.com/mcp",
+        auth_type="none",
+        is_active=True,
+        cached_tools=[{"name": "criar_usuario", "inputSchema": {"type": "object", "properties": {"email": {"type": "string"}}}}],
+    )
+    db.add(srv)
+    db.commit()
+    db.refresh(srv)
+
+    mapping = SimpleNamespace(
+        mcp_actions=[
+            {
+                "enabled": True,
+                "server_id": srv.id,
+                "tool_name": "criar_usuario",
+                "output_prefix": "criar_usuario",
+                "arguments": {"email": "{{email}}"},
+            }
+        ]
+    )
+
+    with patch(
+        "services.mcp_client_service.mcp_call_tool",
+        AsyncMock(side_effect=McpExecutionError('{"error": "Já existe um usuário cadastrado com este e-mail.", "status_code": 400}')),
+    ):
+        with pytest.raises(McpExecutionError) as exc_info:
+            await execute_mapping_mcp_actions(db, client.id, mapping, {"email": "aryarajunity@gmail.com"})
+
+    assert str(exc_info.value) == (
+        "Erro na Ação MCP #1 (MCP - App Bussola — Criar Usuário): "
+        "Já existe um usuário cadastrado com este e-mail. (HTTP 400)"
+    )
+    db.close()

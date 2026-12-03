@@ -545,3 +545,16 @@ ead).
   2. **Preencher Mensagem Livre (`free_message`)**: Disponível quando a Janela 24h está aberta; resolve o texto padrão com as credenciais e preenche o campo de mensagem do chat para revisão e envio pelo atendente.
   3. **Só Criar + Nota Privada (`note_only`)**: Cria as contas, exibe as credenciais com botão de cópia e grava opcionalmente a anotação privada interna na conversa.
 - **Segurança & Bloqueio em Falha**: Se qualquer ação MCP falhar, o disparo de template é bloqueado (`HTTP 502`). Senhas geradas são mascaradas nos logs do servidor, mas podem ser exibidas ao atendente e registradas na nota privada da conversa.
+
+
+### 26. Quadro de Tarefas (Trello Compartilhado)
+- **Acesso & Compartilhamento**: Localizado na barra lateral em **Envios & Campanhas** logo abaixo de **Kanban de Vendas**. Todos os usuários vinculados ao cliente ativo (`client_id`) compartilham o mesmo quadro para visibilidade completa da equipe (respeitando o isolamento multi-tenant por `client_id`).
+- **Colunas Padrão & Gestão**: Na primeira carga do cliente, são criadas automaticamente 4 colunas: `O que falta fazer`, `Fazendo`, `Analisando Bugs` e `Feito`. O usuário pode criar novas colunas com nome e cor, editar, reordenar e excluir colunas (com migração automática dos cards para outra coluna).
+- **Tempo Estimado, Prazo & Cronômetro**: Cada card possui tempo estimado (`estimated_minutes`), prazo (`due_date` no fuso `America/Sao_Paulo` com destaque visual para vencimento hoje e atraso) e cronômetro ao vivo (`Play / Pause / Zerar`) persistido em `tracked_seconds` + `timer_started_at`. O topo de cada coluna soma automaticamente o tempo estimado e o tempo real dos cards.
+- **Conteúdo do Card**: Título, descrição, prioridade (`low`, `medium`, `high`, `urgent`), responsável, etiquetas coloridas, checklist de subtarefas, links/anexos (`http(s)://`) e comentários paginados.
+
+
+### 27. Regras Automáticas de Etiquetagem e Atribuição no Chat (`chat_auto_tag_rules`)
+- **Objetivo**: Permitir cadastrar no Painel de Atendimento (botão **Regras**) regras específicas para etiquetar automaticamente a **conversa** (`ChatConversation.labels`), o **contato** (`WebhookLead.tags`) e opcionalmente **atribuir um atendente** (`ChatConversation.assigned_user_id`) quando o cliente envia determinada palavra ou frase.
+- **Correspondência e Escopo**: Compara ignorando maiúsculas/minúsculas e acentos nos modos `contains`, `exact` ou `starts_with`, com escopo `any_message` (qualquer mensagem do contato) ou `first_message` (apenas na abertura/reabertura da conversa).
+- **Múltiplas Regras & Retroatividade**: Uma mesma mensagem pode acionar várias regras ativas simultaneamente. Além da execução em tempo real no recebimento inbound, cada regra possui ação para aplicação retroativa nas conversas abertas. Respeita o teto de **25 caracteres** por etiqueta/marcador.

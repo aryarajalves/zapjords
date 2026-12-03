@@ -16,6 +16,7 @@ from services.webhooks import (
 from core.utils import robust_extract_labels
 from services.utils.bulk_helpers import resolve_template_body_with_sync
 from services.utils.feedback_matcher import parse_feedback_filter_to_set
+from services.webhooks_utils import mapping_matches_product, parse_mapping_products
 
 async def execute_webhook_resend_logic(
     history_id: int,
@@ -78,6 +79,20 @@ async def execute_webhook_resend_logic(
             models.WebhookEventMapping.integration_id == integration.id,
             models.WebhookEventMapping.event_type == "outros"
         ).all()
+
+    # Filtra por produto (suporta 1 produto ou lista JSON de múltiplos produtos com lógica OU)
+    incoming_product = parsed_data.get("product_name")
+    if incoming_product:
+        specific_prod_mappings = [m for m in all_mappings if mapping_matches_product(m.product_name, incoming_product)]
+        if specific_prod_mappings:
+            specific_prod_mappings.sort(key=lambda m: len(parse_mapping_products(m.product_name)))
+            all_mappings = specific_prod_mappings
+        else:
+            all_mappings = [m for m in all_mappings if not parse_mapping_products(m.product_name)]
+    else:
+        generic_prod_mappings = [m for m in all_mappings if not parse_mapping_products(m.product_name)]
+        if generic_prod_mappings:
+            all_mappings = generic_prod_mappings
 
     # Prioriza mapeamentos com feedback_filter específico ou faz fallback para genérico
     if detected_feedback:

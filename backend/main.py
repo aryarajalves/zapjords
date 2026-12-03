@@ -83,7 +83,9 @@ from routers import (
     team_performance, # Desempenho da equipe e métricas de vendedores
     ai_copilot,       # Copiloto de Atendimento e Vendas com IA
     mcp_servers,      # Cliente MCP Externo (Streamable HTTP)
-    mcp_presets       # Presets de Combos MCP e execução via Chat
+    mcp_presets,      # Presets de Combos MCP e execução via Chat
+    task_board,       # Quadro de Tarefas (Trello compartilhado)
+    chat_auto_tag_rules # Regras automáticas de etiquetagem e atribuição no Chat
 )
 
 # Webhooks de entrada (sistemas externos, gestão de eventos)
@@ -370,6 +372,8 @@ app.include_router(infrastructure.router, prefix="/api")
 app.include_router(ai_copilot.router, prefix="/api/ai", tags=["AI Copilot"])
 app.include_router(mcp_servers.router, prefix="/api", tags=["MCP Servers"])
 app.include_router(mcp_presets.router, prefix="/api", tags=["MCP Presets"])
+app.include_router(task_board.router, prefix="/api", tags=["Task Board"])
+app.include_router(chat_auto_tag_rules.router, prefix="/api", tags=["Chat Auto Tag Rules"])
 
 # --- Fim dos Webhooks ---
 

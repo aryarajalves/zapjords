@@ -27,7 +27,12 @@ from services.webhooks import (
     process_webhook_automation,
     replace_variables_in_string,
 )
-from services.webhooks_utils import is_refund_eligible_for_lead, normalize_event_type
+from services.webhooks_utils import (
+    is_refund_eligible_for_lead,
+    mapping_matches_product,
+    normalize_event_type,
+    parse_mapping_products,
+)
 
 from core.security import limiter
 from core.webhook_security import (
@@ -286,10 +291,13 @@ async def handle_external_webhook(
                 models.WebhookEventMapping.event_type.in_(list(set([ev_type, normalize_event_type(ev_type), normalize_event_type(ev_type).replace("_", " "), normalize_event_type(ev_type).replace(" ", "_")]))),
                 models.WebhookEventMapping.is_active == True,
             )
+            all_event_candidates = q.all()
             if prod_name:
-                candidates = q.filter(models.WebhookEventMapping.product_name == prod_name).all()
+                candidates = [m for m in all_event_candidates if mapping_matches_product(m.product_name, prod_name)]
+                # Prioriza regra mais específica (1 produto antes de múltiplos produtos)
+                candidates.sort(key=lambda m: len(parse_mapping_products(m.product_name)))
             else:
-                candidates = q.filter((models.WebhookEventMapping.product_name == None) | (models.WebhookEventMapping.product_name == "")).all()
+                candidates = [m for m in all_event_candidates if not parse_mapping_products(m.product_name)]
 
             if not candidates:
                 return None

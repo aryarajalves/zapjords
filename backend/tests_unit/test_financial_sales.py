@@ -235,3 +235,75 @@ def test_financial_sales_product_filter(client, db_session):
 
     finally:
         app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_financial_sales_chart_series_top6_e_outros_com_reembolso(client, db_session):
+    """Garante que /financial/sales retorna chart_series cronológico com Top 6 produtos + Outros."""
+    from datetime import timedelta
+    from main import app
+
+    mock_user_chart = models.User(id=11, email="chart@test.com", client_id=4, is_active=True)
+
+    async def override_user_chart():
+        return mock_user_chart
+
+    app.dependency_overrides[get_current_user] = override_user_chart
+    try:
+        db_session.add(models.Client(id=4, name="Client Chart Test"))
+        db_session.commit()
+
+        integ = models.WebhookIntegration(
+            id=uuid.uuid4(),
+            client_id=4,
+            name="Teste Chart",
+            platform="kiwify",
+            status="active",
+        )
+        db_session.add(integ)
+        db_session.commit()
+
+        now = datetime.now(timezone.utc)
+        yesterday = now - timedelta(days=1)
+
+        items = [
+            ("Produto A", "500.00", "compra_aprovada", yesterday),
+            ("Produto B", "400.00", "compra_aprovada", now),
+            ("Produto C", "300.00", "compra_aprovada", now),
+            ("Produto D", "200.00", "compra_aprovada", now),
+            ("Produto E", "150.00", "compra_aprovada", now),
+            ("Produto F", "100.00", "compra_aprovada", now),
+            ("Produto G", "50.00", "compra_aprovada", now),
+            ("Produto H", "30.00", "compra_aprovada", now),
+            ("Produto A", "500.00", "reembolso", now),
+        ]
+        for idx, (pname, price, evt, ts) in enumerate(items):
+            db_session.add(models.WebhookHistory(
+                integration_id=integ.id,
+                event_type=evt,
+                processed_data={
+                    "price": price,
+                    "product_name": pname,
+                    "platform": "kiwify",
+                    "payment_method": "Pix",
+                    "name": f"Comprador {idx}",
+                    "email": f"buyer{idx}@teste.com",
+                },
+                status="success",
+                created_at=ts,
+            ))
+        db_session.commit()
+
+        resp = client.get("/api/financial/sales?period=daily")
+        assert resp.status_code == 200
+        body = resp.json()
+
+        chart_products = body.get("chart_products", [])
+        assert "Outros" in chart_products
+        assert len(chart_products) == 7  # Top 6 + Outros
+
+        chart_series = body.get("chart_series", [])
+        assert len(chart_series) >= 2
+        periods = [s["period"] for s in chart_series]
+        assert periods == sorted(periods)
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)

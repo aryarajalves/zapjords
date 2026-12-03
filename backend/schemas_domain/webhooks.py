@@ -7,7 +7,7 @@ from uuid import UUID
 
 class WebhookEventMappingBase(BaseModel):
     event_type: str = Field(..., description="Tipo do evento (ex: pix_gerado, compra_aprovada)")
-    product_name: Optional[str] = Field(None, description="Filtrar por nome do produto / curso")
+    product_name: Optional[Union[str, List[str]]] = Field(None, description="Filtrar por um ou mais produtos / cursos (string ou lista)")
     template_id: Optional[Union[str, int]] = Field(None, description="ID do template (BigInt da Meta)")
     template_name: Optional[str] = Field(None, description="Nome do template")
     delay_minutes: Optional[int] = Field(0, description="Minutos de atraso")
@@ -89,6 +89,37 @@ class WebhookEventMappingBase(BaseModel):
     mcp_actions: Optional[List[Dict[str, Any]]] = Field(default_factory=list, description="Ações MCP executadas antes do disparo")
     
     is_active: Optional[bool] = Field(True, description="Indica se o mapeamento está ativo")
+
+    @field_validator('product_name', mode='before')
+    @classmethod
+    def normalize_product_name_filter(cls, v):
+        if v is None:
+            return None
+        items = None
+        if isinstance(v, list):
+            items = [str(x).strip() for x in v if str(x).strip()]
+        elif isinstance(v, str):
+            s = v.strip()
+            if not s:
+                return None
+            if s.startswith("["):
+                try:
+                    parsed = json.loads(s)
+                    if isinstance(parsed, list):
+                        items = [str(x).strip() for x in parsed if str(x).strip()]
+                except Exception:
+                    return s
+            if items is None:
+                return s
+        else:
+            return str(v).strip() or None
+
+        deduped = list(dict.fromkeys(items))
+        if not deduped:
+            return None
+        if len(deduped) == 1:
+            return deduped[0]
+        return json.dumps(deduped, ensure_ascii=False)
 
     @field_validator('button_actions', mode='before')
     @classmethod

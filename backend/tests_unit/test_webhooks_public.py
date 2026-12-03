@@ -531,7 +531,7 @@ async def test_webhook_deduplication_allows_different_products_within_60s(mock_d
     mock_mapping = MagicMock()
     mock_mapping.event_type = "compra_aprovada_ob"
     mock_mapping.is_active = True
-    mock_mapping.product_name = "Bússola Astrológica"
+    mock_mapping.product_name = None
     mock_mapping.feedback_filter = None
     mock_mapping.manychat_active = False
     mock_mapping.manychat_name = None

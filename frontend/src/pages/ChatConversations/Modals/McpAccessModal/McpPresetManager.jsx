@@ -54,7 +54,8 @@ export default function McpPresetManager({
   };
 
   const handleSave = async (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
+    if (e?.stopPropagation) e.stopPropagation();
     if (!name.trim()) {
       toast.error('Informe o nome do Preset.');
       return;
@@ -139,7 +140,7 @@ export default function McpPresetManager({
 
   if (editingPreset) {
     return (
-      <form onSubmit={handleSave} className="space-y-4">
+      <div className="space-y-4">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <button
             type="button"
@@ -256,14 +257,15 @@ export default function McpPresetManager({
 
         <div className="flex justify-end gap-2 pt-2">
           <button
-            type="submit"
+            type="button"
+            onClick={handleSave}
             disabled={saving}
             className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
           >
             <FiSave size={14} /> {saving ? 'Salvando...' : 'Salvar Preset'}
           </button>
         </div>
-      </form>
+      </div>
     );
   }
 

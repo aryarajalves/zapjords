@@ -48,6 +48,8 @@ class EmailTemplate(Base):
     is_active = Column(Boolean, default=True, nullable=False)
 
     # Configurações de convite automático para variáveis {{link_cadastro}} e {{link_bussola}}
+    auto_create_invite = Column(Boolean, default=True)
+    bussola_auto_create_invite = Column(Boolean, default=True)
     invite_role = Column(String, default="aluno")
     invite_duration_hours = Column(Integer, default=0)
     invite_course_access = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)

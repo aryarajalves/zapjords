@@ -2,6 +2,7 @@ import React from 'react';
 import { FiPlay, FiTrash2, FiChevronDown } from 'react-icons/fi';
 import { EVENT_TYPES } from '../../../constants';
 import { formatFeedbackFilterDisplay } from '../FeedbackFilterMultiSelect';
+import { formatProductFilterDisplay, parseProductFilterToArray } from '../ProductFilterMultiSelect';
 
 export default function MappingItemHeader({
   mapping,
@@ -30,7 +31,7 @@ export default function MappingItemHeader({
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-widest">
-              Gatilho #{mIndex + 1}: {eventLabel}{mapping.product_name ? ` (${mapping.product_name})` : ''}
+              Gatilho #{mIndex + 1}: {eventLabel}{parseProductFilterToArray(mapping.product_name).length > 0 ? ` (${formatProductFilterDisplay(mapping.product_name)})` : ''}
             </span>
             {feedbackBadge && (
               <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 normal-case tracking-normal">

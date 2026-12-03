@@ -114,8 +114,9 @@ describe('McpActionsSection', () => {
       expect(fetchWithAuth).toHaveBeenCalledWith(expect.stringContaining('/mcp-servers?page=1&limit=100'))
     );
 
-    const toolSelect = screen.getByLabelText('Ferramenta da ação 1');
-    fireEvent.change(toolSelect, { target: { value: 'create_student' } });
+    const toolTrigger = screen.getByLabelText('Ferramenta da ação 1');
+    fireEvent.click(toolTrigger);
+    fireEvent.click(screen.getByText('Criar Aluno (create_student)'));
     expect(updateMapping).toHaveBeenCalledWith(0, 'mcp_actions', [
       expect.objectContaining({
         tool_name: 'create_student',
@@ -146,6 +147,10 @@ describe('McpActionsSection', () => {
 
     // Botão { } insere variável {{name}} no campo Nome do aluno (aba Dados Básicos)
     fireEvent.click(screen.getByLabelText('Inserir variável em Nome do aluno'));
+    const varMenu = screen.getByRole('menu');
+    expect(varMenu.parentElement).toBe(document.body);
+    expect(varMenu.style.position).toBe('fixed');
+    expect(varMenu.style.zIndex).toBe('99999');
     fireEvent.click(screen.getByText('Nome completo'));
     expect(updateMapping).toHaveBeenLastCalledWith(0, 'mcp_actions', [
       expect.objectContaining({
@@ -287,7 +292,7 @@ describe('McpActionsSection', () => {
 
   it('permite aplicar um preset salvo com 1 clique no gatilho', async () => {
     const updateMapping = vi.fn();
-    render(
+    const { rerender } = render(
       <McpActionsSection
         mapping={{ mcp_actions: [] }}
         mIndex={0}
@@ -300,12 +305,31 @@ describe('McpActionsSection', () => {
 
     fireEvent.change(presetSelect, { target: { value: '7' } });
 
-    expect(updateMapping).toHaveBeenCalledWith(0, 'mcp_actions', [
+    const firstActions = [
       expect.objectContaining({
         server_id: 10,
         tool_name: 'create_student',
         output_prefix: 'create_student',
       }),
+    ];
+    expect(updateMapping).toHaveBeenCalledWith(0, 'mcp_actions', firstActions);
+
+    // Ao aplicar um segundo preset com uma ação já existente, deve acumular (não sobrescrever)
+    rerender(
+      <McpActionsSection
+        mapping={{
+          mcp_actions: [
+            { enabled: true, server_id: 20, tool_name: 'criar_usuario', output_prefix: 'bussola', arguments: {} },
+          ],
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+      />
+    );
+    fireEvent.change(presetSelect, { target: { value: '7' } });
+    expect(updateMapping).toHaveBeenLastCalledWith(0, 'mcp_actions', [
+      expect.objectContaining({ server_id: 20, tool_name: 'criar_usuario', output_prefix: 'bussola' }),
+      expect.objectContaining({ server_id: 10, tool_name: 'create_student', output_prefix: 'create_student' }),
     ]);
   });
 
@@ -367,5 +391,97 @@ describe('McpActionsSection', () => {
         arguments: { role: 'client' },
       }),
     ]);
+  });
+
+  it('filtra ferramentas MCP ao digitar no combobox e exibe E-mail do aluno em Dados Básicos', async () => {
+    fetchWithAuth.mockImplementation(async (url) => {
+      if (String(url).includes('/mcp-presets')) {
+        return { ok: true, json: async () => ({ items: [] }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: 10,
+              name: 'MCP - Comunidade',
+              cached_tools: [
+                { name: 'list_courses', description: 'Lista cursos', inputSchema: { type: 'object', properties: {} } },
+                {
+                  name: 'grant_student_courses',
+                  description: 'Adiciona cursos para aluno existente',
+                  inputSchema: {
+                    type: 'object',
+                    required: ['course_access'],
+                    properties: {
+                      student_id: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+                      student_email: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+                      course_access: { type: 'array' },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      };
+    });
+
+    const updateMapping = vi.fn();
+    const { rerender } = render(
+      <McpActionsSection
+        mapping={{
+          mcp_actions: [
+            {
+              enabled: true,
+              server_id: 10,
+              tool_name: 'list_courses',
+              output_prefix: 'list_courses',
+              arguments: {},
+            },
+          ],
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+      />
+    );
+
+    await waitFor(() => expect(screen.getByText('Listar Cursos (list_courses)')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByLabelText('Ferramenta da ação 1'));
+    const searchInput = screen.getByPlaceholderText('Digite para filtrar ferramentas...');
+    fireEvent.change(searchInput, { target: { value: 'liberar' } });
+
+    expect(screen.getAllByText('Listar Cursos (list_courses)')).toHaveLength(1);
+    fireEvent.click(screen.getByText('Liberar Cursos ao Aluno (grant_student_courses)'));
+
+    expect(updateMapping).toHaveBeenCalledWith(0, 'mcp_actions', [
+      expect.objectContaining({
+        tool_name: 'grant_student_courses',
+        output_prefix: 'grant_student_courses',
+      }),
+    ]);
+
+    rerender(
+      <McpActionsSection
+        mapping={{
+          mcp_actions: [
+            {
+              enabled: true,
+              server_id: 10,
+              tool_name: 'grant_student_courses',
+              output_prefix: 'grant_student_courses',
+              arguments: {},
+            },
+          ],
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+      />
+    );
+
+    expect(await screen.findByText('E-mail do aluno')).toBeInTheDocument();
+    expect(screen.getByText('ID do aluno (opcional se usar e-mail)')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Deixe vazio se informar o e-mail do aluno')).toBeInTheDocument();
   });
 });

@@ -26,6 +26,8 @@ class EmailTemplateSchema(BaseModel):
     name: str
     subject: str
     body_html: str
+    auto_create_invite: Optional[bool] = True
+    bussola_auto_create_invite: Optional[bool] = True
     invite_role: Optional[str] = "aluno"
     invite_duration_hours: Optional[int] = 0
     invite_course_access: Optional[List[dict]] = None
@@ -38,6 +40,19 @@ class EmailTemplateSchema(BaseModel):
     bussola_daily_request_limit: Optional[int] = None
     bussola_allow_multiple_profiles: Optional[bool] = False
     bussola_max_extra_profiles: Optional[int] = None
+
+    @field_validator("auto_create_invite", "bussola_auto_create_invite", mode="before")
+    @classmethod
+    def validate_auto_create_toggles(cls, v):
+        if v is None:
+            return True
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            return v.strip().lower() in ["true", "1", "yes", "sim"]
+        if isinstance(v, (int, float)):
+            return bool(v)
+        return True
 
     @field_validator("bussola_allow_multiple_profiles", mode="before")
     @classmethod

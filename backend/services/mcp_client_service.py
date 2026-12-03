@@ -398,6 +398,35 @@ def _generate_shared_password(length: int = 12) -> str:
     return "".join(chars)
 
 
+_TOOL_FRIENDLY_LABELS = {
+    "criar_usuario": "Criar Usuário",
+    "create_user": "Criar Usuário",
+    "create_student": "Criar Aluno",
+    "grant_course_access": "Liberar Acesso a Curso",
+    "revoke_course_access": "Revogar Acesso a Curso",
+    "list_courses": "Listar Cursos",
+}
+
+
+def _format_mcp_action_error(raw_error: str, server_name: str, tool_name: str, action_number: int) -> str:
+    """Formata erro MCP com o servidor, ferramenta amigável e mensagem extraída (sem JSON cru)."""
+    tool_label = _TOOL_FRIENDLY_LABELS.get(str(tool_name or "").strip(), tool_name or "Ferramenta")
+    clean_msg = str(raw_error or "Erro desconhecido").strip()
+
+    if clean_msg.startswith("{"):
+        try:
+            parsed = json.loads(clean_msg)
+            if isinstance(parsed, dict):
+                msg = parsed.get("error") or parsed.get("detail") or parsed.get("message")
+                code = parsed.get("status_code")
+                if msg:
+                    clean_msg = f"{msg} (HTTP {code})" if code else str(msg)
+        except Exception:
+            pass
+
+    return f"Erro na Ação MCP #{action_number} ({server_name} — {tool_label}): {clean_msg}"
+
+
 async def execute_mapping_mcp_actions(
     db,
     client_id: int,
@@ -453,15 +482,14 @@ async def execute_mapping_mcp_actions(
 
         try:
             tool_result = await mcp_call_tool(server, tool_name, resolved_args)
-        except McpExecutionError:
-            raise
+        except McpExecutionError as exc:
+            friendly_msg = _format_mcp_action_error(str(exc), server.name, tool_name, idx + 1)
+            logger.error(f"❌ [MCP_ACTION] {friendly_msg}")
+            raise McpExecutionError(friendly_msg) from exc
         except Exception as exc:
-            logger.error(
-                f"❌ [MCP_ACTION] Falha ao chamar '{tool_name}' no servidor '{server.name}' (#{server.id}): {exc}"
-            )
-            raise McpExecutionError(
-                f"Falha ao executar '{tool_name}' em '{server.name}': {exc}"
-            ) from exc
+            friendly_msg = _format_mcp_action_error(str(exc), server.name, tool_name, idx + 1)
+            logger.error(f"❌ [MCP_ACTION] {friendly_msg}")
+            raise McpExecutionError(friendly_msg) from exc
 
         for res_key, res_val in tool_result.items():
             if res_val is None:

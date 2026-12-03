@@ -27,6 +27,7 @@ import HumanAgents from '../../pages/HumanAgents';
 import CheckoutPresellPage from '../../pages/CheckoutPresellPage';
 import CapturePageAdmin from '../../pages/CapturePageAdmin';
 import SalesKanban from '../../pages/SalesKanban';
+import TaskBoard from '../../pages/TaskBoard';
 import EmailMarketingMain from '../EmailMarketing/EmailMarketingMain';
 import TeamPerformance from '../../pages/TeamPerformance';
 
@@ -34,7 +35,7 @@ export default function AppContentViewRouter({ logic }) {
   const pagesStatus = logic.user?.pages_status;
 
   return (
-    <div className={logic.currentView === 'sales_kanban' ? "p-1 sm:p-2 pt-0 flex-1 flex flex-col min-h-0 h-full overflow-hidden" : "p-3.5 sm:p-6 md:p-8 pt-0"}>
+    <div className={(logic.currentView === 'sales_kanban' || logic.currentView === 'task_board') ? "p-1 sm:p-2 pt-0 flex-1 flex flex-col min-h-0 h-full overflow-hidden" : "p-3.5 sm:p-6 md:p-8 pt-0"}>
       {logic.currentView === 'blocked' && (
         <PageGuard pageKey="blocked" pagesStatus={pagesStatus}>
           <BlockedContacts />
@@ -46,6 +47,12 @@ export default function AppContentViewRouter({ logic }) {
       {logic.currentView === 'sales_kanban' && (
         <PageGuard pageKey="sales_kanban" pagesStatus={pagesStatus}>
           <SalesKanban onViewChange={logic.handleViewChange} />
+        </PageGuard>
+      )}
+
+      {logic.currentView === 'task_board' && (
+        <PageGuard pageKey="task_board" pagesStatus={pagesStatus}>
+          <TaskBoard />
         </PageGuard>
       )}
 

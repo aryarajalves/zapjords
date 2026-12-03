@@ -32,7 +32,14 @@ vi.mock('../../../pages/Integrations/components/MappingsConfig/PlatformInviteSec
   __esModule: true,
   default: ({ mapping, updateMapping }) => (
     <div data-testid="mock-platform-invite-section">
+      <span>PlatformAutoCreate: {String(Boolean(mapping.auto_create_invite))}</span>
       <span>PlatformRole: {mapping.invite_role || 'aluno'}</span>
+      <button
+        type="button"
+        onClick={() => updateMapping(0, 'auto_create_invite', !mapping.auto_create_invite)}
+      >
+        Toggle Plataforma Mock
+      </button>
       <button
         type="button"
         onClick={() => updateMapping(0, 'invite_course_access', [{ course_id: 10, access_duration: 'lifetime' }])}
@@ -47,8 +54,15 @@ vi.mock('../../../pages/Integrations/components/MappingsConfig/BussolaInviteSect
   __esModule: true,
   default: ({ mapping, updateMapping, showAdvancedLimits = true }) => (
     <div data-testid="mock-bussola-invite-section">
+      <span>BussolaAutoCreate: {String(Boolean(mapping.bussola_auto_create_invite))}</span>
       <span>BussolaValidity: {mapping.bussola_validity_type || 'never'}</span>
       <span>AdvancedLimits: {String(Boolean(showAdvancedLimits))}</span>
+      <button
+        type="button"
+        onClick={() => updateMapping(0, 'bussola_auto_create_invite', !mapping.bussola_auto_create_invite)}
+      >
+        Toggle Bússola Mock
+      </button>
       <button
         type="button"
         onClick={() => updateMapping(0, 'bussola_validity_type', '48h')}
@@ -234,5 +248,66 @@ describe('EmailTemplateEditModal & EmailHtmlImportPanel Unit Tests', () => {
     expect(currentState.bussola_request_limit_mode).toBe('quota_then_daily');
     expect(currentState.bussola_max_total_requests).toBe(100);
     expect(currentState.bussola_daily_request_limit).toBe(4);
+  });
+
+  it('permite ativar e desativar os 2 switches de criação automática na aba Acessos & Convites', () => {
+    let currentState = {
+      name: 'Boas-vindas',
+      subject: 'Seu acesso',
+      body_html: '<p>Acesso</p>',
+      auto_create_invite: true,
+      bussola_auto_create_invite: true
+    };
+    let rerenderFn;
+    const setFormData = vi.fn((updater) => {
+      currentState = typeof updater === 'function' ? updater(currentState) : updater;
+      rerenderFn(
+        <EmailTemplateEditModal
+          isOpen={true}
+          onClose={vi.fn()}
+          editingTemplate={null}
+          formData={currentState}
+          setFormData={setFormData}
+          handleSave={vi.fn()}
+          onOpenFullscreen={vi.fn()}
+          editorActions={defaultEditorActions}
+        />
+      );
+    });
+
+    const { rerender } = render(
+      <EmailTemplateEditModal
+        isOpen={true}
+        onClose={vi.fn()}
+        editingTemplate={null}
+        formData={currentState}
+        setFormData={setFormData}
+        handleSave={vi.fn()}
+        onOpenFullscreen={vi.fn()}
+        editorActions={defaultEditorActions}
+      />
+    );
+    rerenderFn = rerender;
+
+    fireEvent.click(screen.getByRole('button', { name: /Acessos & Convites/i }));
+
+    expect(screen.getByTestId('mock-platform-invite-section')).toHaveTextContent('PlatformAutoCreate: true');
+    expect(screen.getByTestId('mock-bussola-invite-section')).toHaveTextContent('BussolaAutoCreate: true');
+
+    // Desativar ambos os switches
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Plataforma Mock/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Bússola Mock/i }));
+
+    expect(currentState.auto_create_invite).toBe(false);
+    expect(currentState.bussola_auto_create_invite).toBe(false);
+    expect(screen.getByTestId('mock-platform-invite-section')).toHaveTextContent('PlatformAutoCreate: false');
+    expect(screen.getByTestId('mock-bussola-invite-section')).toHaveTextContent('BussolaAutoCreate: false');
+
+    // Reativar ambos os switches
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Plataforma Mock/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Bússola Mock/i }));
+
+    expect(currentState.auto_create_invite).toBe(true);
+    expect(currentState.bussola_auto_create_invite).toBe(true);
   });
 });

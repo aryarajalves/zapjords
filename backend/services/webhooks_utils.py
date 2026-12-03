@@ -5,9 +5,11 @@ from services.webhooks_parsing import (
     extract_nested_custom_fields,
     get_brasilia_now,
     is_refund_eligible_for_lead,
+    mapping_matches_product,
     normalize_event_type,
     normalize_phone_suf,
     normalize_product_key,
+    parse_mapping_products,
     parse_webhook_payload,
     replace_variables_in_string,
 )
@@ -24,4 +26,6 @@ __all__ = [
     'normalize_phone_suf',
     'normalize_product_key',
     'is_refund_eligible_for_lead',
+    'parse_mapping_products',
+    'mapping_matches_product',
 ]

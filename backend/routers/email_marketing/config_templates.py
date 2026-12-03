@@ -148,6 +148,8 @@ def create_email_template(
         name=payload.name,
         subject=payload.subject,
         body_html=payload.body_html,
+        auto_create_invite=True if payload.auto_create_invite is None else bool(payload.auto_create_invite),
+        bussola_auto_create_invite=True if payload.bussola_auto_create_invite is None else bool(payload.bussola_auto_create_invite),
         invite_role=payload.invite_role or "aluno",
         invite_duration_hours=int(payload.invite_duration_hours or 0),
         invite_course_access=payload.invite_course_access,
@@ -176,6 +178,8 @@ def update_email_template(
     tmpl.name = payload.name
     tmpl.subject = payload.subject
     tmpl.body_html = payload.body_html
+    tmpl.auto_create_invite = True if payload.auto_create_invite is None else bool(payload.auto_create_invite)
+    tmpl.bussola_auto_create_invite = True if payload.bussola_auto_create_invite is None else bool(payload.bussola_auto_create_invite)
     tmpl.invite_role = payload.invite_role or "aluno"
     tmpl.invite_duration_hours = int(payload.invite_duration_hours or 0)
     tmpl.invite_course_access = payload.invite_course_access

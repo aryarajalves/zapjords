@@ -5,7 +5,7 @@ import GuideButton from './GuideButton';
 import { SIMULATE_MESSAGING, VIEW_TITLES } from './constants';
 
 export default function AppContentHeader({ logic }) {
-  if (logic.currentView === 'sales_kanban') {
+  if (logic.currentView === 'sales_kanban' || logic.currentView === 'task_board') {
     return null;
   }
 

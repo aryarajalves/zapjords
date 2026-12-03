@@ -29,62 +29,69 @@ export function useChatMessageScroller({ engine, selectedConvo, setIsSearchMode,
         }
     }, [engine?.messages]);
 
-    // Reseta o rastreador de scroll inicial quando a conversa ativa for trocada
+    // Reseta o rastreador de scroll inicial ao trocar de conversa ou iniciar carregamento
     useEffect(() => {
-        if (selectedConvo?.id !== initialScrolledConvoIdRef.current) {
+        if (selectedConvo?.id !== initialScrolledConvoIdRef.current || engine?.isLoadingMessages) {
             initialScrolledConvoIdRef.current = null;
             isScrolledUpRef.current = false;
         }
-    }, [selectedConvo?.id]);
+    }, [selectedConvo?.id, engine?.isLoadingMessages]);
 
-    // Rola para a última mensagem APENAS uma vez ao abrir a conversa e carregar o lote inicial
-    useEffect(() => {
+    // Rola para a última mensagem sincronamente antes do primeiro paint ao abrir a conversa
+    useLayoutEffect(() => {
+        const container = engine?.messagesContainerRef?.current;
+        const firstMsg = engine?.messages?.[0];
+        const belongsToSelectedConvo =
+            firstMsg?.conversation_id == null ||
+            Number(firstMsg.conversation_id) === Number(selectedConvo?.id);
+
         if (
             selectedConvo?.id &&
             !engine?.isLoadingMessages &&
             engine?.messages?.length > 0 &&
+            container &&
+            belongsToSelectedConvo &&
             initialScrolledConvoIdRef.current !== selectedConvo.id
         ) {
             initialScrolledConvoIdRef.current = selectedConvo.id;
             isScrolledUpRef.current = false;
             scrollToLatest();
             const timers = [
-                setTimeout(scrollToLatest, 50),
-                setTimeout(scrollToLatest, 150),
-                setTimeout(scrollToLatest, 300)
+                setTimeout(() => { if (!isScrolledUpRef.current) scrollToLatest(); }, 50),
+                setTimeout(() => { if (!isScrolledUpRef.current) scrollToLatest(); }, 180)
             ];
             return () => timers.forEach(clearTimeout);
         }
-    }, [selectedConvo?.id, engine?.isLoadingMessages, engine?.messages?.length, scrollToLatest]);
+    }, [selectedConvo?.id, engine?.isLoadingMessages, engine?.messages, scrollToLatest]);
 
     // Rola para a última mensagem sob demanda (ex: envio de nova mensagem pelo operador)
-    // Se o operador estiver lendo mensagens antigas no topo, não puxa para baixo a menos que seja ele quem enviou
-    useEffect(() => {
-        if (engine?.shouldScrollToBottom) {
-            const eng = engineRef.current;
-            const container = eng?.messagesContainerRef?.current;
-            const distanceFromBottom = container
-                ? container.scrollHeight - container.scrollTop - container.clientHeight
-                : 0;
-
-            const lastMsg = eng?.messages?.[eng.messages.length - 1];
-            const isUserSent = lastMsg?.sender_type === 'user';
-
-            if (isScrolledUpRef.current && distanceFromBottom > 120 && !isUserSent) {
-                // Mantém a visualização do operador no histórico e apenas exibe o botão para rolar se desejar
-                eng?.setShowScrollBtn?.(true);
-            } else {
-                scrollToLatest();
-                const timers = [
-                    setTimeout(scrollToLatest, 50),
-                    setTimeout(scrollToLatest, 180)
-                ];
-                eng?.setShouldScrollToBottom?.(false);
-                return () => timers.forEach(clearTimeout);
-            }
-            eng?.setShouldScrollToBottom?.(false);
+    // Se ainda estiver carregando ou sem container montado, aguarda antes de consumir o flag
+    useLayoutEffect(() => {
+        if (!engine?.shouldScrollToBottom) return;
+        const eng = engineRef.current;
+        const container = eng?.messagesContainerRef?.current;
+        if (eng?.isLoadingMessages || !container) {
+            return;
         }
-    }, [engine?.shouldScrollToBottom, scrollToLatest]);
+
+        const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+        const lastMsg = eng?.messages?.[eng.messages.length - 1];
+        const isUserSent = lastMsg?.sender_type === 'user';
+
+        if (isScrolledUpRef.current && distanceFromBottom > 120 && !isUserSent) {
+            // Mantém a visualização do operador no histórico e apenas exibe o botão para rolar se desejar
+            eng?.setShowScrollBtn?.(true);
+            eng?.setShouldScrollToBottom?.(false);
+        } else {
+            scrollToLatest();
+            const timers = [
+                setTimeout(() => { if (!isScrolledUpRef.current) scrollToLatest(); }, 50),
+                setTimeout(() => { if (!isScrolledUpRef.current) scrollToLatest(); }, 180)
+            ];
+            eng?.setShouldScrollToBottom?.(false);
+            return () => timers.forEach(clearTimeout);
+        }
+    }, [engine?.shouldScrollToBottom, engine?.isLoadingMessages, engine?.messages?.length, scrollToLatest]);
 
     const handleScrollMessages = useCallback(() => {
         const eng = engineRef.current;

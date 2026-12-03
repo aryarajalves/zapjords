@@ -6,15 +6,11 @@ import BussolaInviteSection from '../../../pages/Integrations/components/Mapping
 export default function EmailTemplateInvitesPanel({ formData, setFormData }) {
   const virtualMapping = {
     ...formData,
-    auto_create_invite: true,
-    bussola_auto_create_invite: true
+    auto_create_invite: formData.auto_create_invite ?? true,
+    bussola_auto_create_invite: formData.bussola_auto_create_invite ?? true
   };
 
   const handleUpdateMapping = (_index, field, value) => {
-    // Ignora os toggles booleanos virtuais porque no template a geração é automática pela presença da variável
-    if (field === 'auto_create_invite' || field === 'bussola_auto_create_invite') {
-      return;
-    }
     setFormData(prev => ({
       ...prev,
       [field]: value
@@ -28,8 +24,9 @@ export default function EmailTemplateInvitesPanel({ formData, setFormData }) {
         <div>
           <p className="font-bold">Configuração de Acessos do Template</p>
           <p className="mt-0.5 opacity-90">
-            Sempre que este template tiver <code className="font-mono font-bold">{'{{link_cadastro}}'}</code> ou{' '}
-            <code className="font-mono font-bold">{'{{link_bussola}}'}</code>, o sistema gerará o link único do aluno usando exatamente os cursos, cargo e validade definidos aqui.
+            Ative ou desative cada opção abaixo conforme desejar. Quando ativado e o template contiver{' '}
+            <code className="font-mono font-bold">{'{{link_cadastro}}'}</code> ou{' '}
+            <code className="font-mono font-bold">{'{{link_bussola}}'}</code>, o sistema gerará o link único automaticamente. Se preferir criar acessos via MCP ou usar links fixos, basta desativar o respectivo switch.
           </p>
         </div>
       </div>

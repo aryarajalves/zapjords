@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import json
 import re
 from typing import Any, Dict, List, Optional, Union
 
@@ -195,4 +196,39 @@ def is_refund_eligible_for_lead(
     except Exception as e:
         logger.warning(f"⚠️ [REFUND_ELIGIBILITY_CHECK] Falha ao verificar elegibilidade de reembolso: {e}")
         return True
+
+
+def parse_mapping_products(raw_product_name) -> List[str]:
+    """
+    Normaliza o campo `product_name` de um WebhookEventMapping para lista de nomes.
+    Suporta None/vazio (genérico), string simples (1 produto) e JSON array (múltiplos produtos).
+    """
+    if not raw_product_name:
+        return []
+    if isinstance(raw_product_name, list):
+        return [str(x).strip() for x in raw_product_name if str(x).strip()]
+    s = str(raw_product_name).strip()
+    if not s:
+        return []
+    if s.startswith("["):
+        try:
+            parsed = json.loads(s)
+            if isinstance(parsed, list):
+                return [str(x).strip() for x in parsed if str(x).strip()]
+        except Exception:
+            pass
+    return [s]
+
+
+def mapping_matches_product(mapping_product_name, incoming_product_name: Optional[str]) -> bool:
+    """
+    Verifica se o produto recebido no webhook corresponde a algum dos produtos
+    configurados no gatilho (lógica OU, case-insensitive).
+    """
+    allowed = parse_mapping_products(mapping_product_name)
+    incoming = str(incoming_product_name or "").strip().lower()
+    if not allowed or not incoming:
+        return False
+    return incoming in {p.lower() for p in allowed}
+
 

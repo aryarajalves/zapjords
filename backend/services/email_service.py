@@ -61,6 +61,8 @@ def extract_template_invite_config(template) -> dict:
         return {}
     from services.bussola_invite_service import extract_bussola_invite_columns
     return {
+        "auto_create_invite": True if getattr(template, "auto_create_invite", None) is None else bool(template.auto_create_invite),
+        "bussola_auto_create_invite": True if getattr(template, "bussola_auto_create_invite", None) is None else bool(template.bussola_auto_create_invite),
         "invite_role": getattr(template, "invite_role", None) or "aluno",
         "invite_duration_hours": int(getattr(template, "invite_duration_hours", 0) or 0),
         "invite_course_access": getattr(template, "invite_course_access", None),
@@ -97,14 +99,18 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
     tags_val = rec_dict.get("tags") or rec_dict.get("etiquetas") or ""
     link_cadastro_val = rec_dict.get("link_cadastro") or rec_dict.get("invite_url") or ""
     link_bussola_val = rec_dict.get("link_bussola") or ""
+    senha_compartilhada_val = rec_dict.get("senha_compartilhada") or rec_dict.get("mcp_password") or ""
+    mcp_password_val = rec_dict.get("mcp_password") or senha_compartilhada_val
 
     # Monta URL de descadastro única e segura
     client_id_val = getattr(config, "client_id", 1) or 1
 
-    # Geração automática sob demanda quando a variável está presente no e-mail
+    # Geração automática sob demanda quando a variável está presente no e-mail e o toggle está ativo
     inv_cfg = invite_config or {}
+    allow_platform_invite = inv_cfg.get("auto_create_invite", True) is not False
+    allow_bussola_invite = inv_cfg.get("bussola_auto_create_invite", True) is not False
     combined_content = f"{subject or ''}\n{body_html or ''}"
-    if not link_cadastro_val and ("{{link_cadastro}}" in combined_content or "{{invite_url}}" in combined_content):
+    if allow_platform_invite and not link_cadastro_val and ("{{link_cadastro}}" in combined_content or "{{invite_url}}" in combined_content):
         try:
             from services.platform_invite_service import generate_platform_invite
             invite_res = await generate_platform_invite(
@@ -120,7 +126,7 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
         except Exception as err:
             logger.error(f"❌ [EMAIL-INVITE] Erro ao gerar link da Área de Membros para {to_email}: {err}")
 
-    if not link_bussola_val and "{{link_bussola}}" in combined_content:
+    if allow_bussola_invite and not link_bussola_val and "{{link_bussola}}" in combined_content:
         try:
             from services.bussola_invite_service import generate_bussola_invite, extract_bussola_invite_options
             bussola_res = await generate_bussola_invite(
@@ -163,12 +169,24 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
         "{{link_cadastro}}": link_cadastro_val,
         "{{invite_url}}": link_cadastro_val,
         "{{link_bussola}}": link_bussola_val,
+        "{{senha_compartilhada}}": senha_compartilhada_val,
+        "{{mcp_password}}": mcp_password_val,
         "{{unsubscribe_url}}": unsub_url,
     }
 
     for key, val in replacements.items():
         body_html = body_html.replace(key, str(val))
         subject = subject.replace(key, str(val))
+
+    # Substitui variáveis dinâmicas extras (ex: MCP {{create_student.password}}, campos personalizados)
+    for raw_k, raw_v in rec_dict.items():
+        if not isinstance(raw_k, str) or raw_v is None or isinstance(raw_v, (dict, list)):
+            continue
+        placeholder = f"{{{{{raw_k}}}}}"
+        if placeholder in body_html:
+            body_html = body_html.replace(placeholder, str(raw_v))
+        if placeholder in subject:
+            subject = subject.replace(placeholder, str(raw_v))
 
     # Injetar rastreamento de abertura e cliques para campanhas/disparos com ID
     if dispatch_id:

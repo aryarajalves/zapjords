@@ -1,3 +1,5 @@
+import re
+
 import httpx
 
 from core.logger import setup_logger

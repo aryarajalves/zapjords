@@ -362,4 +362,91 @@ describe('useChatMessageScroller sub-hook', () => {
 
     expect(mockEnd.scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto' });
   });
+
+  it('ao trocar de conversa A para B passando por loading (container null), abre direto na última mensagem de B', () => {
+    const containerA = { scrollTop: 0, scrollHeight: 900, clientHeight: 400 };
+    const containerB = { scrollTop: 0, scrollHeight: 2200, clientHeight: 400 };
+    const endRef = { current: { scrollIntoView: vi.fn() } };
+    const setShouldScrollToBottom = vi.fn();
+
+    const baseEngine = {
+      messagesEndRef: endRef,
+      hasMoreMessages: false,
+      setShowScrollBtn: vi.fn(),
+      setShowScrollTopBtn: vi.fn(),
+      setShouldScrollToBottom,
+    };
+
+    const { rerender } = renderHook(
+      (props) => useChatMessageScroller(props),
+      {
+        initialProps: {
+          engine: {
+            ...baseEngine,
+            messagesContainerRef: { current: containerA },
+            isLoadingMessages: false,
+            messages: [{ id: 1, conversation_id: 10, content: 'Msg A' }],
+            shouldScrollToBottom: false,
+          },
+          selectedConvo: { id: 10 },
+          setIsSearchMode: vi.fn(),
+          setHighlightedMsgId: vi.fn(),
+          activeClient: { id: 1 },
+        },
+      }
+    );
+
+    expect(containerA.scrollTop).toBe(900);
+
+    // 1 render intermediário ao clicar na conversa B (ainda com mensagens de A antes do loading)
+    rerender({
+      engine: {
+        ...baseEngine,
+        messagesContainerRef: { current: containerA },
+        isLoadingMessages: false,
+        messages: [{ id: 1, conversation_id: 10, content: 'Msg A' }],
+        shouldScrollToBottom: false,
+      },
+      selectedConvo: { id: 20 },
+      setIsSearchMode: vi.fn(),
+      setHighlightedMsgId: vi.fn(),
+      activeClient: { id: 1 },
+    });
+
+    // Estado de loading: tela de carregamento desmonta o container (current = null)
+    rerender({
+      engine: {
+        ...baseEngine,
+        messagesContainerRef: { current: null },
+        isLoadingMessages: true,
+        messages: [],
+        shouldScrollToBottom: true,
+      },
+      selectedConvo: { id: 20 },
+      setIsSearchMode: vi.fn(),
+      setHighlightedMsgId: vi.fn(),
+      activeClient: { id: 1 },
+    });
+
+    // Não deve consumir shouldScrollToBottom enquanto está em loading / sem container
+    expect(setShouldScrollToBottom).not.toHaveBeenCalledWith(false);
+
+    // Mensagens da conversa B chegam e o container B monta
+    rerender({
+      engine: {
+        ...baseEngine,
+        messagesContainerRef: { current: containerB },
+        isLoadingMessages: false,
+        messages: [{ id: 50, conversation_id: 20, content: 'Msg B mais recente' }],
+        shouldScrollToBottom: true,
+      },
+      selectedConvo: { id: 20 },
+      setIsSearchMode: vi.fn(),
+      setHighlightedMsgId: vi.fn(),
+      activeClient: { id: 1 },
+    });
+
+    expect(containerB.scrollTop).toBe(2200);
+    expect(setShouldScrollToBottom).toHaveBeenCalledWith(false);
+  });
 });

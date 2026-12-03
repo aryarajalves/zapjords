@@ -117,9 +117,10 @@ export default function McpActionsSection({
     const found = presets.find((p) => String(p.id) === String(presetId));
     if (!found) return;
     const cloned = JSON.parse(JSON.stringify(found.mcp_actions || []));
-    updateActions(cloned);
-    setActiveActionIdx(0);
-    toast.success(`Preset "${found.name}" aplicado!`);
+    if (!cloned.length) return;
+    updateActions([...actions, ...cloned]);
+    setActiveActionIdx(actions.length);
+    toast.success(`Preset "${found.name}" adicionado (${cloned.length} ação(ões))!`);
   };
 
   return (
@@ -144,7 +145,7 @@ export default function McpActionsSection({
               }}
               className="px-3 py-1.5 bg-white dark:bg-[#0f172a] border border-indigo-500/30 text-indigo-300 text-xs font-bold rounded-xl outline-none cursor-pointer"
             >
-              <option value="">Usar Preset salvo...</option>
+              <option value="">+ Adicionar Preset salvo...</option>
               {presets.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}

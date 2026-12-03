@@ -5,6 +5,7 @@ import { fetchWithAuth } from '../../AuthContext';
 // Subcomponentes Modulares
 import FinancialFilterBar from './components/FinancialFilterBar';
 import FinancialSummaryCards from './components/FinancialSummaryCards';
+import SalesEvolutionChart from './components/SalesEvolutionChart';
 import PeriodRevenueTable from './components/PeriodRevenueTable';
 import ProductRankingCard from './components/ProductRankingCard';
 import PaymentMethodStats from './components/PaymentMethodStats';
@@ -124,6 +125,13 @@ export default function SalesFinancial({ activeClient }) {
         <>
           {/* Cards de Resumo */}
           <FinancialSummaryCards totals={data.totals} />
+
+          {/* Gráfico Empilhado de Vendas por Produto + Soma Total */}
+          <SalesEvolutionChart
+            chartSeries={data.chart_series || []}
+            chartProducts={data.chart_products || []}
+            periodType={data.period_type || period}
+          />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Tabela de Faturamento por Período */}
