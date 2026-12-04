@@ -45,4 +45,6 @@ def max_linhas_exportacao() -> int:
 def url_publica_base() -> str:
     """URL pública da API, usada para montar links (ex: URL do webhook criado)."""
     base = os.getenv("WEBHOOK_BASE_URL") or os.getenv("VITE_API_URL") or "http://localhost:8000"
-    return base.strip().strip('"').strip("'").rstrip("/")
+    base = base.strip().strip('"').strip("'").rstrip("/")
+    # VITE_API_URL costuma terminar em /api: os links montados já incluem /api
+    return base[:-4] if base.endswith("/api") else base

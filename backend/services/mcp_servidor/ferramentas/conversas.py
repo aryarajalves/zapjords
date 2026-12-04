@@ -8,6 +8,7 @@ from pydantic import Field
 from mcp.server.mcpserver import Context
 
 from ..executor import executar, chamar, carregar_usuario
+from ..links_midia import anexar_links
 
 ESCOPO = "conversas:ler"
 
@@ -56,6 +57,7 @@ async def ver_conversa(
             list_messages, db, auth, user,
             conversation_id=conversa_id, account_id=None, limit=limite_mensagens, before_id=antes_do_id,
         )
+        anexar_links(mensagens, auth.client_id)
         return {"conversa": conversa, "mensagens": mensagens, "total_mensagens_retornadas": len(mensagens)}
 
     return await executar(ctx, "ver_conversa", ESCOPO, acao)
@@ -77,9 +79,52 @@ async def buscar_mensagens(
             search_conversation_messages, db, auth, user,
             conversation_id=conversa_id, query=texto, date=data, limit=limite,
         )
-        return resultado if isinstance(resultado, dict) else {"mensagens": resultado}
+        if isinstance(resultado, dict):
+            for chave in ("messages", "mensagens", "results", "items"):
+                anexar_links(resultado.get(chave), auth.client_id)
+            return resultado
+        return {"mensagens": anexar_links(resultado, auth.client_id)}
 
     return await executar(ctx, "buscar_mensagens", ESCOPO, acao)
 
 
-FERRAMENTAS = [listar_conversas, ver_conversa, buscar_mensagens]
+async def listar_midias_conversa(
+    ctx: Context,
+    conversa_id: Annotated[int, Field(ge=1, description="ID da conversa")],
+    tipo: Annotated[Literal["media", "docs", "links"], Field(description="media (fotos/vídeos/áudios), docs (documentos) ou links")] = "media",
+    pagina: Annotated[int, Field(ge=1, description="Página")] = 1,
+    limite: Annotated[int, Field(ge=1, le=100, description="Itens por página (máx. 100)")] = 20,
+) -> dict:
+    """
+    Lista as mídias, documentos ou links de uma conversa com o LINK para baixar cada arquivo
+    (não devolve o arquivo em si). Mídias do WhatsApp recebem um link assinado temporário
+    (validade em MCP_MEDIA_LINK_TTL_MINUTES). Escopo: conversas:ler.
+    """
+    from routers.chat.message_media_routes import list_conversation_media
+
+    async def acao(db, auth):
+        user = carregar_usuario(db, auth)
+        dados = await chamar(
+            list_conversation_media, db, auth, user,
+            conversation_id=conversa_id, tab=tipo, page=pagina, limit=limite,
+        )
+        itens = dados.get({"media": "media", "docs": "docs", "links": "links"}[tipo]) or []
+        if tipo != "links":
+            anexar_links(itens, auth.client_id, campo="url")
+        return {
+            "conversa_id": conversa_id,
+            "tipo": tipo,
+            "pagina": dados.get("page"),
+            "total_paginas": dados.get("total_pages"),
+            "totais": {
+                "midias": dados.get("total_media"),
+                "documentos": dados.get("total_docs"),
+                "links": dados.get("total_links"),
+            },
+            "itens": itens,
+        }
+
+    return await executar(ctx, "listar_midias_conversa", ESCOPO, acao)
+
+
+FERRAMENTAS = [listar_conversas, ver_conversa, buscar_mensagens, listar_midias_conversa]

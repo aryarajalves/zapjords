@@ -293,6 +293,10 @@ async def proxy_whatsapp_media(
                 is_valid = True
         except ApiKeyInvalida:
             is_valid = False
+    elif token.startswith("mcpdl."):
+        # Link assinado gerado pelo servidor MCP: vale só para esta mídia, esta empresa e por tempo limitado
+        from services.mcp_servidor.links_midia import validar_token_download
+        is_valid = validar_token_download(token, media_id, client_id)
     else:
         try:
             payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])

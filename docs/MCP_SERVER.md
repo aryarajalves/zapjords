@@ -26,6 +26,7 @@ recursos (templates, funis e integrações de webhook).
 | Permissões do usuário | As ferramentas reaproveitam os mesmos endpoints/serviços da API, com as mesmas checagens de plano/recurso (`require_feature`, `require_premium`). |
 | Sem envio a contatos | Nenhuma ferramenta envia template, dispara funil ou faz disparo em massa. Gestão de usuários, convites, auth, clientes, backup e configurações não são expostos. |
 | Auditoria | Cada chamada grava em `api_key_usage_logs`: chave, ferramenta, sucesso/erro, IP, duração. `last_used_at` da chave é atualizado. |
+| Mídias só por link | Arquivos nunca trafegam pelo MCP. Mídias recebidas pelo WhatsApp (`media_id:...`) viram um link assinado (HMAC) do proxy `/api/chat/media/{id}`, válido só para aquela mídia e empresa e por tempo limitado; nenhuma chave ou JWT vai na URL. Links já públicos (S3/CDN) são devolvidos como estão. |
 | Erros | Erros internos são mascarados ("Erro interno ao executar a ferramenta"); erros de validação/negócio retornam a mensagem original. |
 
 ## ⏱️ Limites
@@ -38,6 +39,7 @@ recursos (templates, funis e integrações de webhook).
 | `MCP_RATE_LIMIT_ENABLED` | `true` | Liga/desliga o rate limit por chave do MCP. |
 | `MCP_RATE_LIMIT_STORAGE_URI` | `memory://` | Contadores por réplica. Para compartilhar entre réplicas use `redis://host:6379` (exige o pacote `redis`). |
 | `MCP_EXPORT_MAX_ROWS` | `5000` | Máximo de linhas da ferramenta `exportar_contatos`. |
+| `MCP_MEDIA_LINK_TTL_MINUTES` | `60` | Validade (minutos, máx. 1440) dos links assinados de mídia do WhatsApp. |
 
 Paginação: todas as listagens têm `limite` máximo (em geral 100; mensagens de conversa até 200).
 O rate limit global do SlowAPI da API também passou a contar **por chave** (hash) quando o token é `zv_live_...`.
@@ -60,13 +62,14 @@ O rate limit global do SlowAPI da API também passou a contar **por chave** (has
 | `waba:ler` | WhatsApp (WABA) | leitura | Status de pagamento, histórico e saúde do número. |
 | `crm:ler` | CRM | leitura | Funis de venda, etapas, negócios e produtos. |
 
-## 🛠️ Ferramentas (33)
+## 🛠️ Ferramentas (34)
 
 | Ferramenta | Escopo | Parâmetros principais | O que faz |
 |---|---|---|---|
 | `listar_conversas` | conversas:ler | status, busca, etiqueta, somente_nao_lidas, somente_janela_aberta, data_inicio, data_fim, pagina, limite | Lista conversas do chat com filtros. |
-| `ver_conversa` | conversas:ler | conversa_id, limite_mensagens, antes_do_id | Detalhes da conversa + mensagens recentes. |
-| `buscar_mensagens` | conversas:ler | conversa_id, texto, data, limite | Busca mensagens por texto ou data. |
+| `ver_conversa` | conversas:ler | conversa_id, limite_mensagens, antes_do_id | Detalhes da conversa + mensagens recentes (mensagens com mídia trazem `link_midia`). |
+| `buscar_mensagens` | conversas:ler | conversa_id, texto, data, limite | Busca mensagens por texto ou data (com `link_midia`). |
+| `listar_midias_conversa` | conversas:ler | conversa_id, tipo (media/docs/links), pagina, limite | Fotos, vídeos, áudios, documentos ou links da conversa, cada um com o link para baixar. |
 | `listar_contatos` | contatos:ler | busca, etiquetas, modo_etiquetas, excluir_etiquetas, produto, tipo_evento, data_inicio, data_fim, situacao_bloqueio, ddi, ddd, pular, limite | Lista contatos (aba Contatos). |
 | `exportar_contatos` | contatos:ler | mesmos filtros | CSV (`;`) como texto, limitado por `MCP_EXPORT_MAX_ROWS`. |
 | `consultar_contato_por_telefone` | contatos:ler | telefone | Dados, etiquetas, bloqueio, repouso e janela de 24h. |
@@ -165,5 +168,6 @@ claude mcp add --transport http zapvoice https://SEU_DOMINIO/mcp --header "Autho
 
 ## ⚠️ Limitações conhecidas
 
+- A Meta mantém as mídias recebidas por tempo limitado; mídias antigas podem não estar mais disponíveis para download.
 - Rate limit em `memory://` é por réplica/processo.
 - Ferramentas de criação não configuram gatilhos de funil nem regras de webhook — isso continua no painel.
