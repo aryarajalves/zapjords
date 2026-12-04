@@ -31,7 +31,7 @@ const ApiKeysTab = ({ user, activeClient }) => {
     const fetchKeys = async () => {
         setLoadingList(true);
         try {
-            const response = await fetch(`${API_URL}/api-keys`, {
+            const response = await fetch(`${API_URL}/api-keys?kind=rest`, {
                 headers: getHeaders()
             });
             if (response.ok) {

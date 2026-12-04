@@ -5,6 +5,7 @@ import { API_URL } from '../../../config';
 import McpPresetsSettingsPanel from './McpPresetsSettingsPanel';
 import McpServerForm from './McpServerForm';
 import McpServerList from './McpServerList';
+import McpAccessPanel from './McpAccess';
 
 const INITIAL_FORM = {
     name: '',
@@ -185,9 +186,24 @@ const McpServersTab = ({ user, activeClient }) => {
                 >
                     Presets / Combos de Ações
                 </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSubTab === 'access'}
+                    onClick={() => setActiveSubTab('access')}
+                    className={`px-3.5 py-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
+                        activeSubTab === 'access'
+                            ? 'bg-indigo-600/20 text-indigo-400 border-indigo-500/40'
+                            : 'bg-white/5 text-gray-500 dark:text-gray-400 border-transparent hover:text-gray-200'
+                    }`}
+                >
+                    Acesso via MCP (ZapVoice como servidor)
+                </button>
             </div>
 
-            {activeSubTab === 'presets' ? (
+            {activeSubTab === 'access' ? (
+                <McpAccessPanel user={user} activeClient={activeClient} />
+            ) : activeSubTab === 'presets' ? (
                 <McpPresetsSettingsPanel user={user} activeClient={activeClient} />
             ) : (
                 <>
