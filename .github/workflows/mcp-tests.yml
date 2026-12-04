@@ -2,8 +2,11 @@ name: CI - Servidor MCP
 
 # Testes do servidor MCP (ferramentas, escopos, disparo via MCP, edição de chaves),
 # das migrações em PostgreSQL real (auto_migrate e Alembic) e da tela "Acesso via MCP".
-# Não faz deploy: roda só em pull request e manualmente.
+# Não faz deploy: roda em pull request, em push de branches feature/** e manualmente.
 on:
+  push:
+    branches:
+      - 'feature/**'
   pull_request:
     branches:
       - main
