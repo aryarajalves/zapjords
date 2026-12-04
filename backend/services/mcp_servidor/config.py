@@ -48,3 +48,25 @@ def url_publica_base() -> str:
     base = base.strip().strip('"').strip("'").rstrip("/")
     # VITE_API_URL costuma terminar em /api: os links montados já incluem /api
     return base[:-4] if base.endswith("/api") else base
+
+
+def limite_disparos() -> str:
+    """Limite extra por chave para preparar/confirmar disparos em massa (padrão: 10/hour)."""
+    return os.getenv("MCP_RATE_LIMIT_DISPATCH", "10/hour").strip() or "10/hour"
+
+
+def validade_rascunho_horas() -> int:
+    """Validade dos rascunhos de disparo criados via MCP (MCP_DISPATCH_DRAFT_TTL_HOURS, padrão 24, máx. 168)."""
+    try:
+        valor = int(os.getenv("MCP_DISPATCH_DRAFT_TTL_HOURS", "24"))
+    except ValueError:
+        valor = 24
+    return max(1, min(valor, 168))
+
+
+def max_contatos_disparo() -> int:
+    """Teto absoluto de contatos por disparo criado via MCP (MCP_DISPATCH_MAX_CONTACTS, padrão 10000)."""
+    try:
+        return max(1, int(os.getenv("MCP_DISPATCH_MAX_CONTACTS", "10000")))
+    except ValueError:
+        return 10000

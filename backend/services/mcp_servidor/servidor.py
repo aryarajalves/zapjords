@@ -14,7 +14,8 @@ INSTRUCOES = (
     "Servidor MCP do ZapVoice (automação de WhatsApp). Todas as ferramentas atuam apenas "
     "na empresa da chave de API usada. Cada ferramenta exige um escopo (ex: contatos:ler); "
     "chamadas sem o escopo são negadas. Listagens são paginadas (máx. 100 itens). "
-    "Nenhuma ferramenta envia mensagens a contatos. Arquivos (fotos, vídeos, documentos) "
+    "Nenhuma ferramenta envia mensagens diretamente: disparos em massa (preparar_disparo) viram "
+    "rascunhos que exigem aprovação no ZapVoice ou confirmação com código (se a chave permitir). Arquivos (fotos, vídeos, documentos) "
     "nunca são devolvidos: apenas o link para baixar (campo link_midia, temporário para mídias do WhatsApp)."
 )
 

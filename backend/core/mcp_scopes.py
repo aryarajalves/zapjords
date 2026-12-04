@@ -45,6 +45,13 @@ MCP_SCOPES: Dict[str, dict] = {
         "sensivel": False,
         "escrita": False,
     },
+    "disparos:criar": {
+        "grupo": "Disparos",
+        "descricao": "Preparar disparos em massa de template (gera custo). Cada disparo exige aprovação no ZapVoice, salvo se a confirmação automática estiver ligada na chave.",
+        "sensivel": False,
+        "escrita": True,
+        "custo": True,
+    },
     "funis:ler": {
         "grupo": "Funis",
         "descricao": "Listar e ver funis com resumo dos passos.",

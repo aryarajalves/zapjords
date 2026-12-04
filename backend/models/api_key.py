@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, JSON, Text, Index
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, JSON, Text, Index, Float, text
 from sqlalchemy.orm import relationship, backref
 from sqlalchemy.sql import func
 from database import Base
@@ -24,6 +24,13 @@ class ApiKey(Base):
     last_used_at = Column(DateTime(timezone=True), nullable=True)
     # Data da revogação (soft delete para preservar o registro de uso)
     revoked_at = Column(DateTime(timezone=True), nullable=True)
+    # Disparo em massa via MCP — opção B (confirmação automática, desligada por padrão).
+    # Sem ela, todo rascunho criado pela chave precisa de aprovação humana no ZapVoice.
+    dispatch_auto_confirm = Column(Boolean, default=False, nullable=False, server_default=text("false"))
+    # Teto de contatos por disparo confirmado pela chave (obrigatório com a opção B ligada)
+    dispatch_max_contacts = Column(Integer, nullable=True)
+    # Teto opcional de contatos por dia (somando os disparos confirmados pela chave)
+    dispatch_daily_max_contacts = Column(Integer, nullable=True)
 
     client = relationship("Client", backref="api_keys")
     user = relationship("User", backref=backref("api_keys", cascade="all, delete-orphan", passive_deletes=True))
@@ -49,3 +56,50 @@ class ApiKeyUsageLog(Base):
     ip = Column(String(64), nullable=True)
     duration_ms = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class McpDispatchDraft(Base):
+    """
+    Rascunho de disparo em massa criado por uma chave MCP (ferramenta preparar_disparo).
+
+    Fica numa tabela própria, fora de scheduled_triggers: o scheduler/worker nunca o
+    enxerga. Só depois de aprovado (humano no ZapVoice ou confirmação automática da
+    chave) é criado o ScheduledTrigger 'queued' que entra na fila normal de envio.
+    Status: pending_approval | approved | rejected | cancelled | expired
+    """
+    __tablename__ = "mcp_dispatch_drafts"
+    __table_args__ = (
+        Index("ix_mcp_dispatch_drafts_client_status", "client_id", "status", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False)
+    api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True, index=True)
+    status = Column(String(30), nullable=False, default="pending_approval")
+    template_name = Column(String(255), nullable=False)
+    template_language = Column(String(20), nullable=False, default="pt_BR")
+    template_category = Column(String(40), nullable=True)
+    components = Column(JSON, nullable=True)
+    # Critério do público (telefones/etiquetas) — usado para revalidar na aprovação
+    audience = Column(JSON, nullable=True)
+    contacts = Column(JSON, nullable=True)
+    total_contacts = Column(Integer, nullable=False, default=0)
+    excluded = Column(JSON, nullable=True)
+    estimated_cost = Column(Float, nullable=True)
+    cost_per_unit = Column(Float, nullable=True)
+    preview = Column(JSON, nullable=True)
+    schedule_at = Column(DateTime(timezone=True), nullable=True)
+    delay_seconds = Column(Integer, nullable=False, default=5)
+    concurrency_limit = Column(Integer, nullable=False, default=1)
+    # Hash SHA-256 do código de confirmação (opção B); o código cru nunca é salvo
+    confirmation_hash = Column(String(64), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    decided_at = Column(DateTime(timezone=True), nullable=True)
+    # 'humano' (aprovado/rejeitado no ZapVoice) ou 'chave' (confirmação automática / cancelamento via MCP)
+    decided_via = Column(String(20), nullable=True)
+    decided_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decision_note = Column(Text, nullable=True)
+    trigger_id = Column(Integer, ForeignKey("scheduled_triggers.id", ondelete="SET NULL"), nullable=True)
+
+    api_key = relationship("ApiKey")

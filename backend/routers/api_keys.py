@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import secrets
@@ -6,13 +6,17 @@ from datetime import datetime, timezone, timedelta
 
 from core.deps import get_db, get_current_user, get_validated_client_id
 from core.logger import setup_logger
-from core.api_key_auth import hash_api_key, chave_expirada
+from core.api_key_auth import hash_api_key, chave_expirada, exigir_sessao_de_usuario
 from core.mcp_scopes import normalizar_escopos, listar_catalogo, MCP_KEY_MAX_DAYS
 import models
 from pydantic import BaseModel, Field
 
 logger = setup_logger(__name__)
 router = APIRouter(prefix="/api-keys", tags=["API Keys"])
+
+# Aprovação humana dos disparos preparados via MCP (/api-keys/mcp/dispatches)
+from routers import mcp_dispatches as _mcp_dispatches  # noqa: E402
+
 
 # Schemas Pydantic locais
 class ApiKeyCreate(BaseModel):
@@ -32,6 +36,9 @@ class ApiKeyOut(BaseModel):
     expires_at: Optional[datetime] = None
     last_used_at: Optional[datetime] = None
     is_expired: bool = False
+    dispatch_auto_confirm: bool = False
+    dispatch_max_contacts: Optional[int] = None
+    dispatch_daily_max_contacts: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -58,7 +65,17 @@ def _serializar_chave(key: models.ApiKey) -> ApiKeyOut:
         expires_at=key.expires_at,
         last_used_at=key.last_used_at,
         is_expired=chave_expirada(key),
+        dispatch_auto_confirm=bool(key.dispatch_auto_confirm),
+        dispatch_max_contacts=key.dispatch_max_contacts,
+        dispatch_daily_max_contacts=key.dispatch_daily_max_contacts,
     )
+
+
+class DispatchSettings(BaseModel):
+    """Opção B do disparo via MCP: confirmação automática por chave, com tetos."""
+    auto_confirm: bool = Field(False, description="Permitir que a chave confirme disparos sozinha")
+    max_contacts: Optional[int] = Field(None, ge=1, le=100000, description="Teto de contatos por disparo (obrigatório se auto_confirm)")
+    daily_max_contacts: Optional[int] = Field(None, ge=1, le=1000000, description="Teto opcional de contatos em 24h")
 
 
 @router.get("/mcp/scopes", summary="Catálogo de escopos do servidor MCP")
@@ -70,6 +87,7 @@ def list_mcp_scopes(current_user: models.User = Depends(get_current_user)):
 @router.post("", response_model=ApiKeyCreatedResponse, summary="Gerar uma nova chave de API")
 def create_api_key(
     payload: ApiKeyCreate,
+    request: Request,
     client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -83,6 +101,9 @@ def create_api_key(
         scopes = normalizar_escopos(payload.scopes)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if scopes:
+        # Chaves MCP só podem ser criadas por usuário logado (nunca por outra chave de API)
+        exigir_sessao_de_usuario(request)
 
     expires_at = None
     if payload.expires_in_days:
@@ -232,3 +253,53 @@ def revoke_api_key(
     Revoga uma chave de API ativa usando método POST para contornar proxies restritivos.
     """
     return _revogar(key_id, client_id, db, current_user, "_POST")
+
+
+@router.patch(
+    "/{key_id}/dispatch-settings",
+    response_model=ApiKeyOut,
+    summary="Configurar a confirmação automática de disparos via MCP (opção B)",
+    dependencies=[Depends(exigir_sessao_de_usuario)],
+)
+def update_dispatch_settings(
+    key_id: int,
+    payload: DispatchSettings,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """
+    Liga/desliga a confirmação automática de disparos em massa da chave MCP.
+    Desligada (padrão), todo disparo preparado via MCP exige aprovação no ZapVoice.
+    Ligada, exige teto de contatos por disparo (e opcionalmente teto em 24h).
+    """
+    key = db.query(models.ApiKey).filter(
+        models.ApiKey.id == key_id,
+        models.ApiKey.client_id == client_id,
+        models.ApiKey.is_active == True,
+    ).first()
+    if not key:
+        raise HTTPException(status_code=404, detail="Chave de API não encontrada ou acesso negado")
+
+    if payload.auto_confirm:
+        if "disparos:criar" not in (key.scopes or []):
+            raise HTTPException(status_code=400, detail="A chave não tem o escopo 'disparos:criar'.")
+        if not payload.max_contacts:
+            raise HTTPException(status_code=400, detail="Informe o teto de contatos por disparo para ligar a confirmação automática.")
+        if payload.daily_max_contacts and payload.daily_max_contacts < payload.max_contacts:
+            raise HTTPException(status_code=400, detail="O teto em 24h deve ser maior ou igual ao teto por disparo.")
+
+    key.dispatch_auto_confirm = bool(payload.auto_confirm)
+    key.dispatch_max_contacts = payload.max_contacts
+    key.dispatch_daily_max_contacts = payload.daily_max_contacts
+    db.commit()
+    db.refresh(key)
+    logger.info(
+        f"⚙️ [API_KEY_DISPATCH] Chave {key.id} (cliente {client_id}): confirmação automática="
+        f"{key.dispatch_auto_confirm}, teto={key.dispatch_max_contacts}, teto24h={key.dispatch_daily_max_contacts} "
+        f"(usuário {current_user.id})"
+    )
+    return _serializar_chave(key)
+
+
+router.include_router(_mcp_dispatches.router)

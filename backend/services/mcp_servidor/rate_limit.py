@@ -54,6 +54,19 @@ def consumir(chave_id: str, escrita: bool) -> Tuple[bool, int]:
     return False, espera
 
 
+def consumir_disparo(chave_id: str) -> Tuple[bool, int]:
+    """Limite extra (MCP_RATE_LIMIT_DISPATCH) para preparar/confirmar disparos em massa."""
+    if not config.rate_limit_habilitado():
+        return True, 0
+    limiter = _obter_limiter()
+    item = parse(config.limite_disparos())
+    if limiter.hit(item, "mcp", "disparo", chave_id):
+        return True, 0
+    import time
+    stats = limiter.get_window_stats(item, "mcp", "disparo", chave_id)
+    return False, max(1, int(stats.reset_time - time.time()))
+
+
 def resetar() -> None:
     """Zera os contadores (usado nos testes)."""
     global _storage, _limiter

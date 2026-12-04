@@ -1,8 +1,8 @@
 """Ferramentas expostas pelo servidor MCP do ZapVoice, agrupadas por domínio."""
-from . import conversas, contatos, templates, disparos, funis, webhooks, financeiro, waba, crm
+from . import conversas, contatos, templates, disparos, disparos_criar, funis, webhooks, financeiro, waba, crm
 
 # Ordem de registro = ordem exibida em tools/list
-MODULOS = [conversas, contatos, templates, disparos, funis, webhooks, financeiro, waba, crm]
+MODULOS = [conversas, contatos, templates, disparos, disparos_criar, funis, webhooks, financeiro, waba, crm]
 
 
 def todas_ferramentas() -> list:

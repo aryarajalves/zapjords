@@ -11,6 +11,7 @@ import hashlib
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
+from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
 from core.logger import setup_logger
@@ -116,3 +117,15 @@ def validar_api_key(
         registrar_ultimo_uso(db, api_key)
 
     return api_key
+
+
+def exigir_sessao_de_usuario(request: Request) -> None:
+    """
+    Dependência FastAPI: recusa chamadas autenticadas por chave de API (zv_live_).
+    Usada em ações que só um usuário logado pode fazer (aprovar disparos criados via
+    MCP, ligar a confirmação automática), para que nenhuma chave aprove a si mesma.
+    """
+    auth = request.headers.get("authorization") or ""
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if token.startswith("zv_live_") or request.headers.get("x-api-key"):
+        raise HTTPException(status_code=403, detail="Esta ação exige login de usuário no ZapVoice (chaves de API não são aceitas).")

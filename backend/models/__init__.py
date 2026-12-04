@@ -28,7 +28,7 @@ from .trigger import (
     HotLead
 )
 from .uploaded_media import UploadedMedia
-from .api_key import ApiKey, ApiKeyUsageLog
+from .api_key import ApiKey, ApiKeyUsageLog, McpDispatchDraft
 from .chat_label import ChatLabel
 from .checkout_presell import CheckoutConfig, CheckoutLead
 from .capture_page import CapturePageConfig, CapturePageLead
@@ -100,7 +100,7 @@ __all__ = [
     "HotLead",
     "UploadedMedia",
     "ApiKey",
-    "ApiKeyUsageLog",
+    "ApiKeyUsageLog", "McpDispatchDraft",
     "ChatLabel",
     "CheckoutConfig",
     "CheckoutLead",
