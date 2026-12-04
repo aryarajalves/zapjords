@@ -2,10 +2,11 @@ import React from 'react';
 import { FiAlertTriangle } from 'react-icons/fi';
 import { groupScopes } from './mcpAccessUtils';
 
-// Escopos em grade compacta por área; aviso de LGPD quando conversas:ler (sensível) é marcado
+// Escopos em grade compacta por área; avisos de LGPD (sensível) e de custo (disparos) quando marcados
 const McpScopeSelector = ({ catalog, selected, onToggle, disabled }) => {
     const groups = groupScopes(catalog);
     const hasSensitiveSelected = catalog.some((s) => s.sensivel && selected.includes(s.escopo));
+    const hasCostSelected = catalog.some((s) => s.custo && selected.includes(s.escopo));
 
     return (
         <div className="space-y-3">
@@ -40,6 +41,7 @@ const McpScopeSelector = ({ catalog, selected, onToggle, disabled }) => {
                                             <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{scope.escopo}</span>
                                             {scope.escrita && <span className="text-[9px] font-bold uppercase px-1 rounded bg-amber-500/15 text-amber-500">escrita</span>}
                                             {scope.sensivel && <span className="text-[9px] font-bold uppercase px-1 rounded bg-red-500/15 text-red-500">LGPD</span>}
+                                            {scope.custo && <span className="text-[9px] font-bold uppercase px-1 rounded bg-orange-500/15 text-orange-500">custo</span>}
                                         </span>
                                         <span className="block text-[11px] text-gray-500 dark:text-gray-400 truncate">{scope.descricao}</span>
                                     </span>
@@ -55,6 +57,15 @@ const McpScopeSelector = ({ catalog, selected, onToggle, disabled }) => {
                     <span>
                         O escopo <strong>conversas:ler</strong> libera o conteúdo das conversas (dados pessoais protegidos pela LGPD).
                         Conceda apenas a integrações confiáveis e com finalidade definida.
+                    </span>
+                </div>
+            )}
+            {hasCostSelected && (
+                <div role="alert" data-testid="mcp-cost-warning" className="flex gap-2 bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-xl p-3 text-xs">
+                    <FiAlertTriangle className="flex-shrink-0 mt-0.5" />
+                    <span>
+                        O escopo <strong>disparos:criar</strong> permite preparar disparos em massa, que geram custo na Meta.
+                        Por padrão nada é enviado sem a sua aprovação na aba Aprovações.
                     </span>
                 </div>
             )}

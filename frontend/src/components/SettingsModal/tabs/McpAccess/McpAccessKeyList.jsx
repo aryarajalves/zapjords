@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import { FiKey, FiTrash2 } from 'react-icons/fi';
 import { formatDateTime } from './mcpAccessUtils';
+import McpKeyDispatchSettings from './McpKeyDispatchSettings';
 
 // Situação da chave para exibição (ativa, expirada ou revogada)
 const keyStatus = (key) => {
@@ -11,7 +12,7 @@ const keyStatus = (key) => {
 };
 
 // Lista de chaves MCP com escopos, validade, último uso e revogação (com confirmação)
-const McpAccessKeyList = ({ keys, loading, revokingId, onRevoke }) => {
+const McpAccessKeyList = ({ keys, loading, revokingId, onRevoke, savingDispatchId, onSaveDispatch }) => {
     const [keyToRevoke, setKeyToRevoke] = useState(null);
 
     const confirmRevoke = async () => {
@@ -68,6 +69,9 @@ const McpAccessKeyList = ({ keys, loading, revokingId, onRevoke }) => {
                                     <span>Validade: {key.expires_at ? formatDateTime(key.expires_at) : 'Sem expiração'}</span>
                                     <span>Último uso: {key.last_used_at ? formatDateTime(key.last_used_at) : 'Nunca usada'}</span>
                                 </div>
+                                {usable && onSaveDispatch && (key.scopes || []).includes('disparos:criar') && (
+                                    <McpKeyDispatchSettings apiKey={key} saving={savingDispatchId === key.id} onSave={onSaveDispatch} />
+                                )}
                             </li>
                         );
                     })}

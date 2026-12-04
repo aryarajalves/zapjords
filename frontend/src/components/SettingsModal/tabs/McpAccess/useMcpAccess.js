@@ -11,6 +11,7 @@ const useMcpAccess = ({ user, activeClient }) => {
     const [creating, setCreating] = useState(false);
     const [revokingId, setRevokingId] = useState(null);
     const [createdKey, setCreatedKey] = useState(null);
+    const [savingDispatchId, setSavingDispatchId] = useState(null);
 
     const clientId = activeClient?.id || user?.client_id || '';
 
@@ -92,9 +93,28 @@ const useMcpAccess = ({ user, activeClient }) => {
         }
     };
 
+    // Opção B: confirmação automática de disparos via MCP (por chave)
+    const saveDispatchSettings = async (key, settings) => {
+        setSavingDispatchId(key.id);
+        try {
+            const updated = await request(`/api-keys/${key.id}/dispatch-settings`, {
+                method: 'PATCH',
+                body: JSON.stringify(settings),
+            });
+            setKeys((prev) => prev.map((k) => (k.id === key.id ? { ...k, ...updated } : k)));
+            toast.success(settings.auto_confirm ? 'Confirmação automática ligada.' : 'Confirmação automática desligada.');
+            return true;
+        } catch (err) {
+            toast.error(err.message || 'Erro ao salvar a configuração de disparos.');
+            return false;
+        } finally {
+            setSavingDispatchId(null);
+        }
+    };
+
     return {
-        catalog, keys, usage, loading, creating, revokingId, createdKey,
-        setCreatedKey, createKey, revokeKey, reload: loadAll,
+        catalog, keys, usage, loading, creating, revokingId, createdKey, savingDispatchId,
+        setCreatedKey, createKey, revokeKey, saveDispatchSettings, reload: loadAll,
     };
 };
 
