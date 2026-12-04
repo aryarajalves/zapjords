@@ -3,7 +3,7 @@ import { FiCopy, FiGlobe } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import { copyText } from './mcpAccessUtils';
 
-// Exibe a URL do servidor MCP do ZapVoice com botão de copiar
+// URL do servidor MCP do ZapVoice com botão de copiar
 const McpAccessUrlCard = ({ mcpUrl }) => {
     const handleCopy = async () => {
         if (await copyText(mcpUrl)) toast.success('URL do MCP copiada!');
@@ -11,17 +11,10 @@ const McpAccessUrlCard = ({ mcpUrl }) => {
     };
 
     return (
-        <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-4 space-y-3">
-            <div>
-                <h3 className="text-sm font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
-                    <FiGlobe /> Acesso via MCP (ZapVoice como servidor)
-                </h3>
-                <p className="text-xs text-gray-600 dark:text-gray-300 mt-1 leading-relaxed">
-                    Permita que outras IAs e sistemas (Claude, Cursor, agentes próprios) consultem o ZapVoice pelo
-                    protocolo MCP. Cada chave só acessa os escopos marcados e apenas os dados desta empresa.
-                    Nenhuma ferramenta envia mensagens para contatos.
-                </p>
-            </div>
+        <div className="space-y-2">
+            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-2">
+                <FiGlobe className="text-indigo-500" /> URL do servidor
+            </h4>
             <div className="flex items-center gap-2 bg-white dark:bg-[#1a2234] border border-indigo-500/20 p-2.5 rounded-xl font-mono text-xs text-gray-800 dark:text-white">
                 <span data-testid="mcp-url" className="flex-1 break-all select-all">{mcpUrl}</span>
                 <button
@@ -34,6 +27,9 @@ const McpAccessUrlCard = ({ mcpUrl }) => {
                     <FiCopy size={16} />
                 </button>
             </div>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                Transporte Streamable HTTP. Autenticação pelo cabeçalho <span className="font-mono">Authorization: Bearer zv_live_...</span> com uma chave MCP.
+            </p>
         </div>
     );
 };

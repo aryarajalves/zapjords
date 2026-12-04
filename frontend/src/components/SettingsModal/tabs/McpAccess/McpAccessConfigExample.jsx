@@ -24,7 +24,7 @@ const McpAccessConfigExample = ({ mcpUrl }) => {
             </div>
             <pre data-testid="mcp-config-example" className="bg-gray-900 text-gray-100 text-xs rounded-2xl p-4 overflow-x-auto">{example}</pre>
             <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                Substitua <span className="font-mono">zv_live_SUA_CHAVE_AQUI</span> pela chave MCP criada acima. Transporte: Streamable HTTP.
+                Substitua <span className="font-mono">zv_live_SUA_CHAVE_AQUI</span> pela chave MCP criada na aba <strong>Chaves</strong>.
             </p>
         </div>
     );

@@ -2,35 +2,50 @@ import React from 'react';
 import { FiAlertTriangle } from 'react-icons/fi';
 import { groupScopes } from './mcpAccessUtils';
 
-// Checkboxes de escopos agrupados por área, com aviso nos escopos sensíveis (LGPD)
+// Escopos em grade compacta por área; aviso de LGPD quando conversas:ler (sensível) é marcado
 const McpScopeSelector = ({ catalog, selected, onToggle, disabled }) => {
     const groups = groupScopes(catalog);
     const hasSensitiveSelected = catalog.some((s) => s.sensivel && selected.includes(s.escopo));
 
     return (
         <div className="space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Escopos</span>
+                <span className="text-[11px] text-gray-400">{selected.length} de {catalog.length} selecionados</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {groups.map((group) => (
-                    <fieldset key={group.name} className="border border-gray-100 dark:border-white/5 rounded-xl p-3 space-y-2">
-                        <legend className="px-1 text-[11px] font-bold uppercase text-gray-400">{group.name}</legend>
-                        {group.scopes.map((scope) => (
-                            <label key={scope.escopo} className="flex items-start gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    className="mt-0.5 accent-indigo-600"
-                                    checked={selected.includes(scope.escopo)}
-                                    onChange={() => onToggle(scope.escopo)}
-                                    disabled={disabled}
-                                    aria-label={scope.escopo}
-                                />
-                                <span>
-                                    <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{scope.escopo}</span>
-                                    {scope.escrita && <span className="ml-1 text-[10px] font-bold text-amber-500">(escrita)</span>}
-                                    {scope.sensivel && <span className="ml-1 text-[10px] font-bold text-red-500">(sensível)</span>}
-                                    <span className="block text-gray-500 dark:text-gray-400">{scope.descricao}</span>
-                                </span>
-                            </label>
-                        ))}
+                    <fieldset key={group.name} className="min-w-0 border border-gray-100 dark:border-white/5 bg-white/60 dark:bg-white/[0.02] rounded-xl p-2.5 space-y-1">
+                        <legend className="sr-only">{group.name}</legend>
+                        <div aria-hidden="true" className="text-[10px] font-bold uppercase tracking-wide text-gray-400 px-1">{group.name}</div>
+                        {group.scopes.map((scope) => {
+                            const checked = selected.includes(scope.escopo);
+                            return (
+                                <label
+                                    key={scope.escopo}
+                                    title={scope.descricao}
+                                    className={`flex items-start gap-2 min-w-0 px-1.5 py-1 rounded-lg text-xs cursor-pointer transition-colors
+                                        ${checked ? 'bg-indigo-500/10' : 'hover:bg-gray-100 dark:hover:bg-white/5'}`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        className="mt-0.5 accent-indigo-600"
+                                        checked={checked}
+                                        onChange={() => onToggle(scope.escopo)}
+                                        disabled={disabled}
+                                        aria-label={scope.escopo}
+                                    />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="flex items-center gap-1 flex-wrap">
+                                            <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{scope.escopo}</span>
+                                            {scope.escrita && <span className="text-[9px] font-bold uppercase px-1 rounded bg-amber-500/15 text-amber-500">escrita</span>}
+                                            {scope.sensivel && <span className="text-[9px] font-bold uppercase px-1 rounded bg-red-500/15 text-red-500">LGPD</span>}
+                                        </span>
+                                        <span className="block text-[11px] text-gray-500 dark:text-gray-400 truncate">{scope.descricao}</span>
+                                    </span>
+                                </label>
+                            );
+                        })}
                     </fieldset>
                 ))}
             </div>

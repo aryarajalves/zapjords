@@ -55,17 +55,77 @@ describe('McpAccessPanel', () => {
     localStorage.setItem('token', 'fake-jwt');
   });
 
-  it('lista chaves e uso, avisa sobre escopo sensível e mostra a chave criada uma vez', async () => {
+  it('organiza em sub-abas: conexão, chaves e registro de uso', async () => {
+    globalThis.fetch = mockFetch();
+    render(<McpAccessPanel user={{ id: 1, client_id: 3 }} activeClient={{ id: 3 }} />);
+
+    // Aba inicial: Conexão (URL + exemplo de configuração)
+    expect(screen.getByRole('tab', { name: /Conexão/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('mcp-url').textContent).toMatch(/\/mcp$/);
+    expect(screen.getByTestId('mcp-config-example').textContent).toContain('zv_live_SUA_CHAVE_AQUI');
+    expect(screen.queryByLabelText('Nome da chave MCP')).not.toBeInTheDocument();
+
+    // Aba Registro de uso
+    fireEvent.click(screen.getByRole('tab', { name: /Registro de uso/ }));
+    expect(await screen.findByText('listar_contatos')).toBeInTheDocument();
+    expect(screen.queryByTestId('mcp-url')).not.toBeInTheDocument();
+
+    // Aba Chaves
+    fireEvent.click(screen.getByRole('tab', { name: /Chaves/ }));
+    expect(screen.getByText('Agente IA', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Nome da chave MCP')).toBeInTheDocument();
+  });
+
+  it('dropdown de validade customizado abre, navega por teclado e fecha com Esc e clique fora', async () => {
     const fetchMock = mockFetch();
     globalThis.fetch = fetchMock;
     render(<McpAccessPanel user={{ id: 1, client_id: 3 }} activeClient={{ id: 3 }} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Chaves/ }));
+
+    const trigger = screen.getByRole('button', { name: 'Validade da chave' });
+    expect(trigger).toHaveTextContent('90 dias');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    // Abre pelo teclado e escolhe a próxima opção (180 dias)
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /90 dias/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger).toHaveTextContent('180 dias');
+
+    // Esc fecha sem alterar
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    // Clique fora fecha
+    fireEvent.click(trigger);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    // Clique numa opção
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: /Sem expiração/ }));
+    expect(trigger).toHaveTextContent('Sem expiração');
+
+    // A validade escolhida vai no payload (sem expiração = sem expires_in_days)
+    fireEvent.click(await screen.findByLabelText('contatos:ler'));
+    fireEvent.change(screen.getByLabelText('Nome da chave MCP'), { target: { value: 'Nova' } });
+    fireEvent.click(screen.getByRole('button', { name: /Criar chave MCP/ }));
+    await screen.findByTestId('mcp-created-key');
+    const post = fetchMock.mock.calls.find(([u, o]) => String(u).endsWith('/api-keys') && o?.method === 'POST');
+    expect(JSON.parse(post[1].body)).toEqual({ name: 'Nova', scopes: ['contatos:ler'] });
+  });
+
+  it('cria chave com aviso de escopo sensível e mostra a chave uma única vez', async () => {
+    const fetchMock = mockFetch();
+    globalThis.fetch = fetchMock;
+    render(<McpAccessPanel user={{ id: 1, client_id: 3 }} activeClient={{ id: 3 }} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Chaves/ }));
 
     expect(await screen.findByText('Agente IA', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText('listar_contatos')).toBeInTheDocument();
-    expect(screen.getByTestId('mcp-url').textContent).toMatch(/\/mcp$/);
-    expect(screen.getByTestId('mcp-config-example').textContent).toContain('zv_live_SUA_CHAVE_AQUI');
-
-    // Sem escopo sensível marcado: sem aviso LGPD
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('conversas:ler'));
     expect(screen.getByRole('alert').textContent).toContain('LGPD');
@@ -75,8 +135,7 @@ describe('McpAccessPanel', () => {
 
     expect(await screen.findByTestId('mcp-created-key')).toHaveTextContent('zv_live_chave_de_teste');
     const post = fetchMock.mock.calls.find(([u, o]) => String(u).endsWith('/api-keys') && o?.method === 'POST');
-    const body = JSON.parse(post[1].body);
-    expect(body).toEqual({ name: 'Nova', scopes: ['conversas:ler'], expires_in_days: 90 });
+    expect(JSON.parse(post[1].body)).toEqual({ name: 'Nova', scopes: ['conversas:ler'], expires_in_days: 90 });
     expect(post[1].headers['X-Client-ID']).toBe('3');
 
     fireEvent.click(screen.getByText('Já copiei, ocultar'));
@@ -87,6 +146,7 @@ describe('McpAccessPanel', () => {
     const fetchMock = mockFetch();
     globalThis.fetch = fetchMock;
     render(<McpAccessPanel user={{ id: 1, client_id: 3 }} activeClient={{ id: 3 }} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Chaves/ }));
 
     fireEvent.click(await screen.findByLabelText('Revogar chave Agente IA'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FiPlus, FiAlertTriangle, FiCopy } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import McpScopeSelector from './McpScopeSelector';
+import McpSelect from './McpSelect';
 import { EXPIRATION_OPTIONS, copyText } from './mcpAccessUtils';
 
 // Formulário de criação de chave MCP + caixa de exibição única da chave criada
@@ -51,17 +52,14 @@ const McpAccessKeyForm = ({ catalog, creating, createdKey, onCreate, onDismissCr
                         aria-label="Nome da chave MCP"
                         className="flex-1 p-2.5 border border-gray-200 dark:border-white/10 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none bg-white dark:bg-[#1f2937]/50 text-gray-900 dark:text-white placeholder:text-gray-400 text-sm"
                     />
-                    <select
+                    <McpSelect
                         value={expiresInDays}
-                        onChange={(e) => setExpiresInDays(e.target.value)}
+                        options={EXPIRATION_OPTIONS}
+                        onChange={setExpiresInDays}
                         disabled={creating}
-                        aria-label="Validade da chave"
-                        className="p-2.5 border border-gray-200 dark:border-white/10 rounded-xl bg-white dark:bg-[#1f2937]/50 text-gray-900 dark:text-white text-sm"
-                    >
-                        {EXPIRATION_OPTIONS.map((opt) => (
-                            <option key={opt.label} value={opt.value}>{opt.label}</option>
-                        ))}
-                    </select>
+                        ariaLabel="Validade da chave"
+                        className="sm:w-44"
+                    />
                 </div>
                 <McpScopeSelector catalog={catalog} selected={scopes} onToggle={toggleScope} disabled={creating} />
                 <div className="flex justify-end">
