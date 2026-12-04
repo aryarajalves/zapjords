@@ -158,4 +158,46 @@ describe('McpAccessPanel', () => {
       expect(call?.[1]?.method).toBe('POST');
     });
   });
+
+  it('dentro do <form> das Configurações, criar chave chama a API e não submete o formulário externo', async () => {
+    const fetchMock = mockFetch();
+    globalThis.fetch = fetchMock;
+    const outerSubmit = vi.fn((e) => e.preventDefault());
+    render(
+      <form onSubmit={outerSubmit}>
+        <McpAccessPanel user={{ id: 1, client_id: 3 }} activeClient={{ id: 3 }} />
+      </form>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Chaves/ }));
+
+    // Botão desabilitado explica o que falta
+    expect(screen.getByTestId('mcp-missing-hint')).toHaveTextContent('o nome da chave e ao menos um escopo');
+    fireEvent.click(await screen.findByLabelText('contatos:ler'));
+    expect(screen.getByTestId('mcp-missing-hint')).toHaveTextContent('o nome da chave');
+    expect(screen.getByText('Nome da chave *')).toBeInTheDocument();
+
+    const input = screen.getByLabelText('Nome da chave MCP');
+    fireEvent.change(input, { target: { value: 'Pelo botão' } });
+    expect(screen.queryByTestId('mcp-missing-hint')).not.toBeInTheDocument();
+
+    const createButton = screen.getByRole('button', { name: /Criar chave MCP/ });
+    expect(createButton).toHaveAttribute('type', 'button');
+    // Nenhum <form> aninhado dentro da seção
+    expect(input.closest('form').parentElement.closest('form')).toBeNull();
+    fireEvent.click(createButton);
+
+    await screen.findByTestId('mcp-created-key');
+    const posts = fetchMock.mock.calls.filter(([u, o]) => String(u).endsWith('/api-keys') && o?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(outerSubmit).not.toHaveBeenCalled();
+
+    // Enter no campo de nome também cria, sem submeter o formulário externo
+    fireEvent.click(screen.getByLabelText('contatos:ler'));
+    fireEvent.change(screen.getByLabelText('Nome da chave MCP'), { target: { value: 'Pelo Enter' } });
+    fireEvent.keyDown(screen.getByLabelText('Nome da chave MCP'), { key: 'Enter' });
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([u, o]) => String(u).endsWith('/api-keys') && o?.method === 'POST')).toHaveLength(2);
+    });
+    expect(outerSubmit).not.toHaveBeenCalled();
+  });
 });
