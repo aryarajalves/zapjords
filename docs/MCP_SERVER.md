@@ -146,9 +146,9 @@ Fluxo seguro em duas etapas — a IA nunca envia direto:
    - **Opção A — aprovação humana (padrão):** em **Configurações → MCP → Acesso via MCP → Aprovações**
      aparecem os pendentes com chave, template, total, excluídos, custo, amostras, agendamento e validade.
      **Aprovar** pede confirmação com quantidade e custo; **Rejeitar** aceita motivo opcional (a IA vê).
-   - **Opção B — confirmação automática (desligada por padrão):** em **Acesso via MCP → Chaves**, na chave
-     com `disparos:criar`, ligue *Confirmação automática de disparos* e informe o **teto por disparo**
-     (obrigatório) e, se quiser, o **teto em 24h**. A partir daí `preparar_disparo` devolve um código e a
+   - **Opção B — confirmação automática (desligada por padrão):** em **Acesso via MCP → Chaves**, clique no
+     lápis (Editar) da chave com `disparos:criar`, ligue *Confirmação automática de disparos* e informe o
+     **teto por disparo** (obrigatório) e, se quiser, o **teto em 24h**. A partir daí `preparar_disparo` devolve um código e a
      IA pode chamar `confirmar_disparo`. Acima do teto, o rascunho continua precisando de aprovação humana.
 
 Regras: na aprovação/confirmação o público é **revalidado** (bloqueios/repouso novos saem; se crescer, é recusado);
@@ -191,6 +191,7 @@ claude mcp add --transport http zapvoice https://SEU_DOMINIO/mcp --header "Autho
 | POST | `/api/api-keys` | Cria chave (`name`, `scopes`, `expires_in_days` 1–365). |
 | POST | `/api/api-keys/{id}/revoke` | Revoga (lógico). `DELETE /api/api-keys/{id}` faz o mesmo. |
 | GET | `/api/api-keys/usage?key_id=&limit=` | Log de uso recente (máx. 200). |
+| PATCH | `/api/api-keys/{id}` | Edita chave MCP sem trocar o token: `name`, `scopes` (lista completa, mínimo 1), `expires_in_days` (nova validade a partir de agora) ou `remove_expiration`, e `dispatch` (opção B). |
 | PATCH | `/api/api-keys/{id}/dispatch-settings` | Opção B da chave: `auto_confirm`, `max_contacts` (obrigatório ao ligar), `daily_max_contacts`. |
 | GET | `/api/api-keys/mcp/dispatches?status=` | Rascunhos de disparo (padrão `pending_approval`; `all` para todos). |
 | GET | `/api/api-keys/mcp/dispatches/pending-count` | Quantidade aguardando aprovação (badge da aba). |
@@ -200,10 +201,26 @@ claude mcp add --transport http zapvoice https://SEU_DOMINIO/mcp --header "Autho
 Esses endpoints exigem sessão de usuário (JWT): chaves `zv_live_` recebem 403, para nenhuma chave aprovar o próprio disparo
 nem mudar seus tetos. Criar chave MCP também exige JWT.
 
+### Edição de chave MCP
+
+- No painel: **Acesso via MCP → Chaves → lápis** abre o editor no próprio card (nome, escopos, validade e opção B).
+- O token não muda e a mudança vale na próxima chamada ao `/mcp` (escopos são lidos do banco a cada requisição, sem cache).
+- Remover `disparos:criar` desliga a confirmação automática e limpa os tetos.
+- Chaves da API REST antigas (sem escopos) não podem virar chave MCP pela edição (400): crie uma chave MCP nova.
+- A validade só pode ser mantida, renovada a partir de hoje (30/90/180/365 dias) ou removida — nunca no passado. Renovar reativa uma chave expirada.
+- Cada edição gera uma linha `painel:editar_chave` no registro de uso, com quem alterou e o que mudou (escopos antes/depois, nome, validade, opção B) em `api_key_usage_logs.detail`.
+
+### Textos dos escopos (tooltip)
+
+O catálogo `GET /api/api-keys/mcp/scopes` (fonte única: `backend/core/mcp_scopes.py`) traz, por escopo, `nome`,
+`detalhe` (explicação simples), `ferramentas` liberadas e `avisos`. O painel mostra isso num tooltip ao passar o
+mouse ou focar com o teclado as etiquetas de escopo da chave e a grade de escopos. Um teste confere que a lista
+`ferramentas` bate com o escopo que cada ferramenta realmente exige.
+
 ## 🚀 Ativação
 
 1. Instalar dependências (`pip install -r backend/requirements.txt`) ou reconstruir as imagens `api`/`worker`.
-2. Banco: `alembic upgrade head` (revisões `0010_mcp_api_key_scopes` e `0011_mcp_dispatch_drafts`) — o `auto_migrate` do startup também cria as colunas/tabelas.
+2. Banco: `alembic upgrade head` (revisões `0010_mcp_api_key_scopes`, `0011_mcp_dispatch_drafts` e `0012_api_key_usage_detail`) — o `auto_migrate` do startup também cria as colunas/tabelas.
 3. Variáveis opcionais acima no `.env`.
 4. Se usar proxy reverso, encaminhar `/mcp` para a API (mesmo destino de `/api`).
 
