@@ -29,6 +29,7 @@ Este arquivo registra a estrutura atual do banco de dados e todas as alteraçõe
 - **`email_dispatches`**: Disparos em massa e newsletters com contadores de envio, aberturas, cliques e dados analíticos.
 - **`email_funnels`**: Funis automáticos de e-mail marketing (boas-vindas, nutrição, gatilhos por tag).
 - **`mcp_servers`**: Servidores MCP externos (Streamable HTTP) cadastrados por cliente para execução de ferramentas em automações.
+- **`api_key_usage_logs`**: Registro de uso das chaves MCP (ferramenta chamada, sucesso/erro, IP, duração) para auditoria.
 - **`mcp_presets`**: Presets (combos) salvos de ações MCP externas para execução rápida pelo Chat.
 - **`task_board_columns`**: Colunas do Quadro de Tarefas (Trello compartilhado) por cliente.
 - **`task_board_cards`**: Cards do Quadro de Tarefas com estimativa de tempo, prazo, cronômetro ao vivo, checklist, etiquetas e anexos.
@@ -41,6 +42,7 @@ Este arquivo registra a estrutura atual do banco de dados e todas as alteraçõe
 ## 🕒 Histórico de Migrações (Últimas Alterações)
 
 | Data | Alteração | Tabela | Colunas Adicionadas | Script de Migração |
+| 04/12/2026 | Servidor MCP do ZapVoice: escopos, validade, último uso e revogação nas chaves de API + log de uso | `api_keys`, `api_key_usage_logs` | `api_keys.scopes` (`JSON NULL`), `api_keys.expires_at` (`TIMESTAMP WITH TIME ZONE NULL`), `api_keys.last_used_at` (`TIMESTAMP WITH TIME ZONE NULL`), `api_keys.revoked_at` (`TIMESTAMP WITH TIME ZONE NULL`); tabela `api_key_usage_logs` (`id`, `api_key_id` FK CASCADE, `client_id` FK CASCADE, `tool`, `success`, `error`, `ip`, `duration_ms`, `created_at`) e índices `ix_api_key_usage_logs_key_created`, `ix_api_key_usage_logs_client_created` | `backend/alembic_migrations/versions/0010_add_mcp_api_key_scopes.py` (também aplicado pelo `auto_migrate` no startup) |
 | 02/12/2026 | Regras automáticas de etiquetagem e atribuição por mensagem recebida no Chat | `chat_auto_tag_rules` | Tabela completa (`id`, `client_id`, `name`, `keywords`, `match_type`, `trigger_scope`, `conversation_labels`, `contact_tags`, `assign_user_id`, `assign_only_if_unassigned`, `is_active`, `triggered_count`, `created_by_id`, `created_at`, `updated_at`) e índice `ix_chat_auto_tag_rules_client_active` | `backend/scripts/database/add_chat_auto_tag_rules_table.py` |
 | 02/12/2026 | Criação do Quadro de Tarefas (Trello compartilhado) com colunas, cards, cronômetro e comentários | `task_board_columns`, `task_board_cards`, `task_board_comments` | Tabelas completas (`task_board_columns`, `task_board_cards`, `task_board_comments`) e índices por `client_id` / `column_id` / `card_id` | `backend/scripts/database/add_task_board_tables.py` |
 | 02/12/2026 | Toggles visuais e funcionais de geração automática de convite em templates de E-mail | `email_templates` | `auto_create_invite` (`BOOLEAN DEFAULT TRUE`), `bussola_auto_create_invite` (`BOOLEAN DEFAULT TRUE`) | `backend/scripts/database/add_email_template_invite_toggles.py` |

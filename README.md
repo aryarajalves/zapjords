@@ -77,6 +77,11 @@ Visualização e controle de conversas diretamente no painel do ZapVoice:
 *   Geração e revogação de tokens de autenticação (`API Keys`) para garantir que apenas sistemas autorizados possam acionar webhooks públicos e rotas sensíveis do backend.
 *   **Auditoria e Guia de Segurança**: Consulte o arquivo [`SECURITY.md`](SECURITY.md) para o roadmap completo de blindagem, boas práticas ativas e diagnóstico de segurança da aplicação.
 
+### 5.1. Servidor MCP do ZapVoice (acesso por IAs externas)
+*   O ZapVoice também **serve** MCP (Model Context Protocol) em `https://SEU_DOMINIO/mcp` (Streamable HTTP), para que IAs e agentes (Claude, Cursor, sistemas próprios) consultem conversas, contatos, templates, disparos, funis, webhooks, financeiro, WABA e CRM.
+*   Acesso somente com **chave MCP** (`Authorization: Bearer zv_live_...`) criada em **Configurações → MCP → Acesso via MCP (ZapVoice como servidor)**, com escopos por área, validade, registro de uso e revogação. Nenhuma ferramenta envia mensagens para contatos.
+*   Documentação completa das ferramentas, escopos e limites: [`docs/MCP_SERVER.md`](docs/MCP_SERVER.md).
+
 ### 6. Integrações de Webhooks & Mapeamento de Contatos
 Integração nativa com as principais plataformas do mercado: **Hotmart, Kiwify, Eduzz (checkout Sun, Nutror, MyEduzz), Guru, Kirvano, Greenn, Cakto, Braip, Ticto, HeroSpark, Elementor, ZapGroup, YayForms, Checkout Jords (com suporte a criptomoedas NOWPayments/USDT Polygon) e Formulário Personalizado (parser inteligente de perguntas e respostas dinâmicas)**.
 *   **Mapeamento Completo de Status**: Mapeamento inteligente de eventos como Compra Aprovada, Pix Gerado, Boleto Impresso, Cartão Recusado, Carrinho Abandonado, Reembolso, Chargeback, Assinatura Ativa/Cancelada, Troca de Plano e Resposta de Formulário.
@@ -180,7 +185,7 @@ Content-Type: application/json
 3. Copie a chave gerada (ela só é exibida uma vez)
 4. Use no header: `Authorization: Bearer zv_live_...`
 
-> **Rate Limit:** 100 requisições por minuto por IP.
+> **Rate Limit:** 100 requisições por minuto por chave de API (requisições sem chave são limitadas por IP).
 
 ---
 
