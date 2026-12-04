@@ -63,3 +63,32 @@ export const copyText = async (text) => {
         return false;
     }
 };
+
+// ── Opção B (confirmação automática de disparos via MCP) ──
+
+// Valores do formulário a partir da chave (campos numéricos como texto)
+export const dispatchFormFromKey = (key) => ({
+    auto_confirm: Boolean(key?.dispatch_auto_confirm),
+    max_contacts: key?.dispatch_max_contacts ? String(key.dispatch_max_contacts) : '',
+    daily_max_contacts: key?.dispatch_daily_max_contacts ? String(key.dispatch_daily_max_contacts) : '',
+});
+
+// Problema que impede salvar (ou null)
+export const dispatchProblem = (value) => {
+    const max = Number(value.max_contacts) || 0;
+    const daily = Number(value.daily_max_contacts) || 0;
+    if (value.auto_confirm && max <= 0) return 'Informe o teto de contatos por disparo.';
+    if (value.auto_confirm && daily > 0 && daily < max) return 'O teto em 24h deve ser maior ou igual ao teto por disparo.';
+    return null;
+};
+
+// Payload da API (PATCH /api-keys/{id}, campo dispatch)
+export const dispatchPayload = (value) => {
+    const max = Number(value.max_contacts) || 0;
+    const daily = Number(value.daily_max_contacts) || 0;
+    return {
+        auto_confirm: Boolean(value.auto_confirm),
+        max_contacts: max > 0 ? max : null,
+        daily_max_contacts: daily > 0 ? daily : null,
+    };
+};

@@ -1,6 +1,7 @@
 import React from 'react';
 import { FiAlertTriangle } from 'react-icons/fi';
 import { groupScopes } from './mcpAccessUtils';
+import McpScopeTooltip from './McpScopeTooltip';
 
 // Escopos em grade compacta por área; avisos de LGPD (sensível) e de custo (disparos) quando marcados
 const McpScopeSelector = ({ catalog, selected, onToggle, disabled }) => {
@@ -22,9 +23,8 @@ const McpScopeSelector = ({ catalog, selected, onToggle, disabled }) => {
                         {group.scopes.map((scope) => {
                             const checked = selected.includes(scope.escopo);
                             return (
+                                <McpScopeTooltip key={scope.escopo} scope={scope} escopo={scope.escopo} className="block min-w-0">
                                 <label
-                                    key={scope.escopo}
-                                    title={scope.descricao}
                                     className={`flex items-start gap-2 min-w-0 px-1.5 py-1 rounded-lg text-xs cursor-pointer transition-colors
                                         ${checked ? 'bg-indigo-500/10' : 'hover:bg-gray-100 dark:hover:bg-white/5'}`}
                                 >
@@ -46,6 +46,7 @@ const McpScopeSelector = ({ catalog, selected, onToggle, disabled }) => {
                                         <span className="block text-[11px] text-gray-500 dark:text-gray-400 truncate">{scope.descricao}</span>
                                     </span>
                                 </label>
+                                </McpScopeTooltip>
                             );
                         })}
                     </fieldset>

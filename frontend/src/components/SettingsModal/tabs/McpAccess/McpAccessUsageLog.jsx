@@ -39,7 +39,10 @@ const McpAccessUsageLog = ({ usage, loading, onReload }) => (
                             <tr key={log.id}>
                                 <td className="p-2.5 whitespace-nowrap">{formatDateTime(log.created_at)}</td>
                                 <td className="p-2.5">{log.key_name || `#${log.key_id}`}</td>
-                                <td className="p-2.5 font-mono">{log.tool}</td>
+                                <td className="p-2.5">
+                                    <span className="font-mono">{log.tool === 'painel:editar_chave' ? 'Edição da chave (painel)' : log.tool}</span>
+                                    {log.detail && <div data-testid="usage-detail" className="text-[10px] text-gray-400 mt-0.5 max-w-md">{log.detail}</div>}
+                                </td>
                                 <td className="p-2.5">
                                     {log.success ? (
                                         <span className="text-green-600 dark:text-green-400 font-semibold">Sucesso</span>

@@ -11,7 +11,7 @@ const useMcpAccess = ({ user, activeClient }) => {
     const [creating, setCreating] = useState(false);
     const [revokingId, setRevokingId] = useState(null);
     const [createdKey, setCreatedKey] = useState(null);
-    const [savingDispatchId, setSavingDispatchId] = useState(null);
+    const [savingKeyId, setSavingKeyId] = useState(null);
 
     const clientId = activeClient?.id || user?.client_id || '';
 
@@ -93,28 +93,32 @@ const useMcpAccess = ({ user, activeClient }) => {
         }
     };
 
-    // Opção B: confirmação automática de disparos via MCP (por chave)
-    const saveDispatchSettings = async (key, settings) => {
-        setSavingDispatchId(key.id);
+    // Edição da chave (nome, escopos, validade e opção B). O token não muda.
+    const updateKey = async (key, changes) => {
+        setSavingKeyId(key.id);
         try {
-            const updated = await request(`/api-keys/${key.id}/dispatch-settings`, {
+            const updated = await request(`/api-keys/${key.id}`, {
                 method: 'PATCH',
-                body: JSON.stringify(settings),
+                body: JSON.stringify(changes),
             });
             setKeys((prev) => prev.map((k) => (k.id === key.id ? { ...k, ...updated } : k)));
-            toast.success(settings.auto_confirm ? 'Confirmação automática ligada.' : 'Confirmação automática desligada.');
+            toast.success('Chave MCP atualizada. As mudanças valem na próxima chamada.');
+            // A edição entra no registro de uso (auditoria)
+            request('/api-keys/usage?limit=50')
+                .then((data) => setUsage(Array.isArray(data) ? data : []))
+                .catch(() => {});
             return true;
         } catch (err) {
-            toast.error(err.message || 'Erro ao salvar a configuração de disparos.');
+            toast.error(err.message || 'Erro ao salvar a chave MCP.');
             return false;
         } finally {
-            setSavingDispatchId(null);
+            setSavingKeyId(null);
         }
     };
 
     return {
-        catalog, keys, usage, loading, creating, revokingId, createdKey, savingDispatchId,
-        setCreatedKey, createKey, revokeKey, saveDispatchSettings, reload: loadAll,
+        catalog, keys, usage, loading, creating, revokingId, createdKey, savingKeyId,
+        setCreatedKey, createKey, revokeKey, updateKey, reload: loadAll,
     };
 };
 

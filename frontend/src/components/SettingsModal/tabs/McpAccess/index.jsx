@@ -94,11 +94,12 @@ const McpAccessPanel = ({ user, activeClient }) => {
                         />
                         <McpAccessKeyList
                             keys={mcp.keys}
+                            catalog={mcp.catalog}
                             loading={mcp.loading}
                             revokingId={mcp.revokingId}
                             onRevoke={mcp.revokeKey}
-                            savingDispatchId={mcp.savingDispatchId}
-                            onSaveDispatch={mcp.saveDispatchSettings}
+                            savingKeyId={mcp.savingKeyId}
+                            onUpdate={mcp.updateKey}
                         />
                     </>
                 )}

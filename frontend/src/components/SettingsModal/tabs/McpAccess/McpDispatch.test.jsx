@@ -37,9 +37,9 @@ const setup = () => {
     if (u.includes('/mcp/dispatches/41/approve')) return { ok: true, json: async () => ({ ...DRAFT, status: 'approved', disparo_id: 900 }) };
     if (u.includes('/mcp/dispatches/41/reject')) return { ok: true, json: async () => ({ ...DRAFT, status: 'rejected' }) };
     if (u.includes('/mcp/dispatches')) return { ok: true, json: async () => [DRAFT] };
-    if (u.includes('/api-keys/7/dispatch-settings')) {
-      const body = JSON.parse(opts.body);
-      return { ok: true, json: async () => ({ ...KEY, dispatch_auto_confirm: body.auto_confirm, dispatch_max_contacts: body.max_contacts, dispatch_daily_max_contacts: body.daily_max_contacts }) };
+    if (u.endsWith('/api-keys/7') && opts.method === 'PATCH') {
+      const d = JSON.parse(opts.body).dispatch;
+      return { ok: true, json: async () => ({ ...KEY, dispatch_auto_confirm: d.auto_confirm, dispatch_max_contacts: d.max_contacts, dispatch_daily_max_contacts: d.daily_max_contacts }) };
     }
     if (u.includes('/api-keys?kind=mcp')) return { ok: true, json: async () => [KEY] };
     return { ok: true, json: async () => [] };
@@ -61,29 +61,31 @@ describe('Disparos via MCP', () => {
     expect(screen.getByTestId('mcp-cost-warning')).toBeInTheDocument();
   });
 
-  it('toggle da confirmação automática exige teto e salva via PATCH', async () => {
+  it('toggle da confirmação automática (no editor da chave) exige teto e salva via PATCH', async () => {
     const calls = setup();
     fireEvent.click(screen.getByRole('tab', { name: /Chaves/ }));
-    const toggle = await screen.findByRole('switch', { name: /Confirmação automática de disparos da chave Agente IA/ });
+    expect(await screen.findByTestId('dispatch-summary-7')).toHaveTextContent('aguardam aprovação');
+    fireEvent.click(screen.getByRole('button', { name: 'Editar chave Agente IA' }));
+
+    const toggle = screen.getByRole('switch', { name: /Confirmação automática de disparos da chave Agente IA/ });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     fireEvent.click(toggle);
     expect(screen.getByTestId('dispatch-settings-problem')).toHaveTextContent('Informe o teto');
-    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Salvar alterações' })).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText('Teto de contatos por disparo'), { target: { value: '200' } });
     fireEvent.change(screen.getByLabelText('Teto de contatos em 24 horas'), { target: { value: '100' } });
     expect(screen.getByTestId('dispatch-settings-problem')).toHaveTextContent('24h');
 
     fireEvent.change(screen.getByLabelText('Teto de contatos em 24 horas'), { target: { value: '1000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
 
     await waitFor(() => {
-      const patch = calls.find((c) => c.url.includes('/dispatch-settings'));
-      expect(patch?.method).toBe('PATCH');
-      expect(patch.body).toEqual({ auto_confirm: true, max_contacts: 200, daily_max_contacts: 1000 });
+      const patch = calls.find((c) => c.url.endsWith('/api-keys/7') && c.method === 'PATCH');
+      expect(patch?.body).toEqual({ dispatch: { auto_confirm: true, max_contacts: 200, daily_max_contacts: 1000 } });
     });
-    await waitFor(() => expect(screen.getByRole('switch', { name: /Agente IA/ })).toHaveAttribute('aria-checked', 'true'));
+    expect(await screen.findByTestId('dispatch-summary-7')).toHaveTextContent('até 200 contatos por disparo, 1000 em 24h');
   });
 
   it('aba Aprovações mostra o pendente e aprova após confirmação', async () => {
