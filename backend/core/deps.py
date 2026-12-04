@@ -37,18 +37,18 @@ async def get_current_user(request: Request, db: Session = Depends(get_db)):
         
     # Verificar se é uma API Key (zv_live_...)
     if token.startswith("zv_live_"):
-        import hashlib
-        token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
-        
-        from models import ApiKey
-        api_key_entry = db.query(ApiKey).filter(
-            ApiKey.token_hash == token_hash,
-            ApiKey.is_active == True
-        ).first()
-        
-        if not api_key_entry:
-            logger.error("Chave de API inválida ou inativa")
-            raise credentials_exception
+        # Validação centralizada: ativa, não expirada e não exclusiva do MCP.
+        # Também atualiza last_used_at (no máximo 1 escrita por minuto).
+        from core.api_key_auth import validar_api_key, ApiKeyInvalida
+        try:
+            api_key_entry = validar_api_key(db, token, contexto="rest")
+        except ApiKeyInvalida as e:
+            logger.error(f"Chave de API rejeitada: {e.motivo}")
+            raise HTTPException(
+                status_code=e.status_code,
+                detail=e.motivo,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
             
         user = db.query(User).filter(User.id == api_key_entry.user_id).first()
         if not user or not user.is_active:

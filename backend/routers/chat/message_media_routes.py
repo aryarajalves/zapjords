@@ -285,15 +285,14 @@ async def proxy_whatsapp_media(
 
     is_valid = False
     if token.startswith("zv_live_"):
-        import hashlib
-        from models.api_key import ApiKey
-        token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
-        api_key_entry = db.query(ApiKey).filter(
-            ApiKey.token_hash == token_hash,
-            ApiKey.is_active == True
-        ).first()
-        if api_key_entry:
-            is_valid = True
+        # Validação centralizada (ativa, não expirada) + a chave só acessa mídia do próprio cliente
+        from core.api_key_auth import validar_api_key, ApiKeyInvalida
+        try:
+            api_key_entry = validar_api_key(db, token, contexto="rest")
+            if api_key_entry.client_id == client_id:
+                is_valid = True
+        except ApiKeyInvalida:
+            is_valid = False
     else:
         try:
             payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])

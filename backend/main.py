@@ -375,6 +375,18 @@ app.include_router(mcp_presets.router, prefix="/api", tags=["MCP Presets"])
 app.include_router(task_board.router, prefix="/api", tags=["Task Board"])
 app.include_router(chat_auto_tag_rules.router, prefix="/api", tags=["Chat Auto Tag Rules"])
 
+# --- Servidor MCP do ZapVoice (o ZapVoice SERVE MCP para outros sistemas/IAs) ---
+# Autenticado por chave de API com escopos (Authorization: Bearer zv_live_...).
+# Registrado antes da rota coringa do SPA para não ser capturado por ela.
+# Se o pacote 'mcp' não estiver instalado (ambiente local antigo), a API sobe sem o /mcp.
+try:
+    from services.mcp_servidor import obter_app_mcp
+    app.add_route("/mcp", obter_app_mcp(), methods=["GET", "POST", "DELETE"], include_in_schema=False)
+    app.add_route("/mcp/", obter_app_mcp(), methods=["GET", "POST", "DELETE"], include_in_schema=False)
+except ImportError as e_mcp:
+    obter_app_mcp = None
+    logger.warning(f"⚠️ [MCP] Servidor MCP desativado: dependência ausente ({e_mcp}). Rode pip install -r requirements.txt")
+
 # --- Fim dos Webhooks ---
 
 
@@ -446,6 +458,13 @@ async def startup_event():
     except Exception as e:
         logger.error(f"❌ Erro ao verificar schema: {e}")
 
+    # Inicia o servidor MCP do ZapVoice (/mcp)
+    if obter_app_mcp:
+        try:
+            await obter_app_mcp().iniciar()
+        except Exception as e:
+            logger.error(f"❌ Erro ao iniciar o servidor MCP: {e}")
+
     # Seed Super Admin (Com Retry para aguardar o banco se necessário)
     try:
         # Usamos wait_for para garantir que o seed não trave o boot da API indefinidamente
@@ -514,6 +533,17 @@ async def startup_event():
 
     # Fim do startup
     logger.info("✅ Startup finalizado. Servidor pronto!")
+
+@app.on_event("shutdown")
+async def shutdown_mcp():
+    """Encerra o session manager do servidor MCP."""
+    if not obter_app_mcp:
+        return
+    try:
+        await obter_app_mcp().finalizar()
+    except Exception as e:
+        logger.error(f"❌ Erro ao encerrar o servidor MCP: {e}")
+
 
 def run_migrations():
     """Garante que todas as tabelas e colunas necessárias existam no banco."""

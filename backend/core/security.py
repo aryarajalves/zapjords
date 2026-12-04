@@ -68,6 +68,11 @@ def get_rate_limit_key(request: Request) -> str:
         if not token:
             token = request.headers.get("X-API-Key", "")
 
+        # API Keys (zv_live_...) não são JWT: a chave do limite é o hash da própria key,
+        # assim cada integração tem seu limite isolado (e não cai no IP compartilhado do proxy).
+        if token and token.startswith("zv_live_"):
+            return f"apikey:{hashlib.sha256(token.encode('utf-8')).hexdigest()[:32]}"
+
         if token:
             _secret = os.getenv("SECRET_KEY", "").strip('"').strip("'").strip()
             payload = jwt.decode(token, _secret, algorithms=["HS256"])

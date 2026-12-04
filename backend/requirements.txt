@@ -88,6 +88,22 @@ urllib3==2.8.0           # Cliente HTTP de baixo nível (dependência do boto3) 
 wrapt==2.0.1             # Decoradores avançados (dependência interna)
 yarl==1.22.0             # Manipulação de URLs (dependência do aio-pika)
 
+# === SERVIDOR MCP (ZapVoice como servidor MCP em /mcp) ===
+mcp==2.3.0               # SDK oficial do Model Context Protocol — expõe as ferramentas do ZapVoice para IAs externas
+mcp-types==2.3.0         # Tipos do protocolo MCP (dependência do mcp)
+sse-starlette==3.7.1     # Respostas SSE sobre Starlette (dependência do transporte Streamable HTTP do mcp)
+httpx2==2.18.0           # Cliente HTTP usado internamente pelo SDK mcp
+httpcore2==2.18.0        # Motor HTTP do httpx2 (dependência interna)
+truststore==0.10.5       # Usa os certificados do sistema operacional (dependência do httpx2)
+PyJWT==2.15.1            # Tokens JWT (dependência do SDK mcp; o ZapVoice segue usando python-jose)
+jsonschema==4.26.0       # Validação de JSON Schema das ferramentas MCP (dependência do mcp)
+jsonschema-specifications==2025.9.1 # Metaesquemas do jsonschema (dependência interna)
+referencing==0.37.0      # Resolução de $ref do jsonschema (dependência interna)
+rpds-py==2026.9.1        # Estruturas persistentes usadas pelo referencing (dependência interna)
+attrs==25.4.0            # Classes declarativas (dependência do jsonschema)
+opentelemetry-api==1.46.0 # API de telemetria exigida pelo SDK mcp (sem exportador configurado)
+pywin32==312; sys_platform == "win32" # Somente no Windows (dependência do mcp); ignorado no Docker/Linux
+
 # === FERRAMENTAS DE TESTE E SEGURANÇA ===
 pytest==9.1.1            # Framework de testes automatizados
 pytest-asyncio==1.3.0    # Suporte a testes assíncronos com pytest

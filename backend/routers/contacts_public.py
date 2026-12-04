@@ -78,19 +78,12 @@ def get_client_by_api_key(
             detail="API Key inválida."
         )
 
-    # Calcula o hash SHA256 do token bruto para comparar com o banco
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-
-    api_key = db.query(models.ApiKey).filter(
-        models.ApiKey.token_hash == token_hash,
-        models.ApiKey.is_active == True
-    ).first()
-
-    if not api_key:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="API Key inválida ou revogada."
-        )
+    # Validação centralizada: ativa, não expirada e não exclusiva do servidor MCP
+    from core.api_key_auth import validar_api_key, ApiKeyInvalida
+    try:
+        api_key = validar_api_key(db, raw_token, contexto="rest")
+    except ApiKeyInvalida as e:
+        raise HTTPException(status_code=e.status_code, detail=e.motivo)
 
     return api_key.client_id
 
