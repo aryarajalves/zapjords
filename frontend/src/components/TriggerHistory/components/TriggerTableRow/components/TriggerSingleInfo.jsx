@@ -14,6 +14,15 @@ export default function TriggerSingleInfo({
           {triggerWithActions.event_type?.replace('_', ' ') || 'WEBHOOK'}:
         </span>
         {triggerWithActions.funnel?.name || <span className="text-gray-400 italic">Funil Apagado</span>}
+        {triggerWithActions.is_mock && (
+          <span
+            className="text-[10px] bg-amber-500/15 text-amber-500 dark:text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider flex items-center gap-1"
+            title="Disparo simulado via Mock da Meta (sem envio real e sem custo)"
+            data-testid="trigger-mock-badge"
+          >
+            🧪 Mock (Teste)
+          </span>
+        )}
         <span className="text-[10px] bg-slate-105/10 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1" title="Delay entre envios">
           ⏱️ {triggerWithActions.delay_seconds ?? 5}s
         </span>

@@ -22,6 +22,7 @@ export const handleWebSocketMessage = (payload, activeClient, setTriggers, setCh
                     total_memory_sent: d.memory_sent !== undefined ? d.memory_sent : (d.total_memory_sent !== undefined ? d.total_memory_sent : t.total_memory_sent),
                     total_paid_templates: d.total_paid_templates !== undefined ? d.total_paid_templates : t.total_paid_templates,
                     queue_count: d.queue_count !== undefined ? d.queue_count : t.queue_count,
+                    retrying_count: d.retrying_count !== undefined ? d.retrying_count : t.retrying_count,
                 };
             }
             return t;

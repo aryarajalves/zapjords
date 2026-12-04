@@ -13,6 +13,7 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
   const [concurrencyLimit, setConcurrencyLimit] = useState(() => localStorage.getItem('stress_test_concurrency') ? parseInt(localStorage.getItem('stress_test_concurrency')) : 5);
   const [simulateRateLimit, setSimulateRateLimit] = useState(() => localStorage.getItem('stress_test_simulate_rl') === 'true');
   const [pricingCategory, setPricingCategory] = useState(() => localStorage.getItem('stress_test_pricing_category') || 'MARKETING');
+  const [phoneRegion, setPhoneRegion] = useState(() => localStorage.getItem('stress_test_phone_region') || 'mixed');
   const [interactionFunnelId, setInteractionFunnelId] = useState('');
   const [blockFunnelId, setBlockFunnelId] = useState('');
   const [selectedErrors, setSelectedErrors] = useState(loadInitialSelectedErrors);
@@ -31,8 +32,9 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
     localStorage.setItem('stress_test_concurrency', concurrencyLimit.toString());
     localStorage.setItem('stress_test_simulate_rl', simulateRateLimit.toString());
     localStorage.setItem('stress_test_pricing_category', pricingCategory);
+    localStorage.setItem('stress_test_phone_region', phoneRegion);
     localStorage.setItem('stress_test_selected_errors', JSON.stringify(selectedErrors));
-  }, [testType, funnelId, templateName, numberOfContacts, delaySeconds, concurrencyLimit, simulateRateLimit, pricingCategory, selectedErrors]);
+  }, [testType, funnelId, templateName, numberOfContacts, delaySeconds, concurrencyLimit, simulateRateLimit, pricingCategory, phoneRegion, selectedErrors]);
 
   // Fetch active funnels
   useEffect(() => {
@@ -82,6 +84,7 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
         delay_seconds: parseInt(delaySeconds),
         concurrency_limit: parseInt(concurrencyLimit),
         pricing_category: pricingCategory,
+        phone_region: phoneRegion,
         interaction_funnel_id: (testType === 'template' && interactionFunnelId) ? parseInt(interactionFunnelId) : null,
         block_funnel_id: (testType === 'template' && blockFunnelId) ? parseInt(blockFunnelId) : null,
         simulated_error_reasons: selectedErrors
@@ -125,6 +128,8 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
     setSimulateRateLimit,
     pricingCategory,
     setPricingCategory,
+    phoneRegion,
+    setPhoneRegion,
     interactionFunnelId,
     setInteractionFunnelId,
     blockFunnelId,

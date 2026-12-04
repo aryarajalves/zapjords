@@ -152,6 +152,8 @@ class MessageStatus(Base):
         Index("ix_message_status_trigger_phone", "trigger_id", "phone_number"),
         # Índice composto para paginação determinística ordenada por timestamp
         Index("ix_message_status_trigger_time_id", "trigger_id", "timestamp", "id"),
+        # Índice para fila de retentativas automáticas da Meta (3 min)
+        Index("ix_message_status_retry_queue", "status", "next_retry_at"),
     )
     
     id = Column(Integer, primary_key=True, index=True)
@@ -168,6 +170,9 @@ class MessageStatus(Base):
     # travado, sem poder repetir a ação). Valores: 'blocked' | 'resting' | 'resent' | None.
     failure_resolution = Column(String, nullable=True)
     failure_resolved_at = Column(DateTime(timezone=True), nullable=True)
+    retry_count = Column(Integer, default=0, nullable=False)
+    max_retries = Column(Integer, default=3, nullable=False)
+    next_retry_at = Column(DateTime(timezone=True), nullable=True, index=True)
     is_interaction = Column(Boolean, default=False)
     message_type = Column(String, nullable=True)
     meta_price_category = Column(String, nullable=True)

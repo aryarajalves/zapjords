@@ -19,14 +19,14 @@ async def get_trigger_messages(
     search_phone: Optional[str] = None,
     filter_ddi: Optional[str] = None,
     filter_ddd: Optional[str] = None,
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(20, ge=1, le=500),
     skip: int = Query(0, ge=0),
     client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
     skip = max(0, skip) if isinstance(skip, int) else 0
-    limit = max(1, min(limit, 100)) if isinstance(limit, int) else 20
+    limit = max(1, min(limit, 500)) if isinstance(limit, int) else 20
     trigger = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.id == trigger_id, models.ScheduledTrigger.client_id == client_id).first()
 
     
@@ -227,6 +227,8 @@ async def get_trigger_messages(
                 base_query = base_query.filter(or_(models.MessageStatus.is_interaction == True, models.MessageStatus.interaction_counted == True), or_(models.MessageStatus.failure_reason == None, models.MessageStatus.failure_reason != 'BLOCKED_VIA_BUTTON'))
         elif status_filter == 'skipped':
             base_query = base_query.filter(models.MessageStatus.status == 'skipped')
+        elif status_filter == 'retrying':
+            base_query = base_query.filter(models.MessageStatus.status == 'retrying')
         elif status_filter == 'private_note':
             base_query = base_query.filter(models.MessageStatus.private_note_posted == True)
 
@@ -490,7 +492,10 @@ async def get_trigger_messages(
                 "chatwoot_url": item.chatwoot_url,
                 "lead_tags": lead_tags,
                 "failure_resolution": item.failure_resolution,
-                "failure_resolved_at": item.failure_resolved_at.isoformat() if item.failure_resolved_at else None
+                "failure_resolved_at": item.failure_resolved_at.isoformat() if item.failure_resolved_at else None,
+                "retry_count": int(getattr(item, "retry_count", 0) or 0),
+                "max_retries": int(getattr(item, "max_retries", 3) or 3),
+                "next_retry_at": item.next_retry_at.isoformat() if getattr(item, "next_retry_at", None) else None,
             }
             serialized_items.append(item_dict)
 
@@ -524,7 +529,8 @@ async def get_trigger_messages(
             # Campos não armazenados no trigger (free, template, private_note) ainda são
             # calculados via SQL.
             total_c = trigger.total_contacts or counts_query.count()
-            proc_num = (trigger.total_sent or 0) + (trigger.total_failed or 0) + (trigger.total_skipped or 0) + (trigger.total_blocked or 0)
+            retrying_cnt = counts_query.filter(models.MessageStatus.status == 'retrying').count()
+            proc_num = (trigger.total_sent or 0) + (trigger.total_failed or 0) + (trigger.total_skipped or 0) + (trigger.total_blocked or 0) + retrying_cnt
             counts = {
                 "all": total_c,
                 "sent": trigger.total_sent or 0,
@@ -539,6 +545,7 @@ async def get_trigger_messages(
                     models.MessageStatus.delivered_counted == False,
                     models.MessageStatus.read_counted == False
                 ).count(),
+                "retrying": retrying_cnt,
                 "free": counts_query.filter(models.MessageStatus.message_type.in_(['FREE_MESSAGE', 'DIRECT_MESSAGE'])).count(),
                 "template": counts_query.filter(models.MessageStatus.message_type == 'TEMPLATE').count(),
                 "private_note": trigger.total_private_notes if (trigger.total_private_notes is not None and trigger.total_private_notes > 0) else counts_query.filter(models.MessageStatus.private_note_posted == True).count(),
@@ -574,6 +581,7 @@ async def get_trigger_messages(
                     models.MessageStatus.delivered_counted == False,
                     models.MessageStatus.read_counted == False
                 ).count(),
+                "retrying": full_query.filter(models.MessageStatus.status == 'retrying').count(),
                 "remaining": 0,
             }
 

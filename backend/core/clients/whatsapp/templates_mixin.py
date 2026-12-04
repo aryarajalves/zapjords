@@ -4,6 +4,7 @@ import re
 
 import httpx
 
+from core.clients.whatsapp.meta_url import get_meta_graph_base_url
 from core.logger import setup_logger
 
 logger = setup_logger("WhatsAppClient")
@@ -20,7 +21,7 @@ class WhatsAppTemplatesMixin:
             return {"error": True, "detail": "Configuração do WhatsApp ausente"}
             
         clean_phone = phone_number.strip() if re.search(r'[a-zA-Z]', phone_number) else ''.join(filter(str.isdigit, phone_number))
-        url = f"https://graph.facebook.com/v25.0/{wa_phone_id}/messages"
+        url = f"{get_meta_graph_base_url()}/v25.0/{wa_phone_id}/messages"
         headers = {"Authorization": f"Bearer {wa_token}", "Content-Type": "application/json"}
         
         # Self-healing logic for parameters

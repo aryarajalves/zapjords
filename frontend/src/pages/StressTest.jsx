@@ -20,6 +20,7 @@ export default function StressTest({
     testType, setTestType, funnelId, setFunnelId, templateName, setTemplateName,
     numberOfContacts, setNumberOfContacts, delaySeconds, setDelaySeconds,
     concurrencyLimit, setConcurrencyLimit, pricingCategory, setPricingCategory,
+    phoneRegion, setPhoneRegion,
     interactionFunnelId, setInteractionFunnelId, blockFunnelId, setBlockFunnelId,
     funnels, loadingFunnels,
     activeTriggerId, triggerDetails, messageStats, recentMessages, isRunning, isSubmitting,
@@ -128,6 +129,8 @@ export default function StressTest({
           setConcurrencyLimit={setConcurrencyLimit}
           pricingCategory={pricingCategory}
           setPricingCategory={setPricingCategory}
+          phoneRegion={phoneRegion}
+          setPhoneRegion={setPhoneRegion}
           interactionFunnelId={interactionFunnelId}
           setInteractionFunnelId={setInteractionFunnelId}
           blockFunnelId={blockFunnelId}

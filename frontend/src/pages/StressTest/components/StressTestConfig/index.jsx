@@ -30,6 +30,8 @@ export default function StressTestConfigForm({
   setConcurrencyLimit,
   pricingCategory,
   setPricingCategory,
+  phoneRegion,
+  setPhoneRegion,
   interactionFunnelId,
   setInteractionFunnelId,
   blockFunnelId,
@@ -139,6 +141,8 @@ export default function StressTestConfigForm({
             setDelaySeconds={setDelaySeconds}
             concurrencyLimit={concurrencyLimit}
             setConcurrencyLimit={setConcurrencyLimit}
+            phoneRegion={phoneRegion}
+            setPhoneRegion={setPhoneRegion}
             ALL_ERRORS={ALL_ERRORS}
             selectedErrors={selectedErrors}
             setSelectedErrors={setSelectedErrors}

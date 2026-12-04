@@ -1,9 +1,11 @@
 from datetime import datetime, timezone, timedelta
+import re
 from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
 from sqlalchemy import or_
+from sqlalchemy.orm import Session
 
 import models
 from core.deps import get_db, get_current_user
@@ -421,4 +423,105 @@ async def update_conversation_contact_instagram(
         "phone": convo.phone,
         "leads_updated": leads_updated
     }
+
+
+EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class UpdateContactEmailPayload(BaseModel):
+    email: Optional[str] = Field(default=None, max_length=255)
+
+
+@router.patch("/chat/conversations/{conversation_id}/email")
+async def update_conversation_contact_email(
+    conversation_id: int,
+    payload: UpdateContactEmailPayload,
+    client_id: int = Depends(get_client_id),
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Atualiza ou limpa o e-mail do contato sincronizando com Contatos e Kanban."""
+    convo = db.query(models.ChatConversation).filter(
+        models.ChatConversation.id == conversation_id
+    ).first()
+    if not convo:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada.")
+
+    if current_user.role != "super_admin" and convo.client_id != client_id:
+        raise HTTPException(status_code=403, detail="Acesso não autorizado a esta conversa.")
+
+    effective_client_id = convo.client_id
+
+    raw_email = (payload.email or "").strip().lower()
+    if raw_email:
+        if not EMAIL_REGEX.match(raw_email):
+            raise HTTPException(status_code=400, detail="Informe um e-mail válido.")
+        new_email = raw_email
+    else:
+        new_email = None
+
+    target_phone = convo.phone
+    leads_updated = 0
+    now = datetime.now(timezone.utc)
+
+    if target_phone:
+        clean_phone = "".join(filter(str.isdigit, str(target_phone)))
+        suffix = clean_phone[-8:] if len(clean_phone) >= 8 else clean_phone
+
+        lead_filters = [models.WebhookLead.phone == target_phone]
+        if clean_phone:
+            lead_filters.append(models.WebhookLead.phone == clean_phone)
+        if len(clean_phone) >= 8:
+            lead_filters.append(models.WebhookLead.phone.like(f"%{suffix}"))
+
+        leads = db.query(models.WebhookLead).filter(
+            models.WebhookLead.client_id == effective_client_id,
+            or_(*lead_filters)
+        ).all()
+
+        if leads:
+            for lead in leads:
+                lead.email = new_email
+                lead.updated_at = now
+                leads_updated += 1
+        elif new_email is not None:
+            new_lead = models.WebhookLead(
+                client_id=effective_client_id,
+                name=convo.contact_name or "Lead",
+                phone=clean_phone or target_phone,
+                email=new_email,
+                created_at=now,
+                updated_at=now
+            )
+            db.add(new_lead)
+            leads_updated += 1
+
+        deal_filters = [models.SalesDeal.contact_phone == target_phone]
+        if clean_phone:
+            deal_filters.append(models.SalesDeal.contact_phone == clean_phone)
+        if len(clean_phone) >= 8:
+            deal_filters.append(models.SalesDeal.contact_phone.like(f"%{suffix}"))
+
+        deals = db.query(models.SalesDeal).filter(
+            models.SalesDeal.client_id == effective_client_id,
+            or_(*deal_filters)
+        ).all()
+        for deal in deals:
+            deal.contact_email = new_email
+            deal.updated_at = now
+
+    db.commit()
+
+    logger.info(
+        f"📧 [UPDATE_CONTACT_EMAIL] E-mail do contato atualizado na conversa #{conversation_id} "
+        f"(Leads sincronizados: {leads_updated}) por User {current_user.id}."
+    )
+
+    return {
+        "status": "ok",
+        "email": new_email,
+        "phone": convo.phone,
+        "leads_updated": leads_updated
+    }
+
 

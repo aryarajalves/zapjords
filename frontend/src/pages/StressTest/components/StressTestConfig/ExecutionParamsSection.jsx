@@ -8,6 +8,8 @@ export default function ExecutionParamsSection({
   setDelaySeconds,
   concurrencyLimit,
   setConcurrencyLimit,
+  phoneRegion = 'mixed',
+  setPhoneRegion,
   ALL_ERRORS,
   selectedErrors,
   setSelectedErrors,
@@ -55,6 +57,22 @@ export default function ExecutionParamsSection({
             className="w-full bg-gray-900/50 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/30 transition-all outline-none"
           />
         </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">
+          Origem dos Números (DDIs)
+        </label>
+        <select
+          data-testid="stress-phone-region-select"
+          value={phoneRegion}
+          onChange={(e) => setPhoneRegion?.(e.target.value)}
+          className="w-full bg-[#0f172a] border border-white/10 rounded-xl p-3 text-sm text-white focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/30 transition-all outline-none"
+        >
+          <option value="mixed" className="bg-[#0f172a] text-white">🌎 Brasil + Internacional (Intercalado)</option>
+          <option value="international" className="bg-[#0f172a] text-white">✈️ Somente Internacional (EUA, Europa, LatAm)</option>
+          <option value="brazil" className="bg-[#0f172a] text-white">🇧🇷 Somente Brasil (+55)</option>
+        </select>
       </div>
 
       <div className="bg-amber-500/10 dark:bg-yellow-500/5 border border-amber-500/20 rounded-2xl p-4 mt-2 space-y-2">

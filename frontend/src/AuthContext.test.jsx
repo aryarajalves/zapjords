@@ -17,9 +17,12 @@ const TestComponent = () => {
   );
 };
 
+const VALID_MOCK_JWT = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(JSON.stringify({ sub: 'test@test.com', role: 'admin', exp: Math.floor(Date.now() / 1000) + 7 * 24 * 3600 }))}.mock`;
+
 describe('AuthContext', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    global.fetch = vi.fn();
     localStorage.clear();
   });
 
@@ -34,7 +37,7 @@ describe('AuthContext', () => {
 
   it('deve realizar logout corretamente', async () => {
     // Simular usuário já logado com token (como na implementação real)
-    localStorage.setItem('token', 'mock-token');
+    localStorage.setItem('token', VALID_MOCK_JWT);
 
     // Mock do fetchCurrentUser que é chamado no mounting se houver token
     global.fetch.mockResolvedValueOnce({
@@ -69,7 +72,7 @@ describe('AuthContext', () => {
     global.fetch
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ access_token: 'mock-token' }),
+        json: async () => ({ access_token: VALID_MOCK_JWT }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -90,7 +93,7 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('user-status')).toHaveTextContent('logged-in-test@test.com');
     });
 
-    expect(localStorage.getItem('token')).toBe('mock-token');
+    expect(localStorage.getItem('token')).toBe(VALID_MOCK_JWT);
     expect(localStorage.getItem('currentView')).toBe('bulk_sender');
   });
 });

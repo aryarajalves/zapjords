@@ -69,4 +69,66 @@ describe('TriggerBulkMetrics - Botão Restam', () => {
         fireEvent.click(remainingBtn);
         expect(handleViewContacts).toHaveBeenCalledWith(trigger, 'remaining');
     });
+
+    it('mantém os ícones em linha horizontal única (flex-nowrap) e exibe o botão separado de retentativa', () => {
+        const handleViewContacts = vi.fn();
+        const trigger = {
+            id: 103,
+            is_bulk: true,
+            total_contacts: 30,
+            total_sent: 20,
+            total_failed: 2,
+            total_delivered: 18,
+            total_read: 10,
+            total_interactions: 0,
+            total_blocked: 1,
+            total_skipped: 0,
+            retrying_count: 4
+        };
+
+        const { container } = render(
+            <TriggerBulkMetrics
+                trigger={trigger}
+                triggerWithActions={trigger}
+                handleViewContacts={handleViewContacts}
+            />
+        );
+
+        const wrapper = container.firstChild;
+        expect(wrapper.className).toContain('flex-nowrap');
+        expect(wrapper.className).not.toContain('flex-wrap');
+        expect(wrapper.className).not.toContain('overflow-x-auto');
+
+        const retryingBtn = screen.getByTestId('metric-retrying-btn');
+        expect(retryingBtn).toHaveTextContent('4');
+        fireEvent.click(retryingBtn);
+        expect(handleViewContacts).toHaveBeenCalledWith(trigger, 'retrying');
+    });
+
+    it('inclui retrying_count no cálculo de Restam para não gerar Restam falso', () => {
+        const handleViewContacts = vi.fn();
+        const trigger = {
+            id: 104,
+            is_bulk: true,
+            total_contacts: 2850,
+            total_sent: 2505,
+            total_failed: 189,
+            total_delivered: 2505,
+            total_read: 1849,
+            total_interactions: 0,
+            total_blocked: 147,
+            total_skipped: 0,
+            retrying_count: 156
+        };
+
+        render(
+            <TriggerBulkMetrics
+                trigger={trigger}
+                triggerWithActions={trigger}
+                handleViewContacts={handleViewContacts}
+            />
+        );
+
+        expect(screen.getByRole('button', { name: /restam 0/i })).toBeInTheDocument();
+    });
 });

@@ -2,6 +2,7 @@ import re
 
 import httpx
 
+from core.clients.whatsapp.meta_url import get_meta_graph_base_url
 from core.logger import setup_logger
 
 logger = setup_logger("WhatsAppClient")
@@ -18,7 +19,7 @@ class WhatsAppMessagesMixin:
         if not wa_phone_id or not wa_token:
             return {"error": True, "detail": "Configuração do WhatsApp ausente"}
 
-        url = f"https://graph.facebook.com/v25.0/{wa_phone_id}/messages/{wa_message_id}"
+        url = f"{get_meta_graph_base_url()}/v25.0/{wa_phone_id}/messages/{wa_message_id}"
         headers = {"Authorization": f"Bearer {wa_token}"}
 
         async with httpx.AsyncClient(timeout=15.0) as client:

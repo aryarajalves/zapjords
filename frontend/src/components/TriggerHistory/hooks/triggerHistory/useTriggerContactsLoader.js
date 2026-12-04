@@ -155,6 +155,7 @@ export function useTriggerContactsLoader({
             total: 'Total na Lista',
             sent: 'Enviados',
             queue: 'Fila (Meta)',
+            retrying: 'Em Retentativa (3 min)',
             delivered: 'Recebidas',
             read: 'Lidos',
             failed: 'Falhas',

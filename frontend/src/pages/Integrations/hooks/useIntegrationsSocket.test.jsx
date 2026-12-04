@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useIntegrationsSocket } from './useIntegrationsSocket';
 
+vi.mock('../../../utils/tokenUtils', () => ({
+  isTokenExpired: () => false,
+  handleSessionExpired: vi.fn(),
+}));
+
 describe('useIntegrationsSocket hook', () => {
   let mockWebSocketInstance;
   let originalWebSocket;

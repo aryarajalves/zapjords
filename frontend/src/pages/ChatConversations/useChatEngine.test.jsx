@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useChatEngine } from './useChatEngine';
 
+vi.mock('../../utils/tokenUtils', () => ({
+    isTokenExpired: () => false,
+    handleSessionExpired: vi.fn(),
+}));
+
 vi.mock('../../AuthContext', () => ({
     fetchWithAuth: vi.fn().mockResolvedValue({
         ok: true,

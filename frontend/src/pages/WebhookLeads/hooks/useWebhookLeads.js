@@ -228,6 +228,25 @@ export function useWebhookLeads(activeClient) {
     return () => window.removeEventListener('contact-name-updated', handleContactNameUpdated);
   }, []);
 
+  // Sincronização em tempo real quando o e-mail do contato é editado na conversa
+  useEffect(() => {
+    const handleContactEmailUpdated = (e) => {
+      const { phone, email } = e.detail || {};
+      if (!phone) return;
+      const cleanUpdated = phone.replace(/\D/g, '');
+      const suffix = cleanUpdated.slice(-8);
+      setLeads(prev => (prev || []).map(lead => {
+        const cleanLeadPhone = (lead.phone || '').replace(/\D/g, '');
+        if (cleanLeadPhone === cleanUpdated || (suffix && cleanLeadPhone.endsWith(suffix))) {
+          return { ...lead, email: email ?? null };
+        }
+        return lead;
+      }));
+    };
+    window.addEventListener('contact-email-updated', handleContactEmailUpdated);
+    return () => window.removeEventListener('contact-email-updated', handleContactEmailUpdated);
+  }, []);
+
   // Sub-hook de ações e mutações
   const {
     handleCleanTags,

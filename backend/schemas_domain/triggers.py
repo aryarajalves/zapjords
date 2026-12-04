@@ -48,6 +48,7 @@ class ScheduledTrigger(ScheduledTriggerBase):
     total_blocked: int = 0
     total_skipped: int = 0
     queue_count: Optional[int] = 0
+    retrying_count: Optional[int] = 0
     total_memory_sent: int = 0
 
     # New Field
@@ -74,6 +75,7 @@ class ScheduledTrigger(ScheduledTriggerBase):
     funnel_snapshot: Optional[Union[dict, list]] = None
     processed_data: Optional[Dict[str, Any]] = None
     is_stress_test: bool = Field(False, description="Indica se é um disparo de teste de escala (dry-run)")
+    is_mock: bool = Field(False, description="Indica se o disparo foi executado via Mock da Meta (sem envio real)")
     is_pinned: Optional[bool] = Field(False, description="Fixado no topo do histórico de disparos")
     folder_id: Optional[int] = Field(None, description="ID da pasta em que o disparo está organizado")
     folder: Optional[TriggerFolder] = Field(None, description="Pasta em que o disparo está organizado")
@@ -155,6 +157,7 @@ class ScheduledTrigger(ScheduledTriggerBase):
     chatwoot_url: Optional[str] = None
     execution_history: Optional[List[dict]] = []
     queue_count: Optional[int] = None
+    retrying_count: Optional[int] = 0
 
     @field_validator('integration_id', mode='before')
     @classmethod

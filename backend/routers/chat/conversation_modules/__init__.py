@@ -21,6 +21,7 @@ from .toggle_routes import (
     toggle_urgent_conversation,
     reset_24h_window,
     update_conversation_contact_name,
+    update_conversation_contact_email,
 )
 from .delete_routes import (
     router as delete_router,
@@ -55,6 +56,7 @@ __all__ = [
     "toggle_urgent_conversation",
     "reset_24h_window",
     "update_conversation_contact_name",
+    "update_conversation_contact_email",
     "clear_conversation_messages",
     "delete_conversation",
     "delete_conversations_bulk",

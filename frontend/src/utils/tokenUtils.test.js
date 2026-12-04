@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { parseJwt, isTokenExpired, handleSessionExpired } from './tokenUtils';
+import { parseJwt, isTokenExpired, shouldRefreshToken, handleSessionExpired } from './tokenUtils';
 import { toast } from 'react-hot-toast';
 
 vi.mock('react-hot-toast', () => ({
@@ -102,6 +102,19 @@ describe('tokenUtils', () => {
             expect(eventListener).toHaveBeenCalledTimes(1);
 
             window.removeEventListener('zapvoice:session_expired', eventListener);
+        });
+    });
+
+    describe('shouldRefreshToken', () => {
+        it('retorna true quando falta menos de 48h e false quando falta mais de 48h ou já expirou', () => {
+            const em12h = Math.floor(Date.now() / 1000) + 12 * 3600;
+            const em5dias = Math.floor(Date.now() / 1000) + 5 * 24 * 3600;
+            const expirado = Math.floor(Date.now() / 1000) - 60;
+
+            expect(shouldRefreshToken(createTestJwt({ sub: 'a@b.com', exp: em12h }))).toBe(true);
+            expect(shouldRefreshToken(createTestJwt({ sub: 'a@b.com', exp: em5dias }))).toBe(false);
+            expect(shouldRefreshToken(createTestJwt({ sub: 'a@b.com', exp: expirado }))).toBe(false);
+            expect(shouldRefreshToken(null)).toBe(false);
         });
     });
 });

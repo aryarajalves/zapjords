@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
@@ -101,7 +101,7 @@ export const useContactsModalLogic = ({
                 if (contactsFilterDdi) params.append('filter_ddi', contactsFilterDdi);
                 if (contactsFilterDdd) params.append('filter_ddd', contactsFilterDdd);
                 
-                const pageSize = 100;
+                const pageSize = 500;
                 const maxPages = 200;
                 for (let p = 0; p < maxPages; p++) {
                     params.set('limit', pageSize);
@@ -155,6 +155,20 @@ export const useContactsModalLogic = ({
         toggleSelectAll,
         handleSelectAllTarget
     } = selection;
+
+    // Garante que o popup sempre abra sem nada selecionado e limpa seleções ao fechar/trocar de disparo ou filtro
+    useEffect(() => {
+        setSelectedPhones([]);
+    }, [
+        contactsModal.isOpen,
+        contactsModal.triggerId,
+        contactsFilter,
+        contactsTypeFilter,
+        contactsErrorFilter,
+        contactsFilterDdi,
+        contactsFilterDdd,
+        setSelectedPhones
+    ]);
 
     // 3. Ações sobre contatos
     const actions = useContactsActions({

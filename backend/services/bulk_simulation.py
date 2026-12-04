@@ -170,7 +170,30 @@ async def simulate_lifecycle(message_id: str, trigger_id: int, client_id: int):
                     msg.failure_reason = selected_reason
                     msg.updated_at = datetime.now(timezone.utc)
 
-                    db.execute(text("UPDATE scheduled_triggers SET total_sent = COALESCE(total_sent, 1) - 1, total_failed = COALESCE(total_failed, 0) + 1 WHERE id = :tid"), {"tid": trigger_id})
+                    from services.meta_failure_policy import apply_meta_failure_policy
+                    policy_action = apply_meta_failure_policy(
+                        db, msg, trigger, selected_reason, client_id=client_id
+                    )
+
+                    if policy_action == "retrying":
+                        db.execute(
+                            text(
+                                "UPDATE scheduled_triggers "
+                                "SET total_sent = CASE WHEN COALESCE(total_sent, 1) > 0 THEN total_sent - 1 ELSE 0 END "
+                                "WHERE id = :tid"
+                            ),
+                            {"tid": trigger_id},
+                        )
+                    else:
+                        db.execute(
+                            text(
+                                "UPDATE scheduled_triggers "
+                                "SET total_sent = CASE WHEN COALESCE(total_sent, 1) > 0 THEN total_sent - 1 ELSE 0 END, "
+                                "total_failed = COALESCE(total_failed, 0) + 1 "
+                                "WHERE id = :tid"
+                            ),
+                            {"tid": trigger_id},
+                        )
 
                     if "132015" in msg.failure_reason or "paused due to low quality" in msg.failure_reason:
                         if trigger:
@@ -210,6 +233,11 @@ async def notify_progress(trigger_id: int, force: bool = False):
             else:
                 queue_count = max(0, (t_prog.total_sent or 0) - (t_prog.total_delivered or 0))
 
+            retrying_count = db.query(models.MessageStatus).filter(
+                models.MessageStatus.trigger_id == trigger_id,
+                models.MessageStatus.status == "retrying",
+            ).count()
+
             await rabbitmq.publish_event("bulk_progress", {
                 "trigger_id": trigger_id,
                 "client_id": t_prog.client_id,
@@ -233,7 +261,8 @@ async def notify_progress(trigger_id: int, force: bool = False):
                 "total_paid_templates": t_prog.total_paid_templates or 0,
                 "total": t_prog.total_contacts or 0,
                 "total_contacts": t_prog.total_contacts or 0,
-                "queue_count": queue_count
+                "queue_count": queue_count,
+                "retrying_count": retrying_count,
             })
     except Exception as e_notif:
         logger.warning(f"⚠️ [NOTIFY] Falha ao publicar progresso no WebSocket: {e_notif}")

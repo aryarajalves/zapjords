@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useChatWebSocketSync } from './useChatWebSocketSync';
 
+vi.mock('../../../utils/tokenUtils', () => ({
+  isTokenExpired: () => false,
+  handleSessionExpired: vi.fn(),
+}));
+
 // Mock do WebSocket global
 class MockWebSocket {
   static instances = [];

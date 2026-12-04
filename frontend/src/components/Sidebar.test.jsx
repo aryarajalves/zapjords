@@ -3,31 +3,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import Sidebar from './Sidebar';
 
-vi.mock('react-icons/fi', () => ({
-  FiHome: () => <span />,
-  FiMail: () => <span />,
-  FiLayers: () => <span />,
-  FiClock: () => <span />,
-  FiSettings: () => <span />,
-  FiLogOut: () => <span />,
-  FiSlash: () => <span />,
-  FiUsers: () => <span />,
-  FiGitMerge: () => <span />,
-  FiPlus: () => <span />,
-  FiCalendar: () => <span />,
-  FiGlobe: () => <span />,
-  FiActivity: () => <span />,
-  FiZap: () => <span />,
-  FiDollarSign: () => <span />,
-  FiDatabase: () => <span />,
-  FiInstagram: () => <span />,
-  FiHelpCircle: () => <span />,
-  FiTerminal: () => <span />,
-  FiMessageSquare: () => <span />,
-  FiTrello: () => <span />,
-  FiX: () => <span />,
-  FiServer: () => <span />,
-}));
+vi.mock('react-icons/fi', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+  };
+});
 
 vi.mock('./ClientSelector', () => ({
   default: ({ onCreateClick }) => (
@@ -116,9 +97,9 @@ describe('Sidebar', () => {
     expect(screen.queryByText('Página de Captura')).not.toBeInTheDocument();
   });
 
-  it('não exibe o item de menu E-mail Marketing', () => {
+  it('exibe o item de menu E-mail Marketing para super_admin', () => {
     render(<Sidebar {...baseProps} user={{ role: 'super_admin' }} />);
-    expect(screen.queryByText('E-mail Marketing')).not.toBeInTheDocument();
+    expect(screen.getByText('E-mail Marketing')).toBeInTheDocument();
   });
 
   it('chama onViewChange ao clicar em item de menu', () => {

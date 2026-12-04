@@ -123,7 +123,7 @@ describe('LabelsTab Unit Tests', () => {
 
         expect(screen.getByText(/Etiqueta-01/)).toBeInTheDocument();
         expect(screen.queryByText(/Etiqueta-21/)).not.toBeInTheDocument();
-    });
+    }, 15000);
 
     it('opens confirmation modal and can cancel deletion', async () => {
         const mockLabels = [

@@ -17,14 +17,16 @@ export default function ContactsPaginationFooter({
         <select
           id="contacts-per-page"
           value={perPage}
-          onChange={(e) => setPerPage(Number(e.target.value))}
+          onChange={(e) => {
+            setPerPage(Number(e.target.value));
+            setPage(1);
+          }}
           className="text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1 outline-none font-bold text-gray-700 dark:text-gray-300 focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer"
         >
           <option value={20}>20</option>
           <option value={50}>50</option>
           <option value={100}>100</option>
           <option value={500}>500</option>
-          <option value={1000}>1000</option>
         </select>
       </div>
       <div className="flex items-center gap-2">

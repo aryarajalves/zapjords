@@ -1,12 +1,13 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { API_URL, WS_URL } from './config';
-import { isTokenExpired, handleSessionExpired } from './utils/tokenUtils';
+import { isTokenExpired, shouldRefreshToken, handleSessionExpired } from './utils/tokenUtils';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const isRefreshingRef = useRef(false);
 
     useEffect(() => {
         // Verificar se há token salvo ao carregar
@@ -34,6 +35,8 @@ export const AuthProvider = ({ children }) => {
                 console.warn("🔒 [AuthContext] Sessão expirada detectada pelo monitor em background. Efetuando logout...");
                 logout();
                 handleSessionExpired();
+            } else if (shouldRefreshToken(token)) {
+                refreshSessionToken();
             }
         };
 
@@ -107,6 +110,35 @@ export const AuthProvider = ({ children }) => {
         };
     }, [user?.id]);
 
+    const refreshSessionToken = async () => {
+        if (isRefreshingRef.current) return;
+        const currentToken = localStorage.getItem('token');
+        if (!currentToken || isTokenExpired(currentToken)) return;
+
+        isRefreshingRef.current = true;
+        try {
+            const res = await fetch(`${API_URL}/auth/refresh`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${currentToken}`
+                }
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                if (data?.access_token) {
+                    localStorage.setItem('token', data.access_token);
+                }
+            } else if (res.status === 401) {
+                handleSessionExpired();
+            }
+        } catch (err) {
+            console.warn('Erro transitório ao renovar token JWT:', err);
+        } finally {
+            isRefreshingRef.current = false;
+        }
+    };
+
     const fetchCurrentUser = async (token) => {
         try {
             const response = await fetch(`${API_URL}/auth/me`, {
@@ -118,13 +150,19 @@ export const AuthProvider = ({ children }) => {
             if (response.ok) {
                 const userData = await response.json();
                 setUser(userData);
+                if (shouldRefreshToken(token)) {
+                    refreshSessionToken();
+                }
+            } else if (response.status === 401) {
+                // Token realmente inválido/expirado no servidor
+                handleSessionExpired();
             } else {
-                // Token inválido
-                localStorage.removeItem('token');
+                // Erro transitório (500, 502, 503, 429): preserva o token para não deslogar indevidamente
+                console.warn(`⚠️ [AuthContext] Falha transitória ao validar sessão (HTTP ${response.status}). Token preservado.`);
             }
         } catch (error) {
-            console.error('Erro ao validar token:', error);
-            localStorage.removeItem('token');
+            // Erro de rede / servidor reiniciando: preserva o token para não deslogar indevidamente
+            console.warn('⚠️ [AuthContext] Erro de rede ao validar token. Token preservado:', error);
         } finally {
             setLoading(false);
         }

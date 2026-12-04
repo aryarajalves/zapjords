@@ -57,7 +57,10 @@ def sync_schema():
                                 val = f"'{val}'"
                             default_clause = f" DEFAULT {val}"
                         
-                        sql = f'ALTER TABLE "{table_name}" ADD COLUMN IF NOT EXISTS "{column.name}" {col_type}{default_clause}'
+                        if engine.dialect.name == "sqlite":
+                            sql = f'ALTER TABLE "{table_name}" ADD COLUMN "{column.name}" {col_type}{default_clause}'
+                        else:
+                            sql = f'ALTER TABLE "{table_name}" ADD COLUMN IF NOT EXISTS "{column.name}" {col_type}{default_clause}'
                         logger.info(f"Executing: {sql}")
                         
                         try:

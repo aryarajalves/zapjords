@@ -3,6 +3,7 @@ import httpx
 from config_loader import get_setting
 from core.clients.whatsapp.media_mixin import _META_MEDIA_CACHE, WhatsAppMediaMixin
 from core.clients.whatsapp.messages_mixin import WhatsAppMessagesMixin
+from core.clients.whatsapp.meta_url import get_meta_graph_base_url
 from core.clients.whatsapp.templates_mixin import WhatsAppTemplatesMixin
 from core.logger import setup_logger
 
@@ -22,7 +23,7 @@ class WhatsAppClient(WhatsAppTemplatesMixin, WhatsAppMessagesMixin, WhatsAppMedi
         wa_phone_id = get_setting("WA_PHONE_NUMBER_ID", "", client_id=self.client_id)
         wa_token = get_setting("WA_ACCESS_TOKEN", "", client_id=self.client_id)
         if not wa_phone_id or not wa_token: return {"error": True, "detail": "Configuração do WhatsApp ausente"}
-        url = f"https://graph.facebook.com/v25.0/{wa_phone_id}/{path}"
+        url = f"{get_meta_graph_base_url()}/v25.0/{wa_phone_id}/{path}"
         headers = {"Authorization": f"Bearer {wa_token}", "Content-Type": "application/json"}
         async with httpx.AsyncClient(timeout=30.0) as client:
             try:

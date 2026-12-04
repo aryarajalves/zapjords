@@ -99,6 +99,16 @@ async def login_for_access_token(request: Request, form_data: OAuth2PasswordRequ
     return {"access_token": access_token, "token_type": "bearer"}
 
 
+@router.post("/refresh", summary="Renovar Token JWT")
+async def refresh_access_token(current_user: User = Depends(get_current_user)):
+    """
+    Emite um novo token JWT (7 dias) para o usuário autenticado, permitindo
+    renovação silenciosa de sessão no frontend antes do vencimento.
+    """
+    access_token = create_access_token(data={"sub": current_user.email, "role": current_user.role})
+    return {"access_token": access_token, "token_type": "bearer"}
+
+
 @router.get("/me", summary="Obter Meu Perfil")
 async def read_users_me(current_user: User = Depends(get_current_user)):
     """

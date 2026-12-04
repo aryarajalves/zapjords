@@ -107,7 +107,7 @@ from routers.triggers import router as triggers_router
 # Tarefa de agendamento que roda em background (dispara mensagens nos horários certos)
 from services.scheduler import scheduler_task
 from services.admin_seed_service import seed_super_admin
-from services.background_tasks import system_monitor_task, backup_scheduler_task, email_funnel_scheduler_task, event_listener
+from services.background_tasks import system_monitor_task, backup_scheduler_task, email_funnel_scheduler_task, meta_retry_scheduler_task, event_listener
 from services.websocket_service import handle_websocket_connection
 from services.spa_service import (
     get_index_with_cache_busting,
@@ -495,6 +495,8 @@ async def startup_event():
         asyncio.create_task(backup_scheduler_task())
         # Inicia a task de funis de e-mail marketing
         asyncio.create_task(email_funnel_scheduler_task())
+        # Inicia a task de retentativas automáticas da Meta (3x a cada 3 min)
+        asyncio.create_task(meta_retry_scheduler_task())
         await asyncio.sleep(3)
         try:
             from services.pg_realtime_listener import start_pg_listener

@@ -256,7 +256,7 @@ describe('ContactsModal', () => {
     expect(screen.getByRole('option', { name: '50' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '100' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '500' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '1000' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '1000' })).not.toBeInTheDocument();
     expect(screen.getByText(/Pág\. 1/i)).toBeInTheDocument();
     expect(document.getElementById('contacts-prev-page')).toBeInTheDocument();
     expect(document.getElementById('contacts-next-page')).toBeInTheDocument();
@@ -489,5 +489,45 @@ describe('ContactsModal', () => {
     };
     render(<ContactsModal {...propsDisparoEmAndamento} />);
     expect(screen.getByText('Nenhum contato encontrado neste filtro.')).toBeInTheDocument();
+  });
+
+  it('limpa a seleção anterior ao fechar e reabrir o popup ou trocar de disparo/filtro', () => {
+    const { rerender } = render(<ContactsModal {...defaultProps} />);
+
+    // Selecionar o primeiro contato
+    const checkboxesBefore = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxesBefore[1]);
+    expect(checkboxesBefore[1]).toBeChecked();
+
+    // Fechar e reabrir o popup
+    rerender(
+      <ContactsModal
+        {...defaultProps}
+        contactsModal={{ ...defaultProps.contactsModal, isOpen: false }}
+      />
+    );
+    rerender(
+      <ContactsModal
+        {...defaultProps}
+        contactsModal={{ ...defaultProps.contactsModal, isOpen: true }}
+      />
+    );
+
+    const checkboxesAfterReopen = screen.getAllByRole('checkbox');
+    checkboxesAfterReopen.forEach(cb => expect(cb).not.toBeChecked());
+
+    // Selecionar novamente e trocar o filtro
+    fireEvent.click(checkboxesAfterReopen[1]);
+    expect(checkboxesAfterReopen[1]).toBeChecked();
+
+    rerender(
+      <ContactsModal
+        {...defaultProps}
+        contactsFilter="failed"
+      />
+    );
+
+    const checkboxesAfterFilter = screen.getAllByRole('checkbox');
+    checkboxesAfterFilter.forEach(cb => expect(cb).not.toBeChecked());
   });
 });

@@ -104,4 +104,20 @@ describe('Modularização de StressTestConfigForm', () => {
     expect(screen.getByText('Tipos de Evento')).toBeInTheDocument();
     expect(screen.getByText('Iniciar Teste de Webhook')).toBeInTheDocument();
   });
+
+  it('deve renderizar o seletor de origem dos números (Brasil/Internacional) e chamar setPhoneRegion', () => {
+    const setPhoneRegion = vi.fn();
+    render(
+      <StressTestConfigForm
+        {...defaultProps}
+        phoneRegion="mixed"
+        setPhoneRegion={setPhoneRegion}
+      />
+    );
+    const select = screen.getByTestId('stress-phone-region-select');
+    expect(select).toBeInTheDocument();
+    expect(select.value).toBe('mixed');
+    fireEvent.change(select, { target: { value: 'international' } });
+    expect(setPhoneRegion).toHaveBeenCalledWith('international');
+  });
 });

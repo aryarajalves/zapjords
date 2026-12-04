@@ -128,3 +128,53 @@ async def list_labels(
     except Exception as e:
         logger.error(f"Error listing labels: {e}")
         return []
+
+
+class MockModePayload(BaseModel):
+    enabled: bool
+
+
+@router.get("/mock-mode", summary="Status do Mock Server da Meta")
+async def get_meta_mock_mode(
+    current_user: models.User = Depends(require_user),
+):
+    """Retorna se o Mock Server da Meta está disponível neste ambiente e se está ativo."""
+    mock_url = os.getenv("META_MOCK_URL", "").strip()
+    available = bool(mock_url)
+    enabled = (
+        available
+        and str(get_setting("USE_META_MOCK", "false", client_id=1) or "false").strip().lower()
+        in ("true", "1", "yes")
+    )
+    return {"available": available, "enabled": enabled, "mock_url": mock_url if available else ""}
+
+
+@router.post("/mock-mode", summary="Alternar Mock Server da Meta")
+async def set_meta_mock_mode(
+    payload: MockModePayload,
+    current_user: models.User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Liga ou desliga o uso do Mock Server da Meta em tempo real (sem reiniciar containers)."""
+    if current_user.role not in ("super_admin", "admin"):
+        raise HTTPException(status_code=403, detail="Apenas administradores podem alterar o modo Mock.")
+
+    mock_url = os.getenv("META_MOCK_URL", "").strip()
+    if not mock_url:
+        raise HTTPException(status_code=400, detail="Mock da Meta não configurado neste ambiente.")
+
+    target_cid = db.query(models.Client.id).order_by(models.Client.id.asc()).limit(1).scalar() or 1
+    cfg = (
+        db.query(models.AppConfig)
+        .filter(models.AppConfig.key == "USE_META_MOCK", models.AppConfig.client_id == target_cid)
+        .first()
+    )
+    val = "true" if payload.enabled else "false"
+    if cfg:
+        cfg.value = val
+    else:
+        db.add(models.AppConfig(client_id=target_cid, key="USE_META_MOCK", value=val))
+    db.commit()
+
+    logger.info(f"🧪 [META_MOCK] Modo Mock da Meta {'ATIVADO' if payload.enabled else 'DESATIVADO'} por {current_user.email}.")
+    return {"available": True, "enabled": payload.enabled, "mock_url": mock_url}

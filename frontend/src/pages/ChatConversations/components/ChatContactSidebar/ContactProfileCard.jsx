@@ -4,6 +4,7 @@ import { BsJournalText } from 'react-icons/bs';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
+import ContactEmailField from './ContactEmailField';
 import ContactInstagramField from './ContactInstagramField';
 
 export default function ContactProfileCard({
@@ -187,6 +188,13 @@ export default function ContactProfileCard({
             <div className="text-[11px] text-gray-400">
                 ID da Conversa: #{selectedConvo.id}
             </div>
+
+            {/* Campo do E-mail sincronizado com a aba Contatos */}
+            <ContactEmailField
+                selectedConvo={selectedConvo}
+                setSelectedConvo={setSelectedConvo}
+                setConversations={setConversations}
+            />
 
             {/* Campo do Instagram (@usuario) com edição inline e link direto */}
             <ContactInstagramField

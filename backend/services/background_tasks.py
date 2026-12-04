@@ -113,6 +113,29 @@ async def email_funnel_scheduler_task():
 
         await asyncio.sleep(30)
 
+
+async def meta_retry_scheduler_task():
+    """Processa a fila de retentativas automáticas da Meta (3x a cada 3 min) a cada 30 segundos."""
+    from database import SessionLocal
+    from services.meta_failure_policy import process_due_meta_retries
+
+    await asyncio.sleep(20)
+    logger.info("🔁 [META-RETRY-SCHEDULER] Task de retentativas automáticas da Meta iniciada.")
+
+    while True:
+        try:
+            db = SessionLocal()
+            try:
+                stats = await process_due_meta_retries(db)
+                if stats.get("processed", 0) > 0:
+                    logger.info(f"🔁 [META-RETRY-SCHEDULER] Lote processado: {stats}")
+            finally:
+                db.close()
+        except Exception as e:
+            logger.error(f"❌ [META-RETRY-SCHEDULER] Erro ao processar fila de retentativas: {e}")
+
+        await asyncio.sleep(30)
+
 async def event_listener():
     """Conecta ao RabbitMQ para ouvir eventos de progresso e repassar ao Frontend"""
     await asyncio.sleep(5) 

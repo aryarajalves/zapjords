@@ -40,7 +40,7 @@ const TriggerTable = ({
             <table className="w-full text-left border-collapse">
                 <thead>
                     <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-100 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        <th className="p-4 w-8">
+                        <th className="px-3 py-4 w-8">
                             <input
                                 type="checkbox"
                                 onChange={handleSelectAll}
@@ -48,10 +48,10 @@ const TriggerTable = ({
                                 className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                             />
                         </th>
-                        <th className="p-4 font-semibold">Processamento</th>
-                        <th className="p-4 font-semibold">Funil</th>
-                        <th className="p-4 font-semibold text-center">Status</th>
-                        <th className="p-4 font-semibold text-right">Ações</th>
+                        <th className="px-3 py-4 font-semibold">Processamento</th>
+                        <th className="px-3 py-4 font-semibold">Funil</th>
+                        <th className="px-3 py-4 font-semibold text-center">Status</th>
+                        <th className="py-4 pl-2 pr-6 font-semibold text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-gray-700">

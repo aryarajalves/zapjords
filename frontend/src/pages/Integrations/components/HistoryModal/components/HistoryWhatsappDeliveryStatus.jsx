@@ -37,6 +37,13 @@ const STATUS_STYLES = {
     iconColor: 'text-amber-400',
     title: 'Agendado / Na Fila'
   },
+  retrying: {
+    container: 'bg-cyan-500/10 border-cyan-500/25',
+    badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
+    icon: FiClock,
+    iconColor: 'text-cyan-400',
+    title: 'Aguardando Reenvio (3 min)'
+  },
   failed: {
     container: 'bg-red-500/10 border-red-500/25',
     badge: 'bg-red-500/20 text-red-300 border-red-500/30',
@@ -72,6 +79,14 @@ export default function HistoryWhatsappDeliveryStatus({ delivery }) {
             {delivery.template_name && (
               <span className="text-[10px] font-mono text-gray-400 bg-black/20 px-1.5 py-0.5 rounded">
                 {delivery.template_name}
+              </span>
+            )}
+            {(delivery.retry_count || 0) > 0 && (
+              <span
+                data-testid="webhook-retry-badge"
+                className="text-[10px] font-bold text-cyan-300 bg-cyan-500/15 border border-cyan-500/25 px-1.5 py-0.5 rounded"
+              >
+                🔁 {delivery.retry_count}/{delivery.max_retries || 3} {delivery.retry_count === 1 ? 'tentativa' : 'tentativas'}
               </span>
             )}
           </div>

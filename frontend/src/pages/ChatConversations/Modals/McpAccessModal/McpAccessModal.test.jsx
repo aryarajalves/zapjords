@@ -110,7 +110,7 @@ describe('McpAccessModal', () => {
     );
 
     const presetSelect = await screen.findByLabelText('Selecionar Preset MCP');
-    await waitFor(() => expect(screen.getByText('Combo Bússola + Comunidade')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('Combo Bússola + Comunidade').length).toBeGreaterThan(0));
     fireEvent.change(presetSelect, { target: { value: '5' } });
 
     const emailInput = screen.getByPlaceholderText('aluno@email.com');
@@ -137,7 +137,7 @@ describe('McpAccessModal', () => {
     );
 
     const presetSelect = await screen.findByLabelText('Selecionar Preset MCP');
-    await waitFor(() => expect(screen.getByText('Combo Bússola + Comunidade')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('Combo Bússola + Comunidade').length).toBeGreaterThan(0));
     fireEvent.change(presetSelect, { target: { value: '5' } });
 
     fireEvent.change(screen.getByPlaceholderText('aluno@email.com'), {

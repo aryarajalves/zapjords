@@ -181,4 +181,21 @@ describe("HistoryItemCard Tests", () => {
     expect(badges.length).toBeGreaterThan(0);
     expect(badges[0].className).toContain("text-orange-600");
   });
+
+  it("deve exibir selo discreto de tentativas e status retrying em HistoryWhatsappDeliveryStatus", () => {
+    const itemRetrying = {
+      ...mockItem,
+      whatsapp_delivery: {
+        status: "retrying",
+        delivered: false,
+        label: "Aguardando reenvio (1/3)",
+        retry_count: 1,
+        max_retries: 3,
+        reason: "(#131000) Algo deu errado (Tentativa 1/3 agendada em 3 min)",
+      },
+    };
+    render(<HistoryItemCard {...defaultProps} item={itemRetrying} />);
+    expect(screen.getByText("Aguardando reenvio (1/3)")).toBeTruthy();
+    expect(screen.getByTestId("webhook-retry-badge").textContent).toContain("1/3 tentativa");
+  });
 });

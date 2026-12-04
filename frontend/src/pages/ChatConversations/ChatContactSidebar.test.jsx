@@ -405,7 +405,8 @@ describe('ChatContactSidebar and Subcomponents', () => {
                     expect.objectContaining({
                         method: 'PATCH',
                         body: JSON.stringify({ instagram: '@maria_insta_oficial' })
-                    })
+                    }),
+                    undefined
                 );
                 expect(setSelectedConvo).toHaveBeenCalled();
             });
@@ -426,6 +427,78 @@ describe('ChatContactSidebar and Subcomponents', () => {
             expect(screen.getByText('Template')).toBeInTheDocument();
             fireEvent.click(btn);
             expect(onOpenSendTemplate).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('Edição inline de E-mail do Contato', () => {
+        it('renderiza o botão Adicionar e-mail quando conversa não tem e-mail', () => {
+            render(<ChatContactSidebar {...defaultProps} selectedConvo={{ ...mockSelectedConvo, email: null }} />);
+            const addEmailBtn = screen.getByTestId('add-contact-email-btn');
+            expect(addEmailBtn).toBeInTheDocument();
+            expect(screen.getByText('Adicionar e-mail')).toBeInTheDocument();
+
+            fireEvent.click(addEmailBtn);
+            expect(screen.getByTestId('edit-contact-email-input')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('cancel-contact-email-btn'));
+            expect(screen.queryByTestId('edit-contact-email-input')).not.toBeInTheDocument();
+        });
+
+        it('renderiza o badge do e-mail quando preenchido', () => {
+            render(
+                <ChatContactSidebar
+                    {...defaultProps}
+                    selectedConvo={{ ...mockSelectedConvo, email: 'maria@empresa.com' }}
+                />
+            );
+            expect(screen.getByTestId('contact-email-display')).toHaveTextContent('maria@empresa.com');
+            expect(screen.getByTestId('copy-contact-email-btn')).toBeInTheDocument();
+            expect(screen.getByTestId('edit-contact-email-btn')).toBeInTheDocument();
+        });
+
+        it('salva o e-mail do contato chamando a API PATCH e emitindo evento', async () => {
+            const setSelectedConvo = vi.fn();
+            const setConversations = vi.fn();
+            fetchWithAuth.mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ status: 'ok', email: 'maria.nova@empresa.com' })
+            });
+
+            const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
+
+            render(
+                <ChatContactSidebar
+                    {...defaultProps}
+                    selectedConvo={{ ...mockSelectedConvo, email: null }}
+                    setSelectedConvo={setSelectedConvo}
+                    setConversations={setConversations}
+                />
+            );
+
+            fireEvent.click(screen.getByTestId('add-contact-email-btn'));
+            fireEvent.change(screen.getByTestId('edit-contact-email-input'), {
+                target: { value: 'maria.nova@empresa.com' }
+            });
+            fireEvent.click(screen.getByTestId('save-contact-email-btn'));
+
+            await vi.waitFor(() => {
+                expect(fetchWithAuth).toHaveBeenCalledWith(
+                    expect.stringContaining('/chat/conversations/123/email'),
+                    expect.objectContaining({
+                        method: 'PATCH',
+                        body: JSON.stringify({ email: 'maria.nova@empresa.com' })
+                    }),
+                    undefined
+                );
+                expect(setSelectedConvo).toHaveBeenCalled();
+            });
+
+            expect(setConversations).toHaveBeenCalled();
+            expect(dispatchSpy).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    type: 'contact-email-updated'
+                })
+            );
         });
     });
 });

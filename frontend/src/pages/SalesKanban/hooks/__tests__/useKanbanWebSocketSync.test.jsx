@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useKanbanWebSocketSync } from '../useKanbanWebSocketSync';
 
+vi.mock('../../../../utils/tokenUtils', () => ({
+    isTokenExpired: () => false,
+    handleSessionExpired: vi.fn(),
+}));
+
 class MockWebSocket {
     static instances = [];
     constructor(url) {

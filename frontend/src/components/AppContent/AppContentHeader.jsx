@@ -1,6 +1,7 @@
 import React from 'react';
 import { FiZap } from 'react-icons/fi';
 import ConnectionStatus from '../ConnectionStatus';
+import MetaMockToggle from '../MetaMockToggle';
 import GuideButton from './GuideButton';
 import { SIMULATE_MESSAGING, VIEW_TITLES } from './constants';
 
@@ -48,6 +49,7 @@ export default function AppContentHeader({ logic }) {
             <span>Modo Teste de Escala</span>
           </div>
         )}
+        <MetaMockToggle />
         <ConnectionStatus refreshKey={logic.settingsRefreshKey} />
       </div>
     </header>

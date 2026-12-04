@@ -191,7 +191,10 @@ const ChatMessageBubble = React.memo(function ChatMessageBubble({
 
                 {/* Badge superior do WhatsApp Template */}
                 {isTemplate && (
-                    <MessageTemplateBadge templateName={msg.meta_data?.template_name} />
+                    <MessageTemplateBadge
+                        templateName={msg.meta_data?.template_name}
+                        isMock={Boolean(msg.meta_data?.is_mock || String(msg.wa_message_id || '').includes('MOCK_'))}
+                    />
                 )}
 
                 {/* Mídia de cabeçalho do Template */}

@@ -4,31 +4,12 @@ import React from 'react';
 import SettingsModal from './SettingsModal';
 
 // Mock react-icons/fi
-vi.mock('react-icons/fi', () => ({
-  FiEye: () => <span />,
-  FiEyeOff: () => <span />,
-  FiUpload: () => <span />,
-  FiImage: () => <span />,
-  FiTrash2: () => <span />,
-  FiPlus: () => <span />,
-  FiCopy: () => <span />,
-  FiShield: () => <span />,
-  FiChevronLeft: () => <span />,
-  FiChevronRight: () => <span />,
-  FiDatabase: () => <span />,
-  FiCpu: () => <span />,
-  FiAlertCircle: () => <span />,
-  FiSettings: () => <span />,
-  FiZap: () => <span />,
-  FiX: () => <span />,
-  FiBook: () => <span />,
-  FiLayout: () => <span />,
-  FiKey: () => <span />,
-  FiTag: () => <span />,
-  FiMessageSquare: () => <span />,
-  FiSmartphone: () => <span />,
-  FiInstagram: () => <span />,
-}));
+vi.mock('react-icons/fi', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+  };
+});
 
 // Mock contexts and hooks
 vi.mock('../contexts/ClientContext', () => ({

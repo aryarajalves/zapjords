@@ -59,38 +59,13 @@ vi.mock('../components/ConfirmModal', () => ({
     );
   }
 }));
-vi.mock('react-icons/fi', () => ({
-  FiAlertTriangle: () => <span />,
-  FiZap: () => <span />,
-  FiPlus: () => <span />,
-  FiEdit2: () => <span data-testid="edit-icon" />,
-  FiChevronDown: () => <span />,
-  FiTrash2: () => <span />,
-  FiPlay: () => <span />,
-  FiSettings: () => <span />,
-  FiCheckCircle: () => <span />,
-  FiMaximize2: () => <span />,
-  FiShare2: () => <span />,
-  FiXCircle: () => <span />,
-  FiRefreshCw: ({ className }) => <span className={className} />,
-  FiSearch: () => <span />,
-  FiCopy: () => <span />,
-  FiX: () => <span />,
-  FiCheck: () => <span />,
-  FiHistory: () => <span />,
-  FiCheckSquare: () => <span />,
-  FiActivity: () => <span />,
-  FiEye: () => <span />,
-  FiUsers: () => <span />,
-  FiClock: () => <span />,
-  FiMinus: () => <span />,
-  FiSlash: () => <span />,
-  FiCode: () => <span />,
-  FiUser: () => <span />,
-  FiSliders: () => <span />,
-  FiUpload: () => <span />,
-  FiDownload: () => <span />,
-}));
+vi.mock('react-icons/fi', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    FiEdit2: () => <span data-testid="edit-icon" />,
+  };
+});
 
 describe('Integrations Page Interactions', () => {
   beforeEach(() => {
@@ -191,6 +166,12 @@ describe('Integrations Page Interactions', () => {
 
     vi.mocked(fetchWithAuth).mockImplementation((url) => {
       if (url.includes('/history')) {
+        if (url.includes('mapping=mapped')) {
+          return Promise.resolve({ ok: true, json: async () => [mockHistory[0]] });
+        }
+        if (url.includes('mapping=unmapped')) {
+          return Promise.resolve({ ok: true, json: async () => [mockHistory[1]] });
+        }
         return Promise.resolve({ ok: true, json: async () => mockHistory });
       }
       return Promise.resolve({ ok: true, json: async () => mockIntegrations });
@@ -223,15 +204,15 @@ describe('Integrations Page Interactions', () => {
     fireEvent.change(mappingDropdown, { target: { value: 'mapped' } });
 
     await waitFor(() => {
-      expect(screen.getAllByText(/compra_aprovada|compra aprovada/i).length).toBeGreaterThan(1);
-      expect(screen.getAllByText(/evento_desconhecido|evento não detectado/i).length).toBe(1);
+      expect(screen.getAllByText(/compra_aprovada|compra aprovada/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.queryAllByText(/evento_desconhecido|evento não detectado/i).length).toBe(0);
     });
 
     fireEvent.change(mappingDropdown, { target: { value: 'unmapped' } });
 
     await waitFor(() => {
-      expect(screen.getAllByText(/compra_aprovada|compra aprovada/i).length).toBe(1);
-      expect(screen.getAllByText(/evento_desconhecido|evento não detectado/i).length).toBeGreaterThan(1);
+      expect(screen.queryAllByText(/compra_aprovada|compra aprovada/i).length).toBe(0);
+      expect(screen.getAllByText(/evento_desconhecido|evento não detectado/i).length).toBeGreaterThanOrEqual(1);
     });
 
   });

@@ -1,11 +1,20 @@
 import React from 'react';
 import { BsJournalText } from 'react-icons/bs';
 
-export function MessageTemplateBadge({ templateName }) {
+export function MessageTemplateBadge({ templateName, isMock = false }) {
     return (
-        <div className="flex items-center gap-1.5 text-[9px] uppercase font-bold tracking-wider text-indigo-300 mb-2 bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-500/20 w-fit">
+        <div className="flex flex-wrap items-center gap-1.5 text-[9px] uppercase font-bold tracking-wider text-indigo-300 mb-2 bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-500/20 w-fit">
             <BsJournalText size={11} className="text-indigo-400" />
             <span>WhatsApp Template: {templateName}</span>
+            {isMock && (
+                <span
+                    className="ml-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded font-extrabold"
+                    title="Template enviado via Mock da Meta — não foi entregue no WhatsApp real"
+                    data-testid="chat-template-mock-badge"
+                >
+                    🧪 Teste (Mock)
+                </span>
+            )}
         </div>
     );
 }

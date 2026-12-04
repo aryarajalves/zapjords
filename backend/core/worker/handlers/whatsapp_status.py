@@ -65,7 +65,8 @@ async def _run_deferred_post_delivery(trigger_id, message_id, status, msg_id, ph
                     "header": None,
                     "buttons": [],
                     "status": record_status,
-                    "sent_at": sent_time
+                    "sent_at": sent_time,
+                    "is_mock": bool(msg_id and "MOCK_" in str(msg_id))
                 }
                 if record_status in ('delivered', 'read'):
                     meta_data["delivered_at"] = updated_time
@@ -361,8 +362,15 @@ async def handle_whatsapp_statuses(db, statuses: list, value: dict):
                             err = meta_errors[0]
                             reason = f"Erro Meta {err.get('code')}: {err.get('title') or err.get('message') or 'Erro desconhecido'}"
                         message_record.failure_reason = reason
-                        if trigger:
-                            trigger.failure_reason = reason
+                        target_cid_fail = trigger.client_id if trigger else (int(message_record.var1) if message_record.var1 and str(message_record.var1).isdigit() else None)
+
+                        from services.meta_failure_policy import apply_meta_failure_policy
+                        policy_action = apply_meta_failure_policy(
+                            db, message_record, trigger, reason, client_id=target_cid_fail
+                        )
+
+                        if trigger and policy_action != "retrying":
+                            trigger.failure_reason = message_record.failure_reason or reason
                             if (trigger.total_delivered or 0) == 0 and trigger.status != 'cancelled':
                                 trigger.status = 'failed'
                         
@@ -419,8 +427,8 @@ async def handle_whatsapp_statuses(db, statuses: list, value: dict):
                         except Exception as e_fail_chat:
                             logger.error(f"❌ [CHAT-FAIL-SYNC] Erro ao sincronizar falha de template no chat: {e_fail_chat}")
 
-                        if trigger:
-                            # Cancelar follow-ups agendados caso o disparo pai tenha falhado
+                        if trigger and policy_action != "retrying":
+                            # Cancelar follow-ups agendados caso o disparo pai tenha falhado definitivamente
                             try:
                                 pending_fu = db.query(models.ScheduledTrigger).filter(
                                     models.ScheduledTrigger.parent_id == trigger.id,

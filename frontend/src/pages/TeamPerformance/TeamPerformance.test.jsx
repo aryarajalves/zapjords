@@ -3,6 +3,11 @@ import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import React from 'react';
 import TeamPerformance from './index';
 
+vi.mock('../../utils/tokenUtils', () => ({
+  isTokenExpired: () => false,
+  handleSessionExpired: vi.fn(),
+}));
+
 // Mocks
 const mockFetchWithAuth = vi.fn();
 vi.mock('../../AuthContext', () => ({

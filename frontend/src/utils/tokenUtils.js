@@ -48,6 +48,24 @@ export function isTokenExpired(token, bufferSeconds = 5) {
 }
 
 /**
+ * Verifica se o token ainda é válido, mas está próximo de vencer
+ * (faltando menos que `thresholdSeconds`, padrão 48h = 172800s) para renovação silenciosa.
+ *
+ * @param {string|null} token
+ * @param {number} thresholdSeconds
+ * @returns {boolean}
+ */
+export function shouldRefreshToken(token, thresholdSeconds = 172800) {
+    if (!token) return false;
+    const payload = parseJwt(token);
+    if (!payload || typeof payload.exp !== 'number') return false;
+
+    const nowInSeconds = Math.floor(Date.now() / 1000);
+    const remaining = payload.exp - nowInSeconds;
+    return remaining > 5 && remaining <= thresholdSeconds;
+}
+
+/**
  * Trava de debounce para evitar que múltiplos componentes ou WebSockets
  * disparem o logout e alertas repetidos ao mesmo tempo.
  */

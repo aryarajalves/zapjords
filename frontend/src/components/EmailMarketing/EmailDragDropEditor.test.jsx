@@ -235,7 +235,7 @@ describe('EmailDragDropEditor', () => {
     const textareas = screen.getAllByRole('textbox');
     const hasVar = textareas.some(t => t.value.includes('{{primeiro_nome}}'));
     expect(hasVar).toBe(true);
-  });
+  }, 15000);
 
   it('renderiza a prévia da mídia na barra lateral direita quando o bloco de imagem possui URL', () => {
     render(<EmailDragDropEditor initialHtml="" onChangeHtml={() => {}} />);

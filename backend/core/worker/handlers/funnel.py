@@ -224,9 +224,25 @@ async def handle_funnel_execution(data: dict):
                         logger.info(f"⏳ [FUNIL-ZAPVOICE] Template enviado. Aguardando confirmação de entrega para iniciar o Funil {trigger.funnel_id}...")
 
                 else:
-                    trigger.status = 'failed'
-                    trigger.failure_reason = str(res.get("detail") if res else "Erro desconhecido na Meta API")
-                    logger.error(f"❌ Falha ao enviar template: {trigger.failure_reason}")
+                    err_reason = str(res.get("detail") if res else "Erro desconhecido na Meta API")
+                    fail_msg = models.MessageStatus(
+                        trigger_id=trigger.id,
+                        phone_number=contact_phone,
+                        contact_name=trigger.contact_name,
+                        status='failed',
+                        failure_reason=err_reason,
+                        message_type='TEMPLATE',
+                        template_name=trigger.template_name
+                    )
+                    db.add(fail_msg)
+                    from services.meta_failure_policy import apply_meta_failure_policy
+                    policy_action = apply_meta_failure_policy(
+                        db, fail_msg, trigger, err_reason, client_id=trigger.client_id
+                    )
+                    if policy_action != "retrying":
+                        trigger.status = 'failed'
+                        trigger.failure_reason = fail_msg.failure_reason or err_reason
+                    logger.error(f"❌ Falha ao enviar template: {fail_msg.failure_reason or err_reason}")
                 
                 db.commit()
 

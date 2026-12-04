@@ -3,6 +3,7 @@ import os
 
 import httpx
 
+from core.clients.whatsapp.meta_url import get_meta_graph_base_url
 from core.logger import setup_logger
 
 logger = setup_logger("WhatsAppClient")
@@ -19,7 +20,7 @@ class WhatsAppMediaMixin:
         wa_phone_id = self._get_setting_raw("WA_PHONE_NUMBER_ID", "", client_id=self.client_id)
         wa_token = self._get_setting_raw("WA_ACCESS_TOKEN", "", client_id=self.client_id)
         if not wa_phone_id or not wa_token: return None
-        url = f"https://graph.facebook.com/v25.0/{wa_phone_id}/media"
+        url = f"{get_meta_graph_base_url()}/v25.0/{wa_phone_id}/media"
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:
                 with open(file_path, "rb") as f:

@@ -52,6 +52,10 @@ const ContactRow = ({
                         <div className="text-gray-400" title="Mensagem enviada">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         </div>
+                    ) : contact.status === 'retrying' ? (
+                        <div className="text-cyan-500 flex items-center justify-center text-sm" title="Aguardando retentativa automática (fila 3 min)">
+                            🔁
+                        </div>
                     ) : contact.status === 'failed' ? (
                         <div className="text-red-500" title="Falha no envio">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -142,6 +146,15 @@ const ContactRow = ({
                         {contact.is_interaction && (
                             <span className="text-[9px] font-black uppercase tracking-tighter text-purple-500 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20 font-sans">
                                 Interagiu {contact.interaction_details ? `(${contact.interaction_details})` : ''}
+                            </span>
+                        )}
+                        {(contact.retry_count || 0) > 0 && (
+                            <span
+                                data-testid="contact-retry-badge"
+                                className="text-[9px] font-bold tracking-tight text-cyan-500 bg-cyan-500/10 px-1.5 py-0.5 rounded border border-cyan-500/20 font-sans"
+                                title="Quantidade de retentativas automáticas realizadas"
+                            >
+                                🔁 {contact.retry_count}/{contact.max_retries || 3} {contact.retry_count === 1 ? 'tentativa' : 'tentativas'}
                             </span>
                         )}
                     </div>

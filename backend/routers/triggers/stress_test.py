@@ -87,11 +87,24 @@ async def start_stress_test(
     if number_of_contacts <= 0 or number_of_contacts > 20000:
         raise HTTPException(status_code=400, detail="O número de contatos deve ser entre 1 e 20.000")
 
-    # Gerar contatos fictícios com DDIs variados
+    # Gerar contatos fictícios com DDIs conforme região selecionada (mixed, international, brazil)
+    phone_region = (payload.get("phone_region") or "mixed").strip().lower()
+    brazil_ddis = [x for x in _SCALE_TEST_DDIS if x[0] == "55"]
+    intl_ddis = [x for x in _SCALE_TEST_DDIS if x[0] != "55"]
+
     contacts_data = []
-    ddi_count = len(_SCALE_TEST_DDIS)
     for i in range(1, number_of_contacts + 1):
-        ddi, ddd = _SCALE_TEST_DDIS[(i - 1) % ddi_count]
+        if phone_region == "brazil":
+            ddi, ddd = brazil_ddis[(i - 1) % len(brazil_ddis)]
+        elif phone_region == "international":
+            ddi, ddd = intl_ddis[(i - 1) % len(intl_ddis)]
+        else:
+            # Intercala 1 brasileiro e 1 internacional para testes mistos mesmo em lotes pequenos
+            if (i - 1) % 2 == 0:
+                ddi, ddd = brazil_ddis[((i - 1) // 2) % len(brazil_ddis)]
+            else:
+                ddi, ddd = intl_ddis[((i - 1) // 2) % len(intl_ddis)]
+
         first_name = _FIRST_NAMES[(i - 1) % len(_FIRST_NAMES)]
         last_name = _LAST_NAMES[(i - 1) % len(_LAST_NAMES)]
         contact_name = f"{first_name} {last_name}"

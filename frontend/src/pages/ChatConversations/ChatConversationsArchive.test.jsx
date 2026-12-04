@@ -59,7 +59,8 @@ describe('ChatConversations - Funcionalidades de Arquivamento e Filtros', () => 
             />
         );
 
-        const archiveBtn = screen.getByTitle('Arquivar conversa');
+        fireEvent.click(screen.getByTestId('chat-header-more-actions-btn'));
+        const archiveBtn = screen.getByText('Arquivar conversa');
         expect(archiveBtn).toBeInTheDocument();
 
         fireEvent.click(archiveBtn);
@@ -94,7 +95,8 @@ describe('ChatConversations - Funcionalidades de Arquivamento e Filtros', () => 
             />
         );
 
-        expect(screen.getByTitle('Desarquivar conversa')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('chat-header-more-actions-btn'));
+        expect(screen.getByText('Desarquivar conversa')).toBeInTheDocument();
     });
 
     it('ChatListItem deve renderizar badge "Arquivada" e botão de ação rápida', () => {

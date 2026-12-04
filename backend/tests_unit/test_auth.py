@@ -302,3 +302,39 @@ def test_access_token_default_expiration_7_days():
 
     delta_seconds = payload["exp"] - before
     assert 167.9 * 3600 <= delta_seconds <= 168.1 * 3600
+
+
+def test_refresh_access_token_endpoint(client: TestClient, db_session):
+    """Garante que POST /api/auth/refresh renova o token JWT por mais 7 dias."""
+    from datetime import datetime, timezone
+    from jose import jwt
+    from core.security import SECRET_KEY, ALGORITHM
+
+    user = User(
+        email="refresh@test.com",
+        hashed_password=get_password_hash("StrongPass123!"),
+        role="admin",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+
+    old_token = create_access_token({"sub": user.email, "role": user.role})
+    before = datetime.now(timezone.utc).timestamp()
+
+    res = client.post(
+        "/api/auth/refresh",
+        headers={"Authorization": f"Bearer {old_token}"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["token_type"] == "bearer"
+    assert data["access_token"]
+
+    decoded = jwt.decode(data["access_token"], SECRET_KEY, algorithms=[ALGORITHM])
+    assert decoded["sub"] == "refresh@test.com"
+    delta_seconds = decoded["exp"] - before
+    assert 167.9 * 3600 <= delta_seconds <= 168.1 * 3600
+
+    res_unauth = client.post("/api/auth/refresh")
+    assert res_unauth.status_code == 401

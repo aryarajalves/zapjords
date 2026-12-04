@@ -59,30 +59,39 @@ describe('RecurringSchedules Modals Modular Suite', () => {
             expect(result.current.hasChanges).toBe(true);
         });
 
-        it('deve filtrar contatos por status ativo ou removido', () => {
+        it('deve filtrar contatos por status ativo ou removido solicitando atualização ao servidor', () => {
+            const onRefreshContacts = vi.fn();
             const { result } = renderHook(() => useViewContactsModal({
                 viewingContacts: mockViewingContacts,
                 onSaveExclusions: vi.fn(),
-                onRefreshContacts: vi.fn()
+                onRefreshContacts
             }));
+
+            expect(result.current.activeContacts).toHaveLength(1);
+            expect(result.current.activeContacts[0].name).toBe('Bob');
+            expect(result.current.excludedContacts).toHaveLength(1);
+            expect(result.current.excludedContacts[0].name).toBe('Alice');
 
             act(() => {
                 result.current.setFilterType('active');
             });
 
-            expect(result.current.displayedContacts).toHaveLength(1);
-            expect(result.current.displayedContacts[0].name).toBe('Bob');
+            expect(onRefreshContacts).toHaveBeenCalledWith(1, expect.objectContaining({
+                filter_type: 'active'
+            }));
 
             act(() => {
                 result.current.setFilterType('excluded');
             });
 
-            expect(result.current.displayedContacts).toHaveLength(1);
-            expect(result.current.displayedContacts[0].name).toBe('Alice');
+            expect(onRefreshContacts).toHaveBeenCalledWith(1, expect.objectContaining({
+                filter_type: 'excluded'
+            }));
         });
 
         it('deve aplicar filtros de última interação e criação e salvar parâmetros', async () => {
             const onSaveExclusions = vi.fn();
+            const onRefreshContacts = vi.fn();
             const now = new Date();
             const date3DaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
             const date20DaysAgo = new Date(now.getTime() - 20 * 24 * 60 * 60 * 1000).toISOString();
@@ -103,7 +112,7 @@ describe('RecurringSchedules Modals Modular Suite', () => {
             const { result } = renderHook(() => useViewContactsModal({
                 viewingContacts: contactsWithDates,
                 onSaveExclusions,
-                onRefreshContacts: vi.fn()
+                onRefreshContacts
             }));
 
             expect(result.current.activeContacts).toHaveLength(2);
@@ -114,9 +123,9 @@ describe('RecurringSchedules Modals Modular Suite', () => {
             });
 
             expect(result.current.hasChanges).toBe(true);
-            // Apenas Lead Recente (3 dias) deve estar ativo nos 7 dias
-            expect(result.current.activeContacts).toHaveLength(1);
-            expect(result.current.activeContacts[0].phone).toBe('5511999990001');
+            expect(onRefreshContacts).toHaveBeenCalledWith(42, expect.objectContaining({
+                interaction_filter_days: 7
+            }));
 
             // Salvar e verificar payload completo
             await act(async () => {

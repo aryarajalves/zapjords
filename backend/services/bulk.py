@@ -249,11 +249,24 @@ async def process_bulk_send(
                 tasks = []
                 batch_meta = []
                 seen_in_batch = set()
+                pre_skipped_records = []
 
                 for c in batch:
                     phone_raw = c if isinstance(c, str) else (c.get('phone') or c.get('telefone') or c.get('whatsapp') or '')
                     phone = normalize_phone(phone_raw)
-                    if not phone or phone in seen_in_batch or phone in sent_phones_set:
+                    if not phone:
+                        pre_skipped_records.append({
+                            "phone_number": str(phone_raw or "SEM_TELEFONE")[:50],
+                            "failure_reason": "Telefone ausente ou inválido",
+                        })
+                        continue
+                    if phone in seen_in_batch:
+                        pre_skipped_records.append({
+                            "phone_number": phone,
+                            "failure_reason": "Número duplicado na lista (ignorado para evitar repetição)",
+                        })
+                        continue
+                    if phone in sent_phones_set:
                         continue
                     seen_in_batch.add(phone)
 
@@ -313,6 +326,16 @@ async def process_bulk_send(
                     ))
 
                 if not tasks:
+                    if pre_skipped_records:
+                        for sk in pre_skipped_records:
+                            db_batch.add(models.MessageStatus(
+                                trigger_id=trigger_id,
+                                phone_number=sk["phone_number"],
+                                status="skipped",
+                                failure_reason=sk["failure_reason"],
+                                content=f"[Pulado] {template_name or 'Mensagem Direta'}",
+                            ))
+                        update_trigger_stats(db_batch, trigger_id, skipped=len(pre_skipped_records), commit=True)
                     i += concurrency
                     continue
 
@@ -329,7 +352,16 @@ async def process_bulk_send(
                     return
 
                 sent_message_ids = []
-                batch_sent = batch_failed = batch_blocked = batch_skipped = 0
+                batch_sent = batch_failed = batch_blocked = 0
+                batch_skipped = len(pre_skipped_records)
+                for sk in pre_skipped_records:
+                    db_batch.add(models.MessageStatus(
+                        trigger_id=trigger_id,
+                        phone_number=sk["phone_number"],
+                        status="skipped",
+                        failure_reason=sk["failure_reason"],
+                        content=f"[Pulado] {template_name or 'Mensagem Direta'}",
+                    ))
                 abort_disparo = False
                 abort_reason = None
 
@@ -447,12 +479,21 @@ async def process_bulk_send(
                             fail_msg = models.MessageStatus(
                                 trigger_id=trigger_id,
                                 phone_number=meta["phone"],
+                                contact_name=meta.get("name") or "",
                                 status='failed',
                                 failure_reason=reason,
-                                content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}"
+                                template_name=template_name,
+                                message_type=msg_type,
+                                content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}",
+                                **vars_dict
                             )
                             db_batch.add(fail_msg)
-                            batch_failed += 1
+                            from services.meta_failure_policy import apply_meta_failure_policy
+                            policy_action = apply_meta_failure_policy(
+                                db_batch, fail_msg, current_trig, reason, client_id=client_id
+                            )
+                            if policy_action != "retrying":
+                                batch_failed += 1
 
                             if "132015" in reason or "paused due to low quality" in reason:
                                 abort_disparo = True
@@ -484,8 +525,14 @@ async def process_bulk_send(
                 try:
                     db_batch.commit()
                 except Exception as e_batch_commit:
-                    logger.error(f"⚠️ [BULK_BATCH_COMMIT_ERR] Erro ao comitar lote no disparo #{trigger_id}: {e_batch_commit}. Isolando falha do lote para prosseguir campanha.")
+                    logger.warning(f"⚠️ [BULK_BATCH_COMMIT_RETRY] Erro ao comitar lote no disparo #{trigger_id}: {e_batch_commit}. Tentando novamente em 0.5s...")
                     db_batch.rollback()
+                    await asyncio.sleep(0.5)
+                    try:
+                        db_batch.commit()
+                    except Exception as e_batch_commit_2:
+                        logger.error(f"❌ [BULK_BATCH_COMMIT_ERR] Falha definitiva ao comitar lote no disparo #{trigger_id}: {e_batch_commit_2}. Isolando falha do lote para prosseguir campanha.")
+                        db_batch.rollback()
 
                 if is_simulate_messaging:
                     for mid in sent_message_ids:

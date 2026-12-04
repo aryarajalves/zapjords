@@ -202,7 +202,7 @@ describe('HumanAgents - Seleção Manual, Seleção Total e Exclusão em Lote', 
         // Aguarda carregar todos e atualizar os contadores
         await waitFor(() => {
             expect(fetchWithAuth).toHaveBeenCalledWith(
-                'http://localhost:8000/api/chat/human-conversations?page=1&limit=5',
+                'http://localhost:8000/api/chat/human-conversations?page=1&limit=100',
                 {},
                 11
             );

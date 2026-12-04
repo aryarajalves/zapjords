@@ -28,7 +28,15 @@ def _classify_delivery(trigger: models.ScheduledTrigger, messages: List[models.M
         for m in messages
     )
     has_sent = any(m.status == "sent" for m in messages)
+    retrying_msgs = [m for m in messages if m.status == "retrying"]
     failed_msgs = [m for m in messages if m.status == "failed"]
+
+    max_retry_count = max((int(getattr(m, "retry_count", 0) or 0) for m in messages), default=0)
+    max_retries_limit = max((int(getattr(m, "max_retries", 3) or 3) for m in messages), default=3)
+    next_retry_iso = next(
+        (m.next_retry_at.isoformat() for m in reversed(retrying_msgs) if getattr(m, "next_retry_at", None)),
+        None,
+    )
 
     latest_ts = None
     for m in messages:
@@ -43,6 +51,9 @@ def _classify_delivery(trigger: models.ScheduledTrigger, messages: List[models.M
         "template_name": tpl_name,
         "phone": trigger.contact_phone,
         "updated_at": latest_ts.isoformat() if latest_ts else None,
+        "retry_count": max_retry_count,
+        "max_retries": max_retries_limit,
+        "next_retry_at": next_retry_iso,
     }
 
     if has_interaction:
@@ -51,6 +62,16 @@ def _classify_delivery(trigger: models.ScheduledTrigger, messages: List[models.M
         return {**base, "status": "read", "delivered": True, "label": "Template entregue e lido no privado"}
     if has_delivered:
         return {**base, "status": "delivered", "delivered": True, "label": "Template entregue no privado"}
+
+    if retrying_msgs or trig_status == "retrying":
+        reason = next((m.failure_reason for m in reversed(retrying_msgs) if m.failure_reason), None) or trigger.failure_reason
+        return {
+            **base,
+            "status": "retrying",
+            "delivered": False,
+            "label": f"Aguardando reenvio ({max_retry_count}/{max_retries_limit})",
+            "reason": reason,
+        }
 
     if failed_msgs or trig_status in ("failed", "aborted"):
         reason = next((m.failure_reason for m in reversed(failed_msgs) if m.failure_reason), None) or trigger.failure_reason

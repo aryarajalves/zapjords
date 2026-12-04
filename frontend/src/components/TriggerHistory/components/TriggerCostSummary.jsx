@@ -5,6 +5,21 @@ export default function TriggerCostSummary({ triggerWithActions, hasInteractionT
     return null;
   }
 
+  if (triggerWithActions.is_mock) {
+    return (
+      <div className="text-xs font-semibold mt-2 flex flex-wrap gap-2 items-center text-amber-500 dark:text-amber-300" data-testid="trigger-mock-cost-summary">
+        <span>
+          🧪 Simulação Mock — R$ 0.00 real
+          {triggerWithActions.total_cost > 0 && (
+            <span className="text-gray-400 font-normal ml-1">
+              (estimado R$ {triggerWithActions.total_cost.toFixed(2)})
+            </span>
+          )}
+        </span>
+      </div>
+    );
+  }
+
   const totalDelivered = triggerWithActions.total_delivered || 0;
   const totalPaid = triggerWithActions.total_paid_templates || 0;
   const totalFree = Math.max(0, totalDelivered - totalPaid);

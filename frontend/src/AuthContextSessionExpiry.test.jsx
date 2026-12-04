@@ -98,4 +98,64 @@ describe('AuthContext - Proteção contra Sessão e Token Expirado', () => {
             expect(screen.getByTestId('user-email').textContent).toBe('Nenhum');
         });
     });
+
+    it('preserva o token no localStorage quando /auth/me sofre erro transitório (503 ou erro de rede)', async () => {
+        const expDistante = Math.floor(Date.now() / 1000) + 5 * 24 * 3600;
+        const payloadB64 = btoa(JSON.stringify({ sub: 'ativo@teste.com', role: 'admin', exp: expDistante }));
+        const tokenValido = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${payloadB64}.mock`;
+        localStorage.setItem('token', tokenValido);
+
+        global.fetch.mockResolvedValueOnce({
+            ok: false,
+            status: 503
+        });
+
+        render(
+            <AuthProvider>
+                <TestConsumer />
+            </AuthProvider>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByTestId('auth-status').textContent).toBe('Nao Autenticado');
+        });
+
+        // Token válido NÃO deve ser apagado em falha transitória 503
+        expect(localStorage.getItem('token')).toBe(tokenValido);
+    });
+
+    it('renova silenciosamente o token via /auth/refresh quando faltam menos de 48h para expirar', async () => {
+        const expEm12h = Math.floor(Date.now() / 1000) + 12 * 3600;
+        const payloadB64 = btoa(JSON.stringify({ sub: 'ativo@teste.com', role: 'admin', exp: expEm12h }));
+        const tokenQuaseVencendo = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${payloadB64}.mock`;
+        localStorage.setItem('token', tokenQuaseVencendo);
+
+        global.fetch
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ id: 1, email: 'ativo@teste.com', role: 'admin' })
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ access_token: 'novo-token-7-dias', token_type: 'bearer' })
+            });
+
+        render(
+            <AuthProvider>
+                <TestConsumer />
+            </AuthProvider>
+        );
+
+        await waitFor(() => {
+            expect(localStorage.getItem('token')).toBe('novo-token-7-dias');
+        });
+
+        expect(global.fetch).toHaveBeenCalledWith(
+            expect.stringContaining('/auth/refresh'),
+            expect.objectContaining({
+                method: 'POST',
+                headers: expect.objectContaining({ Authorization: `Bearer ${tokenQuaseVencendo}` })
+            })
+        );
+    });
 });

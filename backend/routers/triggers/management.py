@@ -343,9 +343,23 @@ async def list_triggers(
     block_child_counts_map = {}
     followups_map = {}
     queue_counts_map = {}
+    retrying_counts_map = {}
     failed_counts_map = {}
+    mock_trigger_ids = set()
 
     if trigger_ids:
+        try:
+            mock_rows = db.query(models.MessageStatus.trigger_id).filter(
+                models.MessageStatus.trigger_id.in_(trigger_ids),
+                or_(
+                    models.MessageStatus.message_id.like("MOCK_%"),
+                    models.MessageStatus.message_id.like("wamid.MOCK_%")
+                )
+            ).distinct().all()
+            mock_trigger_ids = {r[0] for r in mock_rows if r[0]}
+        except Exception as e_mock_check:
+            logger.error(f"⚠️ Erro ao verificar disparos Mock: {e_mock_check}")
+
         try:
             # 1. Busca agrupada de contagem de filhos
             c_rows = db.query(
@@ -382,6 +396,16 @@ async def list_triggers(
                 models.ScheduledTrigger.is_followup == True
             ).all()
             followups_map = {f.parent_id: f for f in fu_rows}
+
+            # 4b. Contagem em lote de contatos em retentativa (status='retrying')
+            r_rows = db.query(
+                models.MessageStatus.trigger_id,
+                func.count(models.MessageStatus.id)
+            ).filter(
+                models.MessageStatus.trigger_id.in_(trigger_ids),
+                models.MessageStatus.status == "retrying"
+            ).group_by(models.MessageStatus.trigger_id).all()
+            retrying_counts_map = {r[0]: r[1] for r in r_rows}
 
             bulk_triggers = [t for t in triggers if t.is_bulk]
             if bulk_triggers:
@@ -462,9 +486,11 @@ async def list_triggers(
         trigger.child_count = child_counts_map.get(trigger.id, 0)
         trigger.interaction_child_count = interaction_child_counts_map.get(trigger.id, 0)
         trigger.block_child_count = block_child_counts_map.get(trigger.id, 0)
+        trigger.is_mock = trigger.id in mock_trigger_ids
         
         if trigger.is_bulk:
             trigger.queue_count = queue_counts_map.get(trigger.id, max(0, (trigger.total_sent or 0) - (trigger.total_delivered or 0) - (trigger.total_failed or 0)))
+        trigger.retrying_count = retrying_counts_map.get(trigger.id, 0)
 
         # Preencher follow-up filho a partir do mapa pré-buscado
         followup = followups_map.get(trigger.id)
