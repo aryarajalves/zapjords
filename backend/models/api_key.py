@@ -53,6 +53,8 @@ class ApiKeyUsageLog(Base):
     tool = Column(String(120), nullable=False)
     success = Column(Boolean, default=True, nullable=False)
     error = Column(Text, nullable=True)
+    # Detalhes de ações administrativas na chave (ex: edição pelo painel: quem e escopos antes/depois)
+    detail = Column(Text, nullable=True)
     ip = Column(String(64), nullable=True)
     duration_ms = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

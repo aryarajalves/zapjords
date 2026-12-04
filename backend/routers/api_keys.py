@@ -197,6 +197,7 @@ def list_api_key_usage(
             "error": log.error,
             "ip": log.ip,
             "duration_ms": log.duration_ms,
+            "detail": log.detail,
             "created_at": log.created_at.isoformat() if log.created_at else None,
         }
         for log, key_name in rows
@@ -299,6 +300,128 @@ def update_dispatch_settings(
         f"{key.dispatch_auto_confirm}, teto={key.dispatch_max_contacts}, teto24h={key.dispatch_daily_max_contacts} "
         f"(usuário {current_user.id})"
     )
+    return _serializar_chave(key)
+
+
+# ── Edição de chave MCP pelo painel ─────────────────────────────────────────
+
+class ApiKeyUpdate(BaseModel):
+    """Edição de chave MCP. Campos ausentes ficam como estão; o token nunca muda."""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    scopes: Optional[List[str]] = Field(None, description="Nova lista completa de escopos (mínimo 1)")
+    expires_in_days: Optional[int] = Field(None, ge=1, le=MCP_KEY_MAX_DAYS, description="Nova validade em dias, contada a partir de agora")
+    remove_expiration: bool = Field(False, description="Remove a validade (chave sem expiração)")
+    dispatch: Optional[DispatchSettings] = Field(None, description="Opção B (só com disparos:criar)")
+
+
+def _fmt_data(valor: Optional[datetime]) -> str:
+    return valor.strftime("%d/%m/%Y") if valor else "sem expiração"
+
+
+@router.patch(
+    "/{key_id}",
+    response_model=ApiKeyOut,
+    summary="Editar chave MCP (nome, escopos, validade e opção B)",
+    dependencies=[Depends(exigir_sessao_de_usuario)],
+)
+def update_api_key(
+    key_id: int,
+    payload: ApiKeyUpdate,
+    request: Request,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """
+    Edita uma chave MCP ativa sem trocar o token. Só por usuário logado (JWT);
+    chaves de API recebem 403. Chaves REST antigas (sem escopos) não viram MCP aqui:
+    para isso crie uma chave nova. Vale na próxima chamada ao /mcp (sem cache).
+    Cada edição é registrada no log de uso da chave (quem e o que mudou).
+    """
+    key = db.query(models.ApiKey).filter(
+        models.ApiKey.id == key_id,
+        models.ApiKey.client_id == client_id,
+        models.ApiKey.is_active == True,
+    ).first()
+    if not key:
+        raise HTTPException(status_code=404, detail="Chave de API não encontrada ou acesso negado")
+    if not key.scopes:
+        raise HTTPException(status_code=400, detail="Chaves da API REST (sem escopos) não podem ser convertidas em chave MCP. Crie uma chave MCP nova.")
+    if payload.expires_in_days and payload.remove_expiration:
+        raise HTTPException(status_code=400, detail="Escolha nova validade ou remover a validade, não os dois.")
+
+    mudancas: List[str] = []
+    escopos_antes = list(key.scopes or [])
+
+    if payload.name is not None and payload.name.strip() != key.name:
+        if not payload.name.strip():
+            raise HTTPException(status_code=400, detail="O nome da chave não pode ficar vazio.")
+        mudancas.append(f"nome: '{key.name}' → '{payload.name.strip()}'")
+        key.name = payload.name.strip()
+
+    if payload.scopes is not None:
+        try:
+            novos = normalizar_escopos(payload.scopes)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if not novos:
+            raise HTTPException(status_code=400, detail="Selecione pelo menos um escopo.")
+        adicionados = [e for e in novos if e not in escopos_antes]
+        removidos = [e for e in escopos_antes if e not in novos]
+        if adicionados or removidos:
+            mudancas.append(
+                f"escopos: {', '.join(escopos_antes)} → {', '.join(novos)}"
+                + (f" (+{', +'.join(adicionados)})" if adicionados else "")
+                + (f" (-{', -'.join(removidos)})" if removidos else "")
+            )
+            key.scopes = novos
+
+    if payload.remove_expiration and key.expires_at is not None:
+        mudancas.append(f"validade: {_fmt_data(key.expires_at)} → sem expiração")
+        key.expires_at = None
+    elif payload.expires_in_days:
+        nova = datetime.now(timezone.utc) + timedelta(days=payload.expires_in_days)
+        mudancas.append(f"validade: {_fmt_data(key.expires_at)} → {_fmt_data(nova)}")
+        key.expires_at = nova
+
+    tem_disparo = "disparos:criar" in (key.scopes or [])
+    antes_b = (bool(key.dispatch_auto_confirm), key.dispatch_max_contacts, key.dispatch_daily_max_contacts)
+    if not tem_disparo:
+        # Sem disparos:criar a opção B não faz sentido: desliga e limpa os tetos
+        key.dispatch_auto_confirm = False
+        key.dispatch_max_contacts = None
+        key.dispatch_daily_max_contacts = None
+    elif payload.dispatch is not None:
+        d = payload.dispatch
+        if d.auto_confirm and not d.max_contacts:
+            raise HTTPException(status_code=400, detail="Informe o teto de contatos por disparo para ligar a confirmação automática.")
+        if d.auto_confirm and d.daily_max_contacts and d.daily_max_contacts < d.max_contacts:
+            raise HTTPException(status_code=400, detail="O teto em 24h deve ser maior ou igual ao teto por disparo.")
+        key.dispatch_auto_confirm = bool(d.auto_confirm)
+        key.dispatch_max_contacts = d.max_contacts
+        key.dispatch_daily_max_contacts = d.daily_max_contacts
+    depois_b = (bool(key.dispatch_auto_confirm), key.dispatch_max_contacts, key.dispatch_daily_max_contacts)
+    if depois_b != antes_b:
+        def _b(v):
+            return f"ligada (teto {v[1]}, 24h {v[2] or '-'})" if v[0] else "desligada"
+        mudancas.append(f"confirmação automática: {_b(antes_b)} → {_b(depois_b)}")
+
+    if not mudancas:
+        return _serializar_chave(key)
+
+    quem = current_user.full_name if getattr(current_user, "full_name", None) else current_user.email
+    detalhe = f"Editada por {quem} (usuário #{current_user.id}): " + "; ".join(mudancas)
+    db.add(models.ApiKeyUsageLog(
+        api_key_id=key.id,
+        client_id=client_id,
+        tool="painel:editar_chave",
+        success=True,
+        ip=(request.client.host if request.client else None),
+        detail=detalhe[:4000],
+    ))
+    db.commit()
+    db.refresh(key)
+    logger.info(f"✏️ [API_KEY_UPDATED] Chave {key.id} (cliente {client_id}) — {detalhe}")
     return _serializar_chave(key)
 
 
