@@ -8,9 +8,10 @@ export function useTaskBoard() {
   const { activeClient } = useClient();
   const [columns, setColumns] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
+  const [tools, setTools] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [filters, setFilters] = useState({ search: '', priority: '', assigneeId: '' });
+  const [filters, setFilters] = useState({ search: '', priority: '', assigneeId: '', toolId: '' });
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const getHeaders = useCallback(() => {
@@ -29,6 +30,7 @@ export function useTaskBoard() {
     if (f.search?.trim()) params.set('search', f.search.trim());
     if (f.priority) params.set('priority', f.priority);
     if (f.assigneeId) params.set('assignee_id', f.assigneeId);
+    if (f.toolId) params.set('tool_id', f.toolId);
 
     try {
       setLoading(true);
@@ -41,6 +43,7 @@ export function useTaskBoard() {
       const data = await res.json();
       setColumns(data.columns || []);
       setTeamMembers(data.team_members || []);
+      setTools(data.tools || []);
       setNowMs(Date.now());
     } catch (err) {
       toast.error(err.message || 'Falha ao carregar tarefas.');
@@ -91,6 +94,15 @@ export function useTaskBoard() {
     const qs = targetColumnId ? `?target_column_id=${targetColumnId}` : '';
     return runMutation(`${API_URL}/task-board/columns/${columnId}${qs}`, { method: 'DELETE' }, 'Coluna excluída!');
   };
+
+  const createTool = (payload) =>
+    runMutation(`${API_URL}/task-board/tools`, { method: 'POST', body: JSON.stringify(payload) }, 'Ferramenta cadastrada!');
+
+  const updateTool = (toolId, payload) =>
+    runMutation(`${API_URL}/task-board/tools/${toolId}`, { method: 'PUT', body: JSON.stringify(payload) }, 'Ferramenta atualizada!');
+
+  const deleteTool = (toolId) =>
+    runMutation(`${API_URL}/task-board/tools/${toolId}`, { method: 'DELETE' }, 'Ferramenta excluída!');
 
   const createCard = (payload) =>
     runMutation(`${API_URL}/task-board/cards`, { method: 'POST', body: JSON.stringify(payload) }, 'Tarefa criada!');
@@ -198,6 +210,7 @@ export function useTaskBoard() {
   return {
     columns,
     teamMembers,
+    tools,
     loading,
     saving,
     filters,
@@ -207,6 +220,9 @@ export function useTaskBoard() {
     createColumn,
     updateColumn,
     deleteColumn,
+    createTool,
+    updateTool,
+    deleteTool,
     createCard,
     updateCard,
     deleteCard,

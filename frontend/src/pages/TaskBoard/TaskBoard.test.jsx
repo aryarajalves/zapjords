@@ -208,4 +208,180 @@ describe('TaskBoard (Quadro de Tarefas)', () => {
       expect(parsed.attachments[0].url).toBe('/static/uploads/print-123.png');
     });
   });
+
+  it('filtra por pessoa pelas abas rápidas e por ferramenta no cabeçalho', async () => {
+    const mockBoard = {
+      columns: [{ id: 1, name: 'O que falta fazer', color: 'blue', order: 0, cards: [] }],
+      team_members: [
+        { id: 10, name: 'Rodolfo Silva', email: 'rodolfo@test.com', role: 'operator' },
+        { id: 11, name: 'Pedro Souza', email: 'pedro@test.com', role: 'operator' },
+      ],
+      tools: [{ id: 5, name: 'Zapier', color: 'amber' }],
+    };
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => mockBoard,
+    });
+
+    render(<TaskBoard />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rodolfo Silva' })).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rodolfo Silva' }));
+    await waitFor(() => {
+      const hasAssigneeParam = global.fetch.mock.calls.some(([u]) =>
+        String(u).includes('assignee_id=10')
+      );
+      expect(hasAssigneeParam).toBe(true);
+    });
+
+    fireEvent.change(screen.getByLabelText('Filtrar por ferramenta'), { target: { value: '5' } });
+    await waitFor(() => {
+      const hasToolParam = global.fetch.mock.calls.some(([u]) =>
+        String(u).includes('tool_id=5')
+      );
+      expect(hasToolParam).toBe(true);
+    });
+  });
+
+  it('adiciona item no checklist ao pressionar Enter sem salvar ou fechar o modal e aceita Ctrl+V de imagem', async () => {
+    const mockBoard = {
+      columns: [{ id: 1, name: 'O que falta fazer', color: 'blue', order: 0, cards: [] }],
+      team_members: [],
+      tools: [{ id: 5, name: 'ManyChat', color: 'indigo' }],
+    };
+
+    global.fetch = vi.fn(async (url) => {
+      if (String(url).includes('/upload')) {
+        return {
+          ok: true,
+          json: async () => ({ url: '/static/uploads/print-paste.png', original_filename: 'print-paste.png' }),
+        };
+      }
+      return { ok: true, json: async () => mockBoard };
+    });
+
+    render(<TaskBoard />);
+    await waitFor(() => expect(screen.getByText('Nova Tarefa')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Nova Tarefa'));
+    const checkInput = screen.getByPlaceholderText('Adicionar item ao checklist...');
+    fireEvent.change(checkInput, { target: { value: 'Testar webhook' } });
+    fireEvent.keyDown(checkInput, { key: 'Enter', code: 'Enter' });
+
+    expect(screen.getByText('Testar webhook')).toBeInTheDocument();
+    expect(checkInput.value).toBe('');
+    const postCardCalls = global.fetch.mock.calls.filter(
+      ([u, opts]) => String(u).includes('/task-board/cards') && opts?.method === 'POST'
+    );
+    expect(postCardCalls).toHaveLength(0);
+
+    // Simular Ctrl+V de imagem
+    const pastedFile = new File(['png-bytes'], 'image.png', { type: 'image/png' });
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, 'clipboardData', {
+      value: {
+        items: [{ type: 'image/png', getAsFile: () => pastedFile }],
+        files: [pastedFile],
+      },
+    });
+    window.dispatchEvent(pasteEvent);
+
+    await waitFor(() => {
+      expect(screen.getByText('print-paste.png')).toBeInTheDocument();
+    });
+
+    // Clicar em remover imagem deve abrir popup de confirmação
+    fireEvent.click(screen.getByLabelText('Remover imagem print-paste.png'));
+    expect(screen.getByText('Remover Imagem')).toBeInTheDocument();
+
+    // Cancelar mantém a imagem
+    const removeDialog = screen.getByText('Remover Imagem').parentElement;
+    const cancelBtn = Array.from(removeDialog.querySelectorAll('button')).find((b) => b.textContent === 'Cancelar');
+    fireEvent.click(cancelBtn);
+    expect(screen.getByText('print-paste.png')).toBeInTheDocument();
+
+    // Confirmar remove a imagem
+    fireEvent.click(screen.getByLabelText('Remover imagem print-paste.png'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remover imagem' }));
+    expect(screen.queryByText('print-paste.png')).not.toBeInTheDocument();
+  });
+
+  it('exibe data e horário de Brasília nos comentários e exige confirmação para excluir comentário', async () => {
+    const mockBoard = {
+      columns: [
+        {
+          id: 1,
+          name: 'O que falta fazer',
+          color: 'blue',
+          order: 0,
+          cards: [
+            {
+              id: 50,
+              column_id: 1,
+              title: 'Card com comentário',
+              priority: 'medium',
+              estimated_minutes: 0,
+              tracked_seconds: 0,
+              live_tracked_seconds: 0,
+              labels: [],
+              checklist: [],
+              attachments: [],
+              comments_count: 1,
+            },
+          ],
+        },
+      ],
+      team_members: [],
+      tools: [],
+    };
+
+    const mockComments = {
+      items: [
+        {
+          id: 77,
+          card_id: 50,
+          author_name: 'Super Admin',
+          content: 'Comentário de teste',
+          created_at: '2026-12-10T23:30:00Z',
+        },
+      ],
+    };
+
+    global.fetch = vi.fn(async (url, opts) => {
+      if (String(url).includes('/comments/77') && opts?.method === 'DELETE') {
+        return { ok: true, json: async () => ({ status: 'deleted', id: 77 }) };
+      }
+      if (String(url).includes('/comments')) {
+        return { ok: true, json: async () => mockComments };
+      }
+      return { ok: true, json: async () => mockBoard };
+    });
+
+    render(<TaskBoard />);
+    await waitFor(() => expect(screen.getByText('Card com comentário')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Card com comentário'));
+    await waitFor(() => expect(screen.getByText('Comentário de teste')).toBeInTheDocument());
+
+    // 23:30 UTC -> 20:30 no horário de Brasília (UTC-3)
+    expect(screen.getByText(/10\/12\/2026.*20:30.*Brasília/)).toBeInTheDocument();
+
+    // Clicar em excluir comentário abre popup de confirmação
+    fireEvent.click(screen.getByLabelText('Excluir comentário de Super Admin'));
+    expect(screen.getByText('Excluir Comentário')).toBeInTheDocument();
+
+    // Cancelar mantém o comentário
+    const delDialog = screen.getByText('Excluir Comentário').parentElement;
+    const cancelBtn = Array.from(delDialog.querySelectorAll('button')).find((b) => b.textContent === 'Cancelar');
+    fireEvent.click(cancelBtn);
+    expect(screen.getByText('Comentário de teste')).toBeInTheDocument();
+
+    // Confirmar chama DELETE e remove o comentário
+    fireEvent.click(screen.getByLabelText('Excluir comentário de Super Admin'));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir comentário' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Comentário de teste')).not.toBeInTheDocument();
+    });
+  });
 });

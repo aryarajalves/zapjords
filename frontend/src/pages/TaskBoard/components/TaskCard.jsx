@@ -7,9 +7,11 @@ import {
   FiPaperclip,
   FiPause,
   FiPlay,
+  FiTool,
   FiUser,
 } from 'react-icons/fi';
 import {
+  COLUMN_COLORS,
   LABEL_COLORS,
   PRIORITIES,
   formatMinutes,
@@ -84,6 +86,16 @@ export default function TaskCard({ card, nowMs, onOpen, onToggleTimer, onDragSta
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        {card.tool_name && (
+          <span
+            className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+              (COLUMN_COLORS[card.tool_color] || COLUMN_COLORS.indigo).badge
+            }`}
+          >
+            <FiTool size={10} /> {card.tool_name}
+          </span>
+        )}
+
         {dueStatus && (
           <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border ${dueStatus.cls}`}>
             <FiCalendar size={10} /> {dueStatus.label}

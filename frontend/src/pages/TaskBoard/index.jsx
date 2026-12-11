@@ -5,12 +5,14 @@ import { useTaskBoard } from './hooks/useTaskBoard';
 import TaskBoardHeader from './components/TaskBoardHeader';
 import TaskColumn from './components/TaskColumn';
 import TaskCardModal from './components/TaskCardModal';
+import ToolsModal from './components/ToolsModal';
 import { ColumnModal, ConfirmDeleteModal } from './components/ColumnModal';
 
 export default function TaskBoard() {
   const {
     columns,
     teamMembers,
+    tools,
     loading,
     saving,
     filters,
@@ -20,6 +22,9 @@ export default function TaskBoard() {
     createColumn,
     updateColumn,
     deleteColumn,
+    createTool,
+    updateTool,
+    deleteTool,
     createCard,
     updateCard,
     deleteCard,
@@ -43,6 +48,7 @@ export default function TaskBoard() {
 
   const [columnModalOpen, setColumnModalOpen] = useState(false);
   const [editingColumn, setEditingColumn] = useState(null);
+  const [toolsModalOpen, setToolsModalOpen] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null); // { type: 'card'|'column', item }
 
@@ -152,6 +158,7 @@ export default function TaskBoard() {
         setFilters={setFilters}
         onApplyFilters={(next) => fetchBoard(next)}
         teamMembers={teamMembers}
+        tools={tools}
         totalCards={totals.cardsCount}
         totalEstimatedMinutes={totals.estMinutes}
         totalTrackedSeconds={totals.trackedSec}
@@ -161,6 +168,7 @@ export default function TaskBoard() {
           setEditingColumn(null);
           setColumnModalOpen(true);
         }}
+        onOpenTools={() => setToolsModalOpen(true)}
         onRefresh={() => fetchBoard()}
       />
 
@@ -223,6 +231,7 @@ export default function TaskBoard() {
         defaultColumnId={defaultColumnId}
         columns={columns}
         teamMembers={teamMembers}
+        tools={tools}
         nowMs={nowMs}
         saving={saving}
         onClose={() => setCardModalOpen(false)}
@@ -241,6 +250,16 @@ export default function TaskBoard() {
         saving={saving}
         onClose={() => setColumnModalOpen(false)}
         onSave={handleSaveColumn}
+      />
+
+      <ToolsModal
+        isOpen={toolsModalOpen}
+        tools={tools}
+        saving={saving}
+        onClose={() => setToolsModalOpen(false)}
+        onCreateTool={createTool}
+        onUpdateTool={updateTool}
+        onDeleteTool={deleteTool}
       />
 
       <ConfirmDeleteModal

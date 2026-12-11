@@ -1,5 +1,5 @@
 import React from 'react';
-import { FiCheckSquare, FiClock, FiPlus, FiRefreshCw, FiSearch } from 'react-icons/fi';
+import { FiCheckSquare, FiClock, FiPlus, FiRefreshCw, FiSearch, FiTool, FiUser } from 'react-icons/fi';
 import { PRIORITIES, formatMinutes, formatSeconds } from '../constants';
 
 export default function TaskBoardHeader({
@@ -7,12 +7,14 @@ export default function TaskBoardHeader({
   setFilters,
   onApplyFilters,
   teamMembers,
+  tools = [],
   totalCards,
   totalEstimatedMinutes,
   totalTrackedSeconds,
   loading,
   onNewCard,
   onNewColumn,
+  onOpenTools,
   onRefresh,
 }) {
   return (
@@ -89,6 +91,22 @@ export default function TaskBoardHeader({
             ))}
           </select>
 
+          <select
+            value={filters.toolId || ''}
+            onChange={(e) => {
+              const next = { ...filters, toolId: e.target.value };
+              setFilters(next);
+              onApplyFilters(next);
+            }}
+            aria-label="Filtrar por ferramenta"
+            className="px-2.5 py-1.5 text-xs rounded-xl bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+          >
+            <option value="">Todas ferramentas</option>
+            {tools.map((tool) => (
+              <option key={tool.id} value={String(tool.id)}>{tool.name}</option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={onRefresh}
@@ -97,6 +115,14 @@ export default function TaskBoardHeader({
             className="p-2 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
           >
             <FiRefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenTools}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-colors cursor-pointer"
+          >
+            <FiTool size={13} /> Ferramentas
           </button>
 
           <button
@@ -116,6 +142,54 @@ export default function TaskBoardHeader({
           </button>
         </div>
       </div>
+
+      {teamMembers.length > 0 && (
+        <div
+          className="mt-2.5 pt-2.5 border-t border-gray-200/70 dark:border-white/5 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+          aria-label="Abas de filtro por usuário"
+        >
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 dark:text-slate-400 shrink-0 mr-1">
+            <FiUser size={12} /> Pessoa:
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const next = { ...filters, assigneeId: '' };
+              setFilters(next);
+              onApplyFilters(next);
+            }}
+            className={`px-3 py-1 rounded-full text-xs font-bold transition-colors shrink-0 cursor-pointer border ${
+              !filters.assigneeId
+                ? 'bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-600/25'
+                : 'bg-gray-100 dark:bg-slate-800/80 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-blue-500/40'
+            }`}
+          >
+            Todos
+          </button>
+          {teamMembers.map((member) => {
+            const isActive = String(filters.assigneeId) === String(member.id);
+            return (
+              <button
+                key={member.id}
+                type="button"
+                onClick={() => {
+                  const next = { ...filters, assigneeId: isActive ? '' : String(member.id) };
+                  setFilters(next);
+                  onApplyFilters(next);
+                }}
+                title={member.name}
+                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors shrink-0 cursor-pointer border ${
+                  isActive
+                    ? 'bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-600/25'
+                    : 'bg-gray-100 dark:bg-slate-800/80 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-blue-500/40'
+                }`}
+              >
+                {member.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

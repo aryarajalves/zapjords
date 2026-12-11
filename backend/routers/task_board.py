@@ -18,6 +18,8 @@ from schemas_domain.task_board import (
     TaskColumnReorderPayload,
     TaskColumnUpdate,
     TaskCommentCreate,
+    TaskToolCreate,
+    TaskToolUpdate,
 )
 
 logger = setup_logger("task_board")
@@ -94,6 +96,9 @@ def _serialize_card(card: models.TaskBoardCard, comments_count: int = 0) -> dict
         "due_date": card.due_date,
         "assignee_id": card.assignee_id,
         "assignee_name": card.assignee_name,
+        "tool_id": card.tool_id,
+        "tool_name": card.tool_name,
+        "tool_color": card.tool_color,
         "labels": card.labels or [],
         "checklist": card.checklist or [],
         "attachments": card.attachments or [],
@@ -111,6 +116,43 @@ def _resolve_assignee(db: Session, client_id: int, assignee_id: Optional[int]) -
     if not user:
         raise HTTPException(status_code=404, detail="Usuário responsável não encontrado.")
     return user.id, (user.full_name or user.email)
+
+
+def _resolve_tool(db: Session, client_id: int, tool_id: Optional[int]) -> tuple[Optional[int], Optional[str], Optional[str]]:
+    if not tool_id:
+        return None, None, None
+    tool = (
+        db.query(models.TaskBoardTool)
+        .filter(models.TaskBoardTool.id == tool_id, models.TaskBoardTool.client_id == client_id)
+        .first()
+    )
+    if not tool:
+        raise HTTPException(status_code=404, detail="Ferramenta não encontrada.")
+    return tool.id, tool.name, tool.color
+
+
+def _get_tools(db: Session, client_id: int) -> list:
+    tools = (
+        db.query(models.TaskBoardTool)
+        .filter(models.TaskBoardTool.client_id == client_id)
+        .order_by(models.TaskBoardTool.name.asc(), models.TaskBoardTool.id.asc())
+        .all()
+    )
+    return [
+        {"id": t.id, "name": t.name, "color": t.color or "indigo"}
+        for t in tools
+    ]
+
+
+def _get_tool_or_404(db: Session, tool_id: int, client_id: int) -> models.TaskBoardTool:
+    tool = (
+        db.query(models.TaskBoardTool)
+        .filter(models.TaskBoardTool.id == tool_id, models.TaskBoardTool.client_id == client_id)
+        .first()
+    )
+    if not tool:
+        raise HTTPException(status_code=404, detail="Ferramenta não encontrada.")
+    return tool
 
 
 def _get_team_members(db: Session, client_id: int) -> list:
@@ -165,6 +207,7 @@ def get_task_board(
     search: Optional[str] = Query(default=None, max_length=120),
     priority: Optional[str] = Query(default=None, max_length=20),
     assignee_id: Optional[int] = Query(default=None, ge=1),
+    tool_id: Optional[int] = Query(default=None, ge=1),
     limit: int = Query(default=200, ge=1, le=200),
     client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
@@ -186,6 +229,8 @@ def get_task_board(
         cards_query = cards_query.filter(models.TaskBoardCard.priority == priority)
     if assignee_id:
         cards_query = cards_query.filter(models.TaskBoardCard.assignee_id == assignee_id)
+    if tool_id:
+        cards_query = cards_query.filter(models.TaskBoardCard.tool_id == tool_id)
 
     cards = (
         cards_query
@@ -234,6 +279,7 @@ def get_task_board(
     return {
         "columns": serialized_columns,
         "team_members": _get_team_members(db, client_id),
+        "tools": _get_tools(db, client_id),
         "server_time": now.isoformat(),
     }
 
@@ -378,6 +424,7 @@ def create_card(
 ):
     _get_column_or_404(db, payload.column_id, client_id)
     assignee_id, assignee_name = _resolve_assignee(db, client_id, payload.assignee_id)
+    tool_id, tool_name, tool_color = _resolve_tool(db, client_id, payload.tool_id)
 
     max_pos = (
         db.query(func.max(models.TaskBoardCard.position))
@@ -397,6 +444,9 @@ def create_card(
         due_date=payload.due_date,
         assignee_id=assignee_id,
         assignee_name=assignee_name,
+        tool_id=tool_id,
+        tool_name=tool_name,
+        tool_color=tool_color,
         labels=[lbl.model_dump() for lbl in payload.labels],
         checklist=[item.model_dump() for item in payload.checklist],
         attachments=[att.model_dump() for att in payload.attachments],
@@ -444,6 +494,16 @@ def update_card(
         aid, aname = _resolve_assignee(db, client_id, payload.assignee_id)
         card.assignee_id = aid
         card.assignee_name = aname
+
+    if payload.clear_tool:
+        card.tool_id = None
+        card.tool_name = None
+        card.tool_color = None
+    elif payload.tool_id is not None:
+        tid, tname, tcolor = _resolve_tool(db, client_id, payload.tool_id)
+        card.tool_id = tid
+        card.tool_name = tname
+        card.tool_color = tcolor
 
     if payload.labels is not None:
         card.labels = [lbl.model_dump() for lbl in payload.labels]
@@ -631,3 +691,96 @@ def delete_card_comment(
     db.delete(comment)
     db.commit()
     return {"status": "deleted", "id": comment_id}
+
+
+@router.get("/tools", summary="Listar ferramentas cadastradas do Quadro de Tarefas")
+def list_tools(
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    return {"items": _get_tools(db, client_id)}
+
+
+@router.post("/tools", summary="Cadastrar ferramenta do Quadro de Tarefas")
+def create_tool(
+    payload: TaskToolCreate,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    existing = (
+        db.query(models.TaskBoardTool)
+        .filter(
+            models.TaskBoardTool.client_id == client_id,
+            func.lower(models.TaskBoardTool.name) == payload.name.lower(),
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=400, detail="Já existe uma ferramenta com este nome.")
+
+    tool = models.TaskBoardTool(
+        client_id=client_id,
+        name=payload.name,
+        color=payload.color,
+    )
+    db.add(tool)
+    db.commit()
+    db.refresh(tool)
+    logger.info(f"🛠️ [TASK_BOARD] Ferramenta '{tool.name}' criada (id={tool.id}, client_id={client_id})")
+    return {"id": tool.id, "name": tool.name, "color": tool.color}
+
+
+@router.put("/tools/{tool_id}", summary="Atualizar ferramenta do Quadro de Tarefas")
+def update_tool(
+    tool_id: int,
+    payload: TaskToolUpdate,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tool = _get_tool_or_404(db, tool_id, client_id)
+    if payload.name is not None:
+        duplicate = (
+            db.query(models.TaskBoardTool)
+            .filter(
+                models.TaskBoardTool.client_id == client_id,
+                models.TaskBoardTool.id != tool_id,
+                func.lower(models.TaskBoardTool.name) == payload.name.lower(),
+            )
+            .first()
+        )
+        if duplicate:
+            raise HTTPException(status_code=400, detail="Já existe uma ferramenta com este nome.")
+        tool.name = payload.name
+    if payload.color is not None:
+        tool.color = payload.color
+
+    db.query(models.TaskBoardCard).filter(
+        models.TaskBoardCard.client_id == client_id,
+        models.TaskBoardCard.tool_id == tool.id,
+    ).update({"tool_name": tool.name, "tool_color": tool.color}, synchronize_session=False)
+
+    db.commit()
+    db.refresh(tool)
+    logger.info(f"🛠️ [TASK_BOARD] Ferramenta id={tool.id} atualizada para '{tool.name}'")
+    return {"id": tool.id, "name": tool.name, "color": tool.color}
+
+
+@router.delete("/tools/{tool_id}", summary="Excluir ferramenta do Quadro de Tarefas")
+def delete_tool(
+    tool_id: int,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tool = _get_tool_or_404(db, tool_id, client_id)
+    db.query(models.TaskBoardCard).filter(
+        models.TaskBoardCard.client_id == client_id,
+        models.TaskBoardCard.tool_id == tool.id,
+    ).update({"tool_id": None, "tool_name": None, "tool_color": None}, synchronize_session=False)
+    db.delete(tool)
+    db.commit()
+    logger.info(f"🗑️ [TASK_BOARD] Ferramenta id={tool_id} excluída (client_id={client_id})")
+    return {"status": "deleted", "id": tool_id}

@@ -251,3 +251,69 @@ def test_media_proxy_retorna_cache_control_imutavel():
     finally:
         app.dependency_overrides.clear()
         db.close()
+
+
+def test_task_board_ferramentas_crud_vinculo_e_filtro():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client_ref = {"id": 1}
+    api = _setup_app(db, client_ref)
+    try:
+        board_res = api.get("/api/task-board")
+        assert board_res.status_code == 200
+        col_id = board_res.json()["columns"][0]["id"]
+
+        # Criar ferramentas
+        t1 = api.post("/api/task-board/tools", json={"name": "Zapier", "color": "amber"})
+        assert t1.status_code == 200
+        t1_id = t1.json()["id"]
+
+        t2 = api.post("/api/task-board/tools", json={"name": "ManyChat", "color": "blue"})
+        assert t2.status_code == 200
+        t2_id = t2.json()["id"]
+
+        # Nome duplicado (case-insensitive) deve falhar
+        dup = api.post("/api/task-board/tools", json={"name": "zapier", "color": "blue"})
+        assert dup.status_code == 400
+
+        # Criar cards vinculados e sem ferramenta
+        c1 = api.post("/api/task-board/cards", json={"column_id": col_id, "title": "Bug Zapier", "tool_id": t1_id})
+        assert c1.status_code == 200
+        assert c1.json()["tool_name"] == "Zapier"
+        assert c1.json()["tool_color"] == "amber"
+
+        c2 = api.post("/api/task-board/cards", json={"column_id": col_id, "title": "Fluxo ManyChat", "tool_id": t2_id})
+        assert c2.status_code == 200
+
+        # Filtrar por tool_id
+        filtered = api.get(f"/api/task-board?tool_id={t1_id}")
+        assert filtered.status_code == 200
+        filtered_cards = [c for col in filtered.json()["columns"] for c in col["cards"]]
+        assert len(filtered_cards) == 1
+        assert filtered_cards[0]["title"] == "Bug Zapier"
+        assert len(filtered.json()["tools"]) == 2
+
+        # Atualizar ferramenta propaga para os cards
+        upd = api.put(f"/api/task-board/tools/{t1_id}", json={"name": "Zapier Pro", "color": "emerald"})
+        assert upd.status_code == 200
+        after_upd = api.get(f"/api/task-board?tool_id={t1_id}").json()
+        upd_cards = [c for col in after_upd["columns"] for c in col["cards"]]
+        assert upd_cards[0]["tool_name"] == "Zapier Pro"
+        assert upd_cards[0]["tool_color"] == "emerald"
+
+        # Isolamento multi-tenant
+        client_ref["id"] = 2
+        cross_upd = api.put(f"/api/task-board/tools/{t1_id}", json={"name": "Hack"})
+        assert cross_upd.status_code == 404
+
+        # Voltar para Cliente 1 e excluir ferramenta limpa os cards
+        client_ref["id"] = 1
+        del_res = api.delete(f"/api/task-board/tools/{t1_id}")
+        assert del_res.status_code == 200
+        all_after = api.get("/api/task-board").json()
+        card_1 = next(c for col in all_after["columns"] for c in col["cards"] if c["id"] == c1.json()["id"])
+        assert card_1["tool_id"] is None
+        assert card_1["tool_name"] is None
+    finally:
+        app.dependency_overrides.clear()
+        db.close()

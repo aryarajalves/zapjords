@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   FiCheckSquare,
-  FiMessageSquare,
   FiPause,
   FiPlay,
   FiPlus,
@@ -17,6 +16,7 @@ import {
   formatSeconds,
   getCardLiveSeconds,
 } from '../constants';
+import TaskCardCommentsSection from './TaskCardCommentsSection';
 import TaskCardImagesSection from './TaskCardImagesSection';
 
 export default function TaskCardModal({
@@ -25,6 +25,7 @@ export default function TaskCardModal({
   defaultColumnId,
   columns,
   teamMembers,
+  tools = [],
   nowMs,
   saving,
   onClose,
@@ -41,6 +42,7 @@ export default function TaskCardModal({
   const [columnId, setColumnId] = useState('');
   const [priority, setPriority] = useState('medium');
   const [assigneeId, setAssigneeId] = useState('');
+  const [toolId, setToolId] = useState('');
   const [estHours, setEstHours] = useState(0);
   const [estMinutes, setEstMinutes] = useState(0);
   const [dueDate, setDueDate] = useState('');
@@ -62,6 +64,7 @@ export default function TaskCardModal({
       setColumnId(String(card.column_id || defaultColumnId || columns[0]?.id || ''));
       setPriority(card.priority || 'medium');
       setAssigneeId(card.assignee_id ? String(card.assignee_id) : '');
+      setToolId(card.tool_id ? String(card.tool_id) : '');
       const totalMins = Number(card.estimated_minutes || 0);
       setEstHours(Math.floor(totalMins / 60));
       setEstMinutes(totalMins % 60);
@@ -76,6 +79,7 @@ export default function TaskCardModal({
       setColumnId(String(defaultColumnId || columns[0]?.id || ''));
       setPriority('medium');
       setAssigneeId('');
+      setToolId('');
       setEstHours(0);
       setEstMinutes(0);
       setDueDate('');
@@ -86,6 +90,38 @@ export default function TaskCardModal({
     }
     setCommentText('');
   }, [isOpen, card, defaultColumnId, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const uploadImageFile = useCallback(async (file) => {
+    if (!file || !onUploadImage) return;
+    setUploadingImage(true);
+    try {
+      const uploaded = await onUploadImage(file);
+      if (uploaded) {
+        setAttachments((prev) => [...prev, uploaded]);
+      }
+    } finally {
+      setUploadingImage(false);
+    }
+  }, [onUploadImage]);
+
+  useEffect(() => {
+    if (!isOpen || !onUploadImage) return undefined;
+    const handlePaste = (e) => {
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgItem = items.find((item) => item.type && item.type.startsWith('image/'));
+      const rawFile = imgItem ? imgItem.getAsFile() : Array.from(e.clipboardData?.files || []).find((f) => f.type && f.type.startsWith('image/'));
+      if (!rawFile) return;
+
+      e.preventDefault();
+      const ext = (rawFile.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const namedFile = rawFile.name && rawFile.name !== 'image.png'
+        ? rawFile
+        : new File([rawFile], `print-${Date.now()}.${ext}`, { type: rawFile.type || 'image/png' });
+      uploadImageFile(namedFile);
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [isOpen, onUploadImage, uploadImageFile]);
 
   if (!isOpen) return null;
 
@@ -106,20 +142,11 @@ export default function TaskCardModal({
   const handleImageFileChange = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !onUploadImage) return;
-    setUploadingImage(true);
-    try {
-      const uploaded = await onUploadImage(file);
-      if (uploaded) {
-        setAttachments((prev) => [...prev, uploaded]);
-      }
-    } finally {
-      setUploadingImage(false);
-    }
+    await uploadImageFile(file);
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!title.trim() || !columnId) return;
     const totalEstimated = Math.max(0, Number(estHours || 0) * 60 + Number(estMinutes || 0));
     await onSave({
@@ -132,6 +159,8 @@ export default function TaskCardModal({
       clear_due_date: !dueDate,
       assignee_id: assigneeId ? Number(assigneeId) : null,
       clear_assignee: !assigneeId,
+      tool_id: toolId ? Number(toolId) : null,
+      clear_tool: !toolId,
       labels,
       checklist,
       attachments: attachments.map(({ id, name, url }) => ({ id, name, url })),
@@ -146,6 +175,16 @@ export default function TaskCardModal({
       setCommentText('');
     } catch (err) {
       toast.error(err.message || 'Erro ao comentar.');
+    }
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    if (!card) return;
+    try {
+      await deleteComment(card.id, commentId);
+      setComments((p) => p.filter((x) => x.id !== commentId));
+    } catch (err) {
+      toast.error(err.message || 'Erro ao excluir comentário.');
     }
   };
 
@@ -164,7 +203,7 @@ export default function TaskCardModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-slate-300 mb-1">Título *</label>
@@ -183,7 +222,7 @@ export default function TaskCardModal({
             <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Detalhes técnicos, passos para reproduzir, links ou observações..." className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500" />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1">Prioridade</label>
               <select value={priority} onChange={(e) => setPriority(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white">
@@ -195,6 +234,13 @@ export default function TaskCardModal({
               <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white">
                 <option value="">Sem responsável</option>
                 {teamMembers.map((m) => <option key={m.id} value={String(m.id)}>{m.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Ferramenta</label>
+              <select value={toolId} onChange={(e) => setToolId(e.target.value)} aria-label="Ferramenta" className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white">
+                <option value="">Sem ferramenta</option>
+                {tools.map((t) => <option key={t.id} value={String(t.id)}>{t.name}</option>)}
               </select>
             </div>
             <div>
@@ -242,7 +288,21 @@ export default function TaskCardModal({
               })}
             </div>
             <div className="flex gap-2">
-              <input type="text" value={newLabelName} onChange={(e) => setNewLabelName(e.target.value)} maxLength={30} placeholder="Nova etiqueta (ex: Bug, Frontend)" className="flex-1 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white" />
+              <input
+                type="text"
+                value={newLabelName}
+                onChange={(e) => setNewLabelName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleAddLabel();
+                  }
+                }}
+                maxLength={30}
+                placeholder="Nova etiqueta (ex: Bug, Frontend)"
+                className="flex-1 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white"
+              />
               <select value={newLabelColor} onChange={(e) => setNewLabelColor(e.target.value)} className="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white">
                 {LABEL_COLORS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
               </select>
@@ -282,7 +342,21 @@ export default function TaskCardModal({
               ))}
             </div>
             <div className="flex gap-2">
-              <input type="text" value={newCheckText} onChange={(e) => setNewCheckText(e.target.value)} maxLength={200} placeholder="Adicionar item ao checklist..." className="flex-1 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white" />
+              <input
+                type="text"
+                value={newCheckText}
+                onChange={(e) => setNewCheckText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleAddCheckItem();
+                  }
+                }}
+                maxLength={200}
+                placeholder="Adicionar item ao checklist..."
+                className="flex-1 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white"
+              />
               <button type="button" onClick={handleAddCheckItem} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 cursor-pointer"><FiPlus size={13} /></button>
             </div>
           </div>
@@ -294,26 +368,14 @@ export default function TaskCardModal({
             onRemoveAttachment={(idx) => setAttachments((p) => p.filter((_, i) => i !== idx))}
           />
 
-          {/* Comentários */}
           {card && (
-            <div className="space-y-2 pt-2 border-t border-slate-800">
-              <label className="flex items-center gap-1.5 text-xs font-bold text-slate-300"><FiMessageSquare size={13} /> Comentários ({comments.length})</label>
-              <div className="flex gap-2">
-                <input type="text" value={commentText} onChange={(e) => setCommentText(e.target.value)} placeholder="Escreva um comentário..." className="flex-1 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white" />
-                <button type="button" onClick={handleSendComment} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white cursor-pointer">Comentar</button>
-              </div>
-              <div className="space-y-2 max-h-40 overflow-y-auto">
-                {comments.map((c) => (
-                  <div key={c.id} className="p-2.5 rounded-xl bg-slate-800/50 border border-slate-700/60 text-xs flex justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-blue-400">{c.author_name}: </span>
-                      <span className="text-slate-200">{c.content}</span>
-                    </div>
-                    <button type="button" onClick={() => deleteComment(card.id, c.id).then(() => setComments((p) => p.filter((x) => x.id !== c.id)))} className="text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"><FiTrash2 size={12} /></button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <TaskCardCommentsSection
+              comments={comments}
+              commentText={commentText}
+              setCommentText={setCommentText}
+              onSendComment={handleSendComment}
+              onDeleteComment={handleDeleteComment}
+            />
           )}
 
           <div className="flex items-center justify-between pt-3 border-t border-slate-800">
@@ -327,12 +389,12 @@ export default function TaskCardModal({
               <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
                 Cancelar
               </button>
-              <button type="submit" disabled={saving || !title.trim()} className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 cursor-pointer">
+              <button type="button" onClick={handleSubmit} disabled={saving || !title.trim()} className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 cursor-pointer">
                 {saving ? 'Salvando...' : card ? 'Salvar Alterações' : 'Criar Tarefa'}
               </button>
             </div>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   );

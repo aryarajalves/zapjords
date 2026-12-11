@@ -116,3 +116,20 @@ export function isSafeHttpUrl(url) {
   const clean = url.trim();
   return /^https?:\/\//i.test(clean) || clean.startsWith('/static/uploads/');
 }
+
+export function formatBrasiliaDateTime(isoString) {
+  if (!isoString || typeof isoString !== 'string') return '';
+  const trimmed = isoString.trim();
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = trimmed.includes('T') && !hasTz ? `${trimmed}Z` : trimmed;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}

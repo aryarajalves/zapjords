@@ -36,6 +36,26 @@ class TaskBoardColumn(Base):
     )
 
 
+class TaskBoardTool(Base):
+    """Ferramentas cadastradas pelo cliente para categorizar tarefas do Quadro."""
+
+    __tablename__ = "task_board_tools"
+    __table_args__ = (
+        Index("ix_task_board_tools_client_name", "client_id", "name"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(80), nullable=False)
+    color = Column(String(30), default="indigo", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+
 class TaskBoardCard(Base):
     """Cards/tarefas do Quadro de Tarefas com estimativa, prazo, cronômetro, checklist e anexos."""
 
@@ -61,6 +81,9 @@ class TaskBoardCard(Base):
 
     assignee_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     assignee_name = Column(String(150), nullable=True)
+    tool_id = Column(Integer, ForeignKey("task_board_tools.id", ondelete="SET NULL"), nullable=True, index=True)
+    tool_name = Column(String(80), nullable=True)
+    tool_color = Column(String(30), nullable=True)
 
     labels = Column(JSON().with_variant(JSONB, "postgresql"), default=list)
     checklist = Column(JSON().with_variant(JSONB, "postgresql"), default=list)

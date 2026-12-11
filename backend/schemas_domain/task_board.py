@@ -84,6 +84,48 @@ class TaskColumnReorderPayload(BaseModel):
     column_ids: List[int] = Field(..., min_length=1, max_length=100)
 
 
+class TaskToolCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    color: str = Field(default="indigo", max_length=30)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: str) -> str:
+        clean = v.strip()
+        if not clean:
+            raise ValueError("Nome da ferramenta é obrigatório.")
+        return clean
+
+    @field_validator("color")
+    @classmethod
+    def check_color(cls, v: str) -> str:
+        clean = (v or "indigo").strip().lower()
+        return clean if clean in VALID_COLUMN_COLORS else "indigo"
+
+
+class TaskToolUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    color: Optional[str] = Field(default=None, max_length=30)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        clean = v.strip()
+        if not clean:
+            raise ValueError("Nome da ferramenta não pode ficar vazio.")
+        return clean
+
+    @field_validator("color")
+    @classmethod
+    def check_color(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        clean = v.strip().lower()
+        return clean if clean in VALID_COLUMN_COLORS else "indigo"
+
+
 class TaskCardCreate(BaseModel):
     column_id: int = Field(..., ge=1)
     title: str = Field(..., min_length=1, max_length=200)
@@ -92,6 +134,7 @@ class TaskCardCreate(BaseModel):
     estimated_minutes: int = Field(default=0, ge=0, le=100000)
     due_date: Optional[str] = Field(default=None, max_length=20)
     assignee_id: Optional[int] = Field(default=None, ge=1)
+    tool_id: Optional[int] = Field(default=None, ge=1)
     labels: List[TaskLabelSchema] = Field(default_factory=list, max_length=20)
     checklist: List[TaskChecklistItemSchema] = Field(default_factory=list, max_length=50)
     attachments: List[TaskAttachmentSchema] = Field(default_factory=list, max_length=20)
@@ -125,6 +168,8 @@ class TaskCardUpdate(BaseModel):
     clear_due_date: bool = False
     assignee_id: Optional[int] = Field(default=None, ge=1)
     clear_assignee: bool = False
+    tool_id: Optional[int] = Field(default=None, ge=1)
+    clear_tool: bool = False
     labels: Optional[List[TaskLabelSchema]] = Field(default=None, max_length=20)
     checklist: Optional[List[TaskChecklistItemSchema]] = Field(default=None, max_length=50)
     attachments: Optional[List[TaskAttachmentSchema]] = Field(default=None, max_length=20)
