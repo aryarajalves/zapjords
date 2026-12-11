@@ -33,6 +33,10 @@ CRITICAL_TABLES = [
     "dispatch_logs",
     "quick_messages",
     "sales_pipelines",
+    "task_board_columns",
+    "task_board_cards",
+    "task_board_comments",
+    "task_board_tools",
 ]
 
 def check_db_schema():
@@ -41,7 +45,7 @@ def check_db_schema():
     print("=" * 70)
 
     try:
-        from database import Base, engine
+        from database import Base, auto_migrate, engine
         import models
     except Exception as e:
         print(f"\n❌ [ERRO] Falha ao importar models ou database: {e}")
@@ -66,6 +70,17 @@ def check_db_schema():
         print("✅ Base.metadata.create_all() executado com sucesso (zero erros de constraint ou syntax)!")
     except Exception as e:
         print(f"\n❌ [ERRO] Falha ao executar create_all(): {e}")
+        import traceback
+        traceback.print_exc()
+        return 1
+
+    # Teste do auto_migrate (startup)
+    print("\n🔄 Testando auto_migrate(engine) (simulação de startup)...")
+    try:
+        auto_migrate(engine)
+        print("✅ auto_migrate(engine) executado com sucesso!")
+    except Exception as e:
+        print(f"\n❌ [ERRO] Falha ao executar auto_migrate(): {e}")
         import traceback
         traceback.print_exc()
         return 1

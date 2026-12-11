@@ -7,12 +7,14 @@ Executa as etapas obrigatórias de qualidade e segurança antes do push para o G
   1. [SECRETS] Varredura de chaves e segredos expostos (check_secrets.py)
   2. [ENV SYNC] Validação do backend/.env.example contra os.getenv() (check_env_sync.py)
   3. [CODE LIMITS] Verificação de teto de linhas (Backend <= 1000, Frontend <= 500) (check_limits.py)
-  4. [DB SCHEMA] Validação de integridade do SQLAlchemy e modelos (check_db_schema.py)
-  5. [AUDIT ENDPOINTS] Auditoria de segurança e rotas da API FastAPI (audit_endpoints.py)
-  6. [SECURITY AUDIT] Auditoria de vulnerabilidades em bibliotecas (pip-audit + npm audit)
-  7. [UNIT TESTS] Execução dos testes unitários do backend
-  8. [ROOT CLEANUP] Verificação e limpeza de arquivos temporários da raiz
-  9. [DOCKER & VERSION] Geração opcional/interativa das imagens Docker para PRODUÇÃO:
+  4. [DB SCHEMA] Validação de integridade do SQLAlchemy, create_all e auto_migrate (check_db_schema.py)
+  5. [AUDIT ENDPOINTS] Auditoria real de segurança (Depends) e rotas da API FastAPI (audit_endpoints.py)
+  6. [SYNTAX CHECK] Checagem de sintaxe Python em todo o código de produção do backend (compileall)
+  7. [SECURITY AUDIT] Auditoria de vulnerabilidades em bibliotecas (pip-audit + npm audit)
+  8. [FRONTEND BUILD] Compilação real de produção do Frontend (npm run build)
+  9. [UNIT TESTS] Execução dos testes unitários do Backend e Frontend (suíte completa com --full-tests)
+ 10. [ROOT CLEANUP] Verificação e limpeza de arquivos temporários da raiz
+ 11. [DOCKER & VERSION] Geração opcional/interativa das imagens Docker para PRODUÇÃO:
      - aryalvesfernandes/zapvoice:backend-<versao> (Dockerfile.api + build Vite)
      - aryalvesfernandes/zapvoice:worker-<versao> (Dockerfile.worker)
      (PROIBIDO USO DE TAG :latest)
@@ -155,6 +157,33 @@ def update_version_files(new_version: str):
         )
         README_PATH.write_text(readme_content, encoding="utf-8")
         print(f"   ✓ README.md atualizado para v{new_version}")
+
+def check_python_syntax() -> int:
+    print("\n" + "=" * 70)
+    print("🐍 [SYNTAX CHECK] Validando sintaxe Python nos módulos de produção do backend...")
+    print("=" * 70)
+    targets = [
+        "backend/main.py",
+        "backend/worker.py",
+        "backend/database.py",
+        "backend/models",
+        "backend/routers",
+        "backend/schemas_domain",
+        "backend/services",
+        "backend/core",
+    ]
+    existing_targets = [t for t in targets if (ROOT / t).exists()]
+    result = subprocess.run(
+        [sys.executable, "-m", "compileall", "-q", *existing_targets],
+        cwd=str(ROOT),
+        text=True,
+    )
+    if result.returncode == 0:
+        print(f"✅ Sintaxe Python 100% válida em {len(existing_targets)} módulos/arquivos de produção!")
+    else:
+        print("❌ [ERRO] Erro de sintaxe Python detectado no backend!")
+    return result.returncode
+
 
 def check_root_cleanup(dry_run: bool = False) -> int:
     print("\n" + "=" * 70)
@@ -317,6 +346,8 @@ def main():
     parser.add_argument("--version", type=str, help="Versão semântica para bump (ex: 2.2.6)")
     parser.add_argument("--skip-security", action="store_true", help="Pula auditoria de vulnerabilidades pip-audit/npm")
     parser.add_argument("--skip-tests", action="store_true", help="Pula execução dos testes unitários")
+    parser.add_argument("--skip-build", action="store_true", help="Pula o build de produção do frontend (npm run build)")
+    parser.add_argument("--full-tests", action="store_true", help="Executa a suíte completa de testes unitários (backend e frontend)")
     parser.add_argument("--build-docker", action="store_true", help="Força a geração e push das imagens Docker (backend + worker)")
     parser.add_argument("--no-docker", action="store_true", help="Pula completamente a etapa de geração de imagens Docker")
     parser.add_argument("--no-push", action="store_true", help="Gera as imagens Docker localmente sem enviar ao Docker Hub")
@@ -358,36 +389,69 @@ def main():
         failures.append("4. Integridade de Banco de Dados (check_db_schema.py)")
 
     # 5. Auditoria de Endpoints FastAPI
-    code = run_step("5. Auditoria de Endpoints e Permissões", [sys.executable, "scripts/audit_endpoints.py"])
+    code = run_step("5. Auditoria Real de Endpoints e Permissões", [sys.executable, "scripts/audit_endpoints.py"])
     if code != 0:
         failures.append("5. Auditoria de Endpoints (audit_endpoints.py)")
 
-    # 6. Auditoria de Segurança de Dependências
+    # 6. Checagem de Sintaxe Python no Backend
+    code = check_python_syntax()
+    if code != 0:
+        failures.append("6. Checagem de Sintaxe Python (compileall)")
+
+    # 7. Auditoria de Segurança de Dependências
     if not args.skip_security:
-        code = run_step("6. Auditoria de Segurança (pip-audit + npm audit)", [sys.executable, "scripts/audit_security.py"])
+        code = run_step("7. Auditoria de Segurança (pip-audit + npm audit)", [sys.executable, "scripts/audit_security.py"])
         if code != 0:
-            failures.append("6. Auditoria de Dependências (audit_security.py)")
+            failures.append("7. Auditoria de Dependências (audit_security.py)")
     else:
         print("\n⏭️  [PULADO] Auditoria de dependências (--skip-security)")
 
-    # 7. Testes Unitários
-    if not args.skip_tests:
-        backend_tests_cmd = [sys.executable, "-m", "pytest", "backend/tests_unit/test_reaction_marks_read.py", "backend/tests_unit/test_crm_sales_kanban.py", "-v"]
-        code = run_step("7. Testes Unitários do Backend (Listagem de 1 em 1)", backend_tests_cmd)
+    # 8. Build Real de Produção do Frontend
+    if not args.skip_build:
+        code = run_step("8. Build de Produção do Frontend (npm run build)", ["npm", "run", "build"], cwd=FRONTEND_DIR)
         if code != 0:
-            failures.append("7. Testes Unitários (pytest)")
+            failures.append("8. Build de Produção do Frontend (npm run build)")
+    else:
+        print("\n⏭️  [PULADO] Build do frontend (--skip-build)")
+
+    # 9. Testes Unitários (Backend + Frontend)
+    if not args.skip_tests:
+        if args.full_tests:
+            backend_tests_cmd = [sys.executable, "-m", "pytest", "tests_unit", "-v"]
+            backend_cwd = ROOT / "backend"
+            frontend_tests_cmd = ["npx", "vitest", "run"]
+        else:
+            backend_tests_cmd = [
+                sys.executable,
+                "-m",
+                "pytest",
+                "tests_unit/test_task_board.py",
+                "tests_unit/test_reaction_marks_read.py",
+                "tests_unit/test_crm_sales_kanban.py",
+                "-v",
+            ]
+            backend_cwd = ROOT / "backend"
+            frontend_tests_cmd = ["npx", "vitest", "run", "src/pages/TaskBoard/TaskBoard.test.jsx"]
+
+        code = run_step("9a. Testes Unitários do Backend (Listagem de 1 em 1)", backend_tests_cmd, cwd=backend_cwd)
+        if code != 0:
+            failures.append("9a. Testes Unitários do Backend (pytest)")
+
+        code = run_step("9b. Testes Unitários do Frontend (Vitest)", frontend_tests_cmd, cwd=FRONTEND_DIR)
+        if code != 0:
+            failures.append("9b. Testes Unitários do Frontend (vitest)")
     else:
         print("\n⏭️  [PULADO] Testes unitários (--skip-tests)")
 
-    # 8. Limpeza da Raiz
+    # 10. Limpeza da Raiz
     code = check_root_cleanup(dry_run=args.dry_run)
     if code != 0:
-        failures.append("8. Limpeza da Raiz")
+        failures.append("10. Limpeza da Raiz")
 
-    # 9. Validação de Versão e Docker Tags
+    # 11. Validação de Versão e Docker Tags
     code = check_version_and_docker_tags()
     if code != 0:
-        failures.append("9. Validação de Versão / Docker")
+        failures.append("11. Validação de Versão / Docker")
 
     print("\n" + "=" * 70)
     print("📊 RESUMO GERAL DAS VALIDAÇÕES PRÉ-PUSH")
