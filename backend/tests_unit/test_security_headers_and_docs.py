@@ -21,11 +21,11 @@ def test_owasp_security_headers_present():
     # 3. Content-Security-Policy (CSP)
     assert "content-security-policy" in response.headers
     assert "default-src 'self'" in response.headers["content-security-policy"]
-    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    assert "frame-ancestors 'self'" in response.headers["content-security-policy"]
 
     # 4. Headers clássicos de proteção
     assert response.headers.get("x-content-type-options") == "nosniff"
-    assert response.headers.get("x-frame-options") == "DENY"
+    assert response.headers.get("x-frame-options") == "SAMEORIGIN"
     assert response.headers.get("x-xss-protection") == "1; mode=block"
 
 def test_docs_hidden_by_default_when_disabled():

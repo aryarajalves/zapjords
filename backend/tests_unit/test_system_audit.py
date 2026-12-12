@@ -137,3 +137,13 @@ def test_system_audit_restrito_a_super_admin():
     finally:
         app.dependency_overrides.clear()
         db.close()
+
+
+def test_headers_seguranca_permitem_sameorigin_para_iframe_auditoria():
+    client = TestClient(app)
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.headers.get("x-frame-options") == "SAMEORIGIN"
+    csp = res.headers.get("content-security-policy", "")
+    assert "frame-ancestors 'self'" in csp
+    assert "frame-ancestors 'none'" not in csp
