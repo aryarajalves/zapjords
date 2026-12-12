@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  FiCheckSquare,
   FiPause,
   FiPlay,
   FiPlus,
@@ -16,6 +15,7 @@ import {
   formatSeconds,
   getCardLiveSeconds,
 } from '../constants';
+import TaskCardChecklistSection from './TaskCardChecklistSection';
 import TaskCardCommentsSection from './TaskCardCommentsSection';
 import TaskCardImagesSection from './TaskCardImagesSection';
 
@@ -312,54 +312,13 @@ export default function TaskCardModal({
             </div>
           </div>
 
-          {/* Checklist */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-1.5 text-xs font-bold text-slate-300"><FiCheckSquare size={13} /> Checklist de Subtarefas</label>
-              {checklist.length > 0 && (
-                <span className="text-[11px] font-bold text-blue-400">
-                  {checklist.filter((i) => i.done).length}/{checklist.length} ({Math.round((checklist.filter((i) => i.done).length / checklist.length) * 100)}%)
-                </span>
-              )}
-            </div>
-            {checklist.length > 0 && (
-              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300"
-                  style={{ width: `${Math.round((checklist.filter((i) => i.done).length / checklist.length) * 100)}%` }}
-                />
-              </div>
-            )}
-            <div className="space-y-1.5">
-              {checklist.map((item, idx) => (
-                <div key={item.id || idx} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-800/60 border border-slate-700/70">
-                  <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer flex-1">
-                    <input type="checkbox" checked={Boolean(item.done)} onChange={() => setChecklist((p) => p.map((x, i) => (i === idx ? { ...x, done: !x.done } : x)))} />
-                    <span className={item.done ? 'line-through text-slate-500' : ''}>{item.text}</span>
-                  </label>
-                  <button type="button" onClick={() => setChecklist((p) => p.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-400 cursor-pointer"><FiTrash2 size={12} /></button>
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={newCheckText}
-                onChange={(e) => setNewCheckText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleAddCheckItem();
-                  }
-                }}
-                maxLength={200}
-                placeholder="Adicionar item ao checklist..."
-                className="flex-1 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white"
-              />
-              <button type="button" onClick={handleAddCheckItem} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 cursor-pointer"><FiPlus size={13} /></button>
-            </div>
-          </div>
+          <TaskCardChecklistSection
+            checklist={checklist}
+            setChecklist={setChecklist}
+            newCheckText={newCheckText}
+            setNewCheckText={setNewCheckText}
+            onAddItem={handleAddCheckItem}
+          />
 
           <TaskCardImagesSection
             attachments={attachments}

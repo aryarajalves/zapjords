@@ -10,19 +10,19 @@ import BlockedContacts from '../BlockedContacts';
 import Users from '../../pages/Users';
 import SchedulePage from '../../pages/SchedulePage';
 import TemplateCreator from '../TemplateCreator';
-import Infrastructure from '../../pages/Infrastructure';
+import ServerAndLogs from '../../pages/ServerAndLogs';
 import Integrations from '../../pages/Integrations';
 import WebhookLeads from '../../pages/WebhookLeads';
 import ImportHistoryPage from '../../pages/WebhookLeads/ImportHistoryPage';
 import AppointmentsPage from '../../pages/WebhookLeads/AppointmentsPage';
 import Financial from '../../pages/Financial';
 import RecurringSchedules from '../RecurringSchedules';
-import StressTest from '../../pages/StressTest';
-import BackupDatabase from '../../pages/BackupDatabase';
+
+
 import HotLeads from '../../pages/HotLeads/HotLeads';
 import InstagramAutomation from '../../pages/InstagramAutomation';
 import TutorialPage from '../../pages/TutorialPage';
-import LogViewer from '../../pages/LogViewer';
+
 import HumanAgents from '../../pages/HumanAgents';
 import CheckoutPresellPage from '../../pages/CheckoutPresellPage';
 import CapturePageAdmin from '../../pages/CapturePageAdmin';
@@ -62,7 +62,22 @@ export default function AppContentViewRouter({ logic }) {
         </PageGuard>
       )}
 
-      {(logic.currentView === 'monitoring' || logic.currentView === 'infrastructure') && <Infrastructure />}
+      {['server_logs', 'monitoring', 'infrastructure', 'backup_db', 'log_viewer', 'stress_test'].includes(logic.currentView) && (
+        <ServerAndLogs
+          initialTab={
+            logic.currentView === 'backup_db'
+              ? 'backup_db'
+              : logic.currentView === 'log_viewer'
+                ? 'log_viewer'
+                : logic.currentView === 'stress_test'
+                  ? 'stress_test'
+                  : 'infrastructure'
+          }
+          onNavigateToHistory={() => logic.setCurrentView('history')}
+          onNavigateToIntegrations={() => logic.setCurrentView('integrations')}
+          onNavigateToContacts={() => logic.setCurrentView('leads')}
+        />
+      )}
 
       {logic.currentView === 'integrations' && (
         <PageGuard pageKey="integrations" pagesStatus={pagesStatus}>
@@ -131,16 +146,7 @@ export default function AppContentViewRouter({ logic }) {
         </PageGuard>
       )}
 
-      {logic.currentView === 'stress_test' && (
-        <StressTest
-          onStartSuccess={() => logic.setCurrentView('history')}
-          onNavigateToHistory={() => logic.setCurrentView('history')}
-          onNavigateToIntegrations={() => logic.setCurrentView('integrations')}
-          onNavigateToContacts={() => logic.setCurrentView('leads')}
-        />
-      )}
 
-      {logic.currentView === 'backup_db' && <BackupDatabase />}
 
       {logic.currentView === 'hot_leads' && (
         <PageGuard pageKey="hot_leads" pagesStatus={pagesStatus}>
@@ -155,7 +161,7 @@ export default function AppContentViewRouter({ logic }) {
       )}
 
       {logic.currentView === 'tutorial' && <TutorialPage />}
-      {logic.currentView === 'log_viewer' && <LogViewer />}
+
 
       {logic.currentView === 'team_performance' && (
         ['super_admin', 'admin'].includes(logic.user?.role) ? (
@@ -170,7 +176,7 @@ export default function AppContentViewRouter({ logic }) {
           />
         ) : (
           <div className="p-8 text-center text-red-500 font-semibold bg-red-500/10 rounded-2xl border border-red-500/20">
-            Acesso não autorizado. Esta página é restrita a administradores.
+            Acesso nÃ£o autorizado. Esta pÃ¡gina Ã© restrita a administradores.
           </div>
         )
       )}

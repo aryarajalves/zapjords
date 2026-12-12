@@ -75,6 +75,12 @@ async def process_bulk_send(
         is_stress_test_flag = (getattr(init_trig, 'is_stress_test', False) is True) or (getattr(init_trig, 'product_name', None) == 'SCALE_TEST')
         if is_stress_test_flag:
             chatwoot.simulate = True
+            try:
+                chatwoot.simulate_sync_error_rate = max(
+                    0.0, min(1.0, float(os.getenv("STRESS_TEST_SYNC_ERROR_RATE", "0.10")))
+                )
+            except (TypeError, ValueError):
+                chatwoot.simulate_sync_error_rate = 0.10
         is_simulate_messaging = is_stress_test_flag or (getattr(chatwoot, 'simulate', False) is True) or (os.getenv("SIMULATE_MESSAGING", "false").lower() in ("true", "1", "yes"))
 
         # Se for um agendamento dinâmico por etiqueta, recarrega os contatos atualizados
@@ -371,133 +377,144 @@ async def process_bulk_send(
                         batch_blocked += 1
                         continue
 
-                    if isinstance(res, Exception):
-                        fail_msg = models.MessageStatus(
-                            trigger_id=trigger_id,
-                            phone_number=meta["phone"],
-                            status='failed',
-                            failure_reason=str(res),
-                            content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}"
-                        )
-                        db_batch.add(fail_msg)
-                        batch_failed += 1
-                        continue
+                    vars_dict = dict(meta.get("vars", {}))
 
-                    is_success = False
-                    message_id = None
-                    msg_type = res.get("type", "UNKNOWN") if isinstance(res, dict) else "UNKNOWN"
-
-                    if isinstance(res, dict) and not res.get("error"):
-                        raw_res = res.get("result") or res
-                        message_id = (raw_res.get("messages", [{}])[0].get("id") or raw_res.get("id", "")).replace("wamid.", "")
-                        if message_id:
-                            is_success = True
-
-                    if is_success:
-                        if direct_message:
-                            content = direct_message
-                        elif template_body_cache:
-                            content = render_template_body(template_body_cache, meta["components"] or [], contact_name=meta["name"])
-                        else:
-                            content = extract_body_from_components(meta["components"] or [])
-                            if not content:
-                                content = f"[Template: {template_name}]"
-
-                        tpl_media_url = None
-                        if meta.get("components"):
-                            for comp in meta["components"]:
-                                if str(comp.get("type", "")).lower() == "header":
-                                    params = comp.get("parameters", [])
-                                    for param in params:
-                                        param_type = str(param.get("type", "")).lower()
-                                        if param_type in ["image", "video", "document"]:
-                                            media_data = param.get(param_type, {})
-                                            if isinstance(media_data, dict):
-                                                tpl_media_url = media_data.get("link") or media_data.get("url")
-
-                        vars_dict = dict(meta.get("vars", {}))
-                        if tpl_media_url:
-                            vars_dict["var5"] = tpl_media_url
-
-                        existing_ms = db_batch.query(models.MessageStatus).filter(
-                            models.MessageStatus.message_id == message_id
-                        ).first()
-                        early_status = 'sent'
-                        early_deliv_counted = False
-                        early_read_counted = False
-                        early_price_brl = None
-                        early_price_cat = None
-
-                        if existing_ms:
-                            if existing_ms.trigger_id != trigger_id:
-                                if existing_ms.status in ('delivered', 'read', 'interaction'):
-                                    early_status = existing_ms.status
-                                    early_deliv_counted = bool(existing_ms.delivered_counted)
-                                    early_read_counted = bool(existing_ms.read_counted)
-                                    early_price_brl = existing_ms.meta_price_brl
-                                    early_price_cat = existing_ms.meta_price_category
-                                existing_ms.message_id = f"reclaimed_{existing_ms.id}_{existing_ms.trigger_id}"
-                                db_batch.flush()
-                                existing_ms = None
-                            else:
-                                existing_ms.phone_number = meta["phone"]
-                                existing_ms.contact_name = meta.get("name") or ""
-                                existing_ms.message_type = msg_type
-                                existing_ms.content = content
-                                existing_ms.template_name = template_name
-                                for k_v, v_v in vars_dict.items():
-                                    setattr(existing_ms, k_v, v_v)
-
-                        if not existing_ms:
-                            msg_status = models.MessageStatus(
-                                trigger_id=trigger_id, message_id=message_id, phone_number=meta["phone"],
-                                contact_name=meta.get("name") or "",
-                                status=early_status, delivered_counted=early_deliv_counted, read_counted=early_read_counted,
-                                meta_price_brl=early_price_brl, meta_price_category=early_price_cat,
-                                message_type=msg_type, content=content, template_name=template_name,
-                                **vars_dict
-                            )
-                            db_batch.add(msg_status)
-                        batch_sent += 1
-                        sent_phones_set.add(meta["phone"])
-                        sent_message_ids.append(message_id)
-                    else:
-                        is_skipped_24h = isinstance(res, dict) and res.get("skipped_24h") is True
-                        if is_skipped_24h:
-                            record_skipped_status(trigger_id, meta["phone"])
-                            batch_skipped += 1
-                        else:
-                            reason = "Erro na API da Meta ou dados inválidos"
-                            if isinstance(res, dict):
-                                if res.get("detail"):
-                                    reason = res.get("detail")
-                                elif res.get("error"):
-                                    err_val = res.get("error")
-                                    reason = res.get("detail") or "Erro na API da Meta ou dados inválidos" if isinstance(err_val, bool) else str(err_val)
-                            reason = translate_meta_error(reason)
-
-                            fail_msg = models.MessageStatus(
-                                trigger_id=trigger_id,
-                                phone_number=meta["phone"],
-                                contact_name=meta.get("name") or "",
-                                status='failed',
-                                failure_reason=reason,
-                                template_name=template_name,
-                                message_type=msg_type,
-                                content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}",
-                                **vars_dict
-                            )
-                            db_batch.add(fail_msg)
-                            from services.meta_failure_policy import apply_meta_failure_policy
-                            policy_action = apply_meta_failure_policy(
-                                db_batch, fail_msg, current_trig, reason, client_id=client_id
-                            )
-                            if policy_action != "retrying":
+                    try:
+                        with db_batch.begin_nested():
+                            if isinstance(res, Exception):
+                                fail_msg = models.MessageStatus(
+                                    trigger_id=trigger_id,
+                                    phone_number=meta["phone"],
+                                    contact_name=meta.get("name") or "",
+                                    status='failed',
+                                    failure_reason=str(res),
+                                    template_name=template_name,
+                                    content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}",
+                                    **vars_dict
+                                )
+                                db_batch.add(fail_msg)
                                 batch_failed += 1
+                                continue
 
-                            if "132015" in reason or "paused due to low quality" in reason:
-                                abort_disparo = True
-                                abort_reason = "(#132015) O template está temporariamente indisponível para uso porque foi pausado devido à baixa qualidade."
+                            is_success = False
+                            message_id = None
+                            msg_type = res.get("type", "UNKNOWN") if isinstance(res, dict) else "UNKNOWN"
+
+                            if isinstance(res, dict) and not res.get("error"):
+                                raw_res = res.get("result") or res
+                                message_id = (raw_res.get("messages", [{}])[0].get("id") or raw_res.get("id", "")).replace("wamid.", "")
+                                if message_id:
+                                    is_success = True
+
+                            if is_success:
+                                if direct_message:
+                                    content = direct_message
+                                elif template_body_cache:
+                                    content = render_template_body(template_body_cache, meta["components"] or [], contact_name=meta["name"])
+                                else:
+                                    content = extract_body_from_components(meta["components"] or [])
+                                    if not content:
+                                        content = f"[Template: {template_name}]"
+
+                                tpl_media_url = None
+                                if meta.get("components"):
+                                    for comp in meta["components"]:
+                                        if str(comp.get("type", "")).lower() == "header":
+                                            params = comp.get("parameters", [])
+                                            for param in params:
+                                                param_type = str(param.get("type", "")).lower()
+                                                if param_type in ["image", "video", "document"]:
+                                                    media_data = param.get(param_type, {})
+                                                    if isinstance(media_data, dict):
+                                                        tpl_media_url = media_data.get("link") or media_data.get("url")
+
+                                if tpl_media_url:
+                                    vars_dict["var5"] = tpl_media_url
+
+                                existing_ms = db_batch.query(models.MessageStatus).filter(
+                                    models.MessageStatus.message_id == message_id
+                                ).first()
+                                early_status = 'sent'
+                                early_deliv_counted = False
+                                early_read_counted = False
+                                early_price_brl = None
+                                early_price_cat = None
+
+                                if existing_ms:
+                                    if existing_ms.trigger_id != trigger_id:
+                                        if existing_ms.status in ('delivered', 'read', 'interaction'):
+                                            early_status = existing_ms.status
+                                            early_deliv_counted = bool(existing_ms.delivered_counted)
+                                            early_read_counted = bool(existing_ms.read_counted)
+                                            early_price_brl = existing_ms.meta_price_brl
+                                            early_price_cat = existing_ms.meta_price_category
+                                        existing_ms.message_id = f"reclaimed_{existing_ms.id}_{existing_ms.trigger_id}"
+                                        db_batch.flush()
+                                        existing_ms = None
+                                    else:
+                                        existing_ms.phone_number = meta["phone"]
+                                        existing_ms.contact_name = meta.get("name") or ""
+                                        existing_ms.message_type = msg_type
+                                        existing_ms.content = content
+                                        existing_ms.template_name = template_name
+                                        for k_v, v_v in vars_dict.items():
+                                            setattr(existing_ms, k_v, v_v)
+
+                                if not existing_ms:
+                                    msg_status = models.MessageStatus(
+                                        trigger_id=trigger_id, message_id=message_id, phone_number=meta["phone"],
+                                        contact_name=meta.get("name") or "",
+                                        status=early_status, delivered_counted=early_deliv_counted, read_counted=early_read_counted,
+                                        meta_price_brl=early_price_brl, meta_price_category=early_price_cat,
+                                        message_type=msg_type, content=content, template_name=template_name,
+                                        **vars_dict
+                                    )
+                                    db_batch.add(msg_status)
+                                batch_sent += 1
+                                sent_phones_set.add(meta["phone"])
+                                sent_message_ids.append(message_id)
+                            else:
+                                is_skipped_24h = isinstance(res, dict) and res.get("skipped_24h") is True
+                                if is_skipped_24h:
+                                    record_skipped_status(trigger_id, meta["phone"])
+                                    batch_skipped += 1
+                                else:
+                                    reason = "Erro na API da Meta ou dados inválidos"
+                                    if isinstance(res, dict):
+                                        if res.get("detail"):
+                                            reason = res.get("detail")
+                                        elif res.get("error"):
+                                            err_val = res.get("error")
+                                            reason = res.get("detail") or "Erro na API da Meta ou dados inválidos" if isinstance(err_val, bool) else str(err_val)
+                                    reason = translate_meta_error(reason)
+
+                                    fail_msg = models.MessageStatus(
+                                        trigger_id=trigger_id,
+                                        phone_number=meta["phone"],
+                                        contact_name=meta.get("name") or "",
+                                        status='failed',
+                                        failure_reason=reason,
+                                        template_name=template_name,
+                                        message_type=msg_type,
+                                        content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}",
+                                        **vars_dict
+                                    )
+                                    db_batch.add(fail_msg)
+                                    from services.meta_failure_policy import apply_meta_failure_policy
+                                    policy_action = apply_meta_failure_policy(
+                                        db_batch, fail_msg, current_trig, reason, client_id=c_id
+                                    )
+                                    if policy_action != "retrying":
+                                        batch_failed += 1
+
+                                    if "132015" in reason or "paused due to low quality" in reason:
+                                        abort_disparo = True
+                                        abort_reason = "(#132015) O template está temporariamente indisponível para uso porque foi pausado devido à baixa qualidade."
+                    except Exception as e_contact_item:
+                        logger.error(
+                            f"⚠️ [BULK_CONTACT_ERR] Erro isolado ao persistir resultado do contato {meta.get('phone')} no disparo #{trigger_id}: {e_contact_item}"
+                        )
+                        batch_failed += 1
 
                 update_trigger_stats(db_batch, trigger_id, sent=batch_sent, failed=batch_failed, blocked=batch_blocked, skipped=batch_skipped, commit=False)
 

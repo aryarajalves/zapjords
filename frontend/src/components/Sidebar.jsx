@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FiHome, FiLayers, FiClock, FiSettings, FiLogOut, FiSlash, FiUsers, FiGitMerge, FiPlus, FiCalendar, FiZap, FiDollarSign, FiDatabase, FiInstagram, FiHelpCircle, FiTerminal, FiMessageSquare, FiTrello, FiX, FiServer, FiMail, FiTrendingUp, FiCheckSquare } from 'react-icons/fi';
+import { FiHome, FiLayers, FiClock, FiSettings, FiLogOut, FiSlash, FiUsers, FiGitMerge, FiPlus, FiCalendar, FiZap, FiDollarSign, FiInstagram, FiHelpCircle, FiMessageSquare, FiTrello, FiX, FiServer, FiMail, FiTrendingUp, FiCheckSquare } from 'react-icons/fi';
 import ClientSelector from './ClientSelector';
 import ConfirmModal from './ConfirmModal';
 import { useClient } from '../contexts/ClientContext';
@@ -87,11 +87,8 @@ export default function Sidebar({
         // Administração
         { id: 'financial', label: 'Financeiro', icon: FiDollarSign, roles: ['super_admin', 'admin', 'premium', 'user'], category: 'admin' },
         { id: 'users', label: 'Gestão de Usuários', icon: FiUsers, roles: ['super_admin'], category: 'admin' },
-        { id: 'infrastructure', label: 'Infraestrutura', icon: FiServer, roles: ['super_admin'], category: 'admin' },
-        {id: 'backup_db', label: 'Backup Banco', icon: FiDatabase, roles: ['super_admin'], category: 'admin'},
-        {id: 'tutorial', label: 'Tutorial API Oficial', icon: FiHelpCircle, roles: ['super_admin'], category: 'admin'},
-        {id: 'log_viewer', label: 'Visualizador de Logs', icon: FiTerminal, roles: ['super_admin'], category: 'admin'},
-        { id: 'stress_test', label: 'Teste de Escala', icon: FiZap, roles: ['super_admin', 'admin', 'user'], category: 'admin' },
+        { id: 'server_logs', label: 'Servidor e Logs', icon: FiServer, roles: ['super_admin'], category: 'admin' },
+        { id: 'tutorial', label: 'Tutorial API Oficial', icon: FiHelpCircle, roles: ['super_admin'], category: 'admin' },
     ];
 
     const handleLogoutClick = () => {
@@ -228,10 +225,14 @@ export default function Sidebar({
                             <div className="space-y-1">
                                 {categoryItems.map((item) => {
                                     const Icon = item.icon;
-                                    const isActive = activeView === item.id;
+                                    const isActive =
+                                        activeView === item.id ||
+                                        (item.id === 'server_logs' && ['infrastructure', 'backup_db', 'log_viewer', 'monitoring', 'stress_test'].includes(activeView));
                                     return (
                                         <button
                                             key={item.id}
+                                            data-testid={`nav-item-${item.id}`}
+                                            data-audit-nav-item={item.id}
                                             onClick={() => {
                                                 onViewChange(item.id);
                                                 if (onCloseMobile) onCloseMobile();
@@ -264,6 +265,7 @@ export default function Sidebar({
 
                 {activeClient && user?.role !== 'vendedor' && !user?.blocked_features?.includes('settings') && (
                     <button
+                        data-audit-ignore="true"
                         onClick={() => {
                             if (onCloseMobile) onCloseMobile();
                             onSettings();
@@ -276,6 +278,7 @@ export default function Sidebar({
                 )}
 
                 <button
+                    data-audit-ignore="true"
                     onClick={handleLogoutClick}
                     className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium text-sm cursor-pointer"
                 >

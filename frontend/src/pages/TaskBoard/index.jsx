@@ -38,6 +38,7 @@ export default function TaskBoard() {
 
   const [draggedCard, setDraggedCard] = useState(null);
   const [dragOverColId, setDragOverColId] = useState(null);
+  const [dragOverCardTarget, setDragOverCardTarget] = useState(null); // { columnId, cardId, position: 'before'|'after' }
   const [isPanning, setIsPanning] = useState(false);
   const boardScrollRef = useRef(null);
   const panStateRef = useRef({ active: false, startX: 0, scrollLeft: 0 });
@@ -115,16 +116,69 @@ export default function TaskBoard() {
     }
   };
 
+  const clearDragState = () => {
+    setDraggedCard(null);
+    setDragOverColId(null);
+    setDragOverCardTarget(null);
+  };
+
+  const handleDragOverCard = (targetCard, position) => {
+    if (!draggedCard || draggedCard.id === targetCard.id) return;
+    setDragOverColId(targetCard.column_id);
+    setDragOverCardTarget((prev) =>
+      prev &&
+      prev.columnId === targetCard.column_id &&
+      prev.cardId === targetCard.id &&
+      prev.position === position
+        ? prev
+        : { columnId: targetCard.column_id, cardId: targetCard.id, position }
+    );
+  };
+
+  const handleDropOnCard = async (e, targetCard) => {
+    e.preventDefault();
+    const card = draggedCard;
+    const dropPos =
+      dragOverCardTarget && dragOverCardTarget.cardId === targetCard.id
+        ? dragOverCardTarget.position
+        : 'before';
+    clearDragState();
+    if (!card || card.id === targetCard.id) return;
+
+    const targetColumnId = targetCard.column_id;
+    const targetCol = columns.find((c) => c.id === targetColumnId);
+    const colCards = targetCol?.cards || [];
+    const remaining = colCards.filter((c) => c.id !== card.id);
+    const targetIdx = remaining.findIndex((c) => c.id === targetCard.id);
+    const targetPos =
+      targetIdx === -1 ? remaining.length : dropPos === 'after' ? targetIdx + 1 : targetIdx;
+
+    const isSameColumn = card.column_id === targetColumnId;
+    if (isSameColumn) {
+      const currentIdx = colCards.findIndex((c) => c.id === card.id);
+      if (currentIdx === targetPos) return;
+    }
+
+    await moveCard(card.id, targetColumnId, targetPos, { isSameColumn });
+  };
+
   const handleDropOnColumn = async (e, targetColumnId) => {
     e.preventDefault();
-    setDragOverColId(null);
-    if (!draggedCard) return;
     const card = draggedCard;
-    setDraggedCard(null);
-    if (card.column_id === targetColumnId) return;
+    clearDragState();
+    if (!card) return;
     const targetCol = columns.find((c) => c.id === targetColumnId);
-    const targetPos = targetCol?.cards?.length || 0;
-    await moveCard(card.id, targetColumnId, targetPos);
+    const colCards = targetCol?.cards || [];
+    const remaining = colCards.filter((c) => c.id !== card.id);
+    const targetPos = remaining.length;
+
+    const isSameColumn = card.column_id === targetColumnId;
+    if (isSameColumn) {
+      const currentIdx = colCards.findIndex((c) => c.id === card.id);
+      if (currentIdx === targetPos) return;
+    }
+
+    await moveCard(card.id, targetColumnId, targetPos, { isSameColumn });
   };
 
   const handleBoardMouseDown = (e) => {
@@ -194,12 +248,21 @@ export default function TaskBoard() {
                 totalColumns={columns.length}
                 nowMs={nowMs}
                 isDragOver={dragOverColId === col.id}
-                onDragOver={(id) => setDragOverColId(id)}
+                draggedCardId={draggedCard?.id ?? null}
+                dragOverCardTarget={dragOverCardTarget?.columnId === col.id ? dragOverCardTarget : null}
+                onDragOver={(id) => {
+                  setDragOverColId(id);
+                  setDragOverCardTarget((prev) => (prev && prev.columnId === id ? null : prev));
+                }}
                 onDragLeave={(id) => {
                   if (dragOverColId === id) setDragOverColId(null);
+                  setDragOverCardTarget((prev) => (prev && prev.columnId === id ? null : prev));
                 }}
                 onDrop={handleDropOnColumn}
                 onDragStartCard={(_e, card) => setDraggedCard(card)}
+                onDragEndCard={clearDragState}
+                onDragOverCard={handleDragOverCard}
+                onDropOnCard={handleDropOnCard}
                 onAddCard={(colId) => handleOpenNewCard(colId)}
                 onOpenCard={handleOpenEditCard}
                 onToggleTimer={controlTimer}

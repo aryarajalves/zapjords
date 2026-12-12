@@ -78,6 +78,35 @@ def _compute_elapsed_seconds(card: models.TaskBoardCard, now: Optional[datetime]
     return base + max(0, delta)
 
 
+DONE_COLUMN_NAMES = {
+    "feito",
+    "feitos",
+    "concluido",
+    "concluído",
+    "concluidos",
+    "concluídos",
+    "finalizado",
+    "finalizados",
+    "done",
+}
+
+
+def _is_done_column(column: Optional[models.TaskBoardColumn]) -> bool:
+    if not column or not column.name:
+        return False
+    return column.name.strip().lower() in DONE_COLUMN_NAMES
+
+
+def _pause_timer_if_running(card: models.TaskBoardCard, now: Optional[datetime] = None) -> bool:
+    if card.timer_started_at is None:
+        return False
+    ref_now = now or datetime.now(timezone.utc)
+    card.tracked_seconds = _compute_elapsed_seconds(card, ref_now)
+    card.timer_started_at = None
+    card.timer_started_by_id = None
+    return True
+
+
 def _serialize_card(card: models.TaskBoardCard, comments_count: int = 0) -> dict:
     started = _normalize_utc(card.timer_started_at)
     return {
@@ -402,10 +431,13 @@ def delete_column(
             .scalar()
         )
         next_pos = (int(max_pos) + 1) if max_pos is not None else 0
+        dest_is_done = _is_done_column(dest_col)
         for card in cards_to_move:
             card.column_id = dest_col.id
             card.position = next_pos
             next_pos += 1
+            if dest_is_done:
+                _pause_timer_if_running(card)
         db.flush()
         db.expire(col, ["cards"])
 
@@ -468,10 +500,16 @@ def update_card(
     current_user: models.User = Depends(get_current_user),
 ):
     card = _get_card_or_404(db, card_id, client_id)
+    timer_auto_paused = False
 
     if payload.column_id is not None and payload.column_id != card.column_id:
-        _get_column_or_404(db, payload.column_id, client_id)
+        dest_col = _get_column_or_404(db, payload.column_id, client_id)
         card.column_id = payload.column_id
+        if _is_done_column(dest_col) and _pause_timer_if_running(card):
+            timer_auto_paused = True
+            logger.info(
+                f"⏸️ [TASK_BOARD] Cronômetro da tarefa id={card.id} pausado automaticamente ao mover para '{dest_col.name}'"
+            )
 
     if payload.title is not None:
         card.title = payload.title
@@ -519,7 +557,9 @@ def update_card(
         .filter(models.TaskBoardComment.client_id == client_id, models.TaskBoardComment.card_id == card.id)
         .scalar()
     )
-    return _serialize_card(card, int(count or 0))
+    serialized = _serialize_card(card, int(count or 0))
+    serialized["timer_auto_paused"] = timer_auto_paused
+    return serialized
 
 
 @router.post("/cards/{card_id}/move", summary="Mover tarefa entre colunas ou reordenar")
@@ -531,7 +571,7 @@ def move_card(
     current_user: models.User = Depends(get_current_user),
 ):
     card = _get_card_or_404(db, card_id, client_id)
-    _get_column_or_404(db, payload.target_column_id, client_id)
+    dest_col = _get_column_or_404(db, payload.target_column_id, client_id)
 
     dest_cards = (
         db.query(models.TaskBoardCard)
@@ -546,13 +586,22 @@ def move_card(
 
     insert_at = max(0, min(payload.target_position, len(dest_cards)))
     card.column_id = payload.target_column_id
+    timer_auto_paused = False
+    if _is_done_column(dest_col) and _pause_timer_if_running(card):
+        timer_auto_paused = True
+        logger.info(
+            f"⏸️ [TASK_BOARD] Cronômetro da tarefa id={card.id} pausado automaticamente ao mover para '{dest_col.name}'"
+        )
+
     dest_cards.insert(insert_at, card)
     for idx, item in enumerate(dest_cards):
         item.position = idx
 
     db.commit()
     db.refresh(card)
-    return _serialize_card(card)
+    serialized = _serialize_card(card)
+    serialized["timer_auto_paused"] = timer_auto_paused
+    return serialized
 
 
 @router.post("/cards/{card_id}/timer", summary="Controlar cronômetro (start, pause, reset) da tarefa")

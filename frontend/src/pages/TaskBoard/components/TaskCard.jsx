@@ -20,7 +20,18 @@ import {
   getDueDateStatus,
 } from '../constants';
 
-export default function TaskCard({ card, nowMs, onOpen, onToggleTimer, onDragStart }) {
+export default function TaskCard({
+  card,
+  nowMs,
+  onOpen,
+  onToggleTimer,
+  onDragStart,
+  onDragEnd,
+  onDragOverCard,
+  onDropOnCard,
+  isDragging = false,
+  dropIndicator = null,
+}) {
   const priorityCfg = PRIORITIES[card.priority] || PRIORITIES.medium;
   const dueStatus = getDueDateStatus(card.due_date);
   const isRunning = Boolean(card.timer_started_at);
@@ -49,11 +60,48 @@ export default function TaskCard({ card, nowMs, onOpen, onToggleTimer, onDragSta
   return (
     <div
       draggable
-      onDragStart={(e) => onDragStart(e, card)}
+      onDragStart={(e) => {
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(card.id));
+        }
+        onDragStart(e, card);
+      }}
+      onDragEnd={() => {
+        if (onDragEnd) onDragEnd();
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!onDragOverCard) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        const pos = e.clientY < midY ? 'before' : 'after';
+        onDragOverCard(card, pos);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (onDropOnCard) onDropOnCard(e, card);
+      }}
       onClick={() => onOpen(card)}
       data-testid={`task-card-${card.id}`}
-      className={`group rounded-xl p-3 bg-white dark:bg-slate-800/90 border border-gray-200 dark:border-slate-700/80 hover:border-blue-500/50 shadow-sm hover:shadow-md transition-all cursor-pointer select-none ${priorityCfg.ring}`}
+      className={`relative group rounded-xl p-3 bg-white dark:bg-slate-800/90 border border-gray-200 dark:border-slate-700/80 hover:border-blue-500/50 shadow-sm hover:shadow-md transition-all cursor-pointer select-none ${priorityCfg.ring} ${
+        isDragging ? 'opacity-40 scale-[0.98]' : ''
+      }`}
     >
+      {dropIndicator === 'before' && (
+        <div
+          data-testid={`task-card-drop-before-${card.id}`}
+          className="absolute -top-1.5 left-1 right-1 h-1 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)] pointer-events-none z-10"
+        />
+      )}
+      {dropIndicator === 'after' && (
+        <div
+          data-testid={`task-card-drop-after-${card.id}`}
+          className="absolute -bottom-1.5 left-1 right-1 h-1 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)] pointer-events-none z-10"
+        />
+      )}
       {labels.length > 0 && (
         <div className="flex flex-wrap gap-1 mb-2">
           {labels.map((lbl, idx) => {

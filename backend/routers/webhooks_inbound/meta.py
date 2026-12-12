@@ -20,7 +20,8 @@ router = APIRouter()
 # Trava Global de Memória para evitar Race Conditions de milissegundos nos webhooks da Meta
 GLOBAL_META_LOCKS = {}
 
-@router.api_route("/meta", methods=["GET", "POST"], summary="Meta Webhook (Verification & Events)")
+# Nota: GET/POST /api/meta e /api/meta/{slug} já são registrados com prioridade máxima em main.py;
+# mantemos aqui apenas o alias com barra final (/api/meta/) para compatibilidade.
 @router.api_route("/meta/", methods=["GET", "POST"], include_in_schema=False)
 @limiter.exempt
 async def meta_webhook_handler(request: Request, db: Session = Depends(get_db), slug: str = None):

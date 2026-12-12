@@ -107,19 +107,65 @@ export function useTaskBoard() {
   const createCard = (payload) =>
     runMutation(`${API_URL}/task-board/cards`, { method: 'POST', body: JSON.stringify(payload) }, 'Tarefa criada!');
 
-  const updateCard = (cardId, payload) =>
-    runMutation(`${API_URL}/task-board/cards/${cardId}`, { method: 'PUT', body: JSON.stringify(payload) }, 'Tarefa atualizada!');
+  const updateCard = async (cardId, payload) => {
+    const res = await runMutation(
+      `${API_URL}/task-board/cards/${cardId}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      null
+    );
+    if (res) {
+      toast.success(
+        res.timer_auto_paused ? 'Tarefa atualizada e cronômetro pausado!' : 'Tarefa atualizada!'
+      );
+    }
+    return res;
+  };
 
   const deleteCard = (cardId) =>
     runMutation(`${API_URL}/task-board/cards/${cardId}`, { method: 'DELETE' }, 'Tarefa excluída!');
 
-  const moveCard = async (cardId, targetColumnId, targetPosition = 0) => {
+  const moveCard = async (cardId, targetColumnId, targetPosition = 0, { isSameColumn = false } = {}) => {
+    setColumns((prev) => {
+      let movingCard = null;
+      const targetColObj = prev.find((c) => c.id === targetColumnId);
+      const targetIsDone = ['feito', 'feitos', 'concluido', 'concluído', 'concluidos', 'concluídos', 'finalizado', 'finalizados', 'done'].includes(
+        (targetColObj?.name || '').trim().toLowerCase()
+      );
+      const withoutCard = prev.map((col) => {
+        const found = (col.cards || []).find((c) => c.id === cardId);
+        if (found) {
+          movingCard = {
+            ...found,
+            column_id: targetColumnId,
+            ...(targetIsDone ? { timer_started_at: null } : {}),
+          };
+        }
+        return { ...col, cards: (col.cards || []).filter((c) => c.id !== cardId) };
+      });
+      if (!movingCard) return prev;
+      return withoutCard.map((col) => {
+        if (col.id !== targetColumnId) return col;
+        const nextCards = [...col.cards];
+        const insertAt = Math.max(0, Math.min(targetPosition, nextCards.length));
+        nextCards.splice(insertAt, 0, movingCard);
+        return { ...col, cards: nextCards };
+      });
+    });
+
     const res = await runMutation(
       `${API_URL}/task-board/cards/${cardId}/move`,
       { method: 'POST', body: JSON.stringify({ target_column_id: targetColumnId, target_position: targetPosition }) },
       null
     );
-    if (res) toast.success('Tarefa movida!');
+    if (res) {
+      if (res.timer_auto_paused) {
+        toast.success('Tarefa movida e cronômetro pausado!');
+      } else {
+        toast.success(isSameColumn ? 'Ordem da tarefa atualizada!' : 'Tarefa movida!');
+      }
+    } else {
+      await fetchBoard();
+    }
     return res;
   };
 

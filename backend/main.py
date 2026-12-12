@@ -85,7 +85,8 @@ from routers import (
     mcp_servers,      # Cliente MCP Externo (Streamable HTTP)
     mcp_presets,      # Presets de Combos MCP e execução via Chat
     task_board,       # Quadro de Tarefas (Trello compartilhado)
-    chat_auto_tag_rules # Regras automáticas de etiquetagem e atribuição no Chat
+    chat_auto_tag_rules, # Regras automáticas de etiquetagem e atribuição no Chat
+    system_audit      # Auditoria completa de plataforma (Banco, SQL, Integrações & UI)
 )
 
 # Webhooks de entrada (sistemas externos, gestão de eventos)
@@ -374,6 +375,7 @@ app.include_router(mcp_servers.router, prefix="/api", tags=["MCP Servers"])
 app.include_router(mcp_presets.router, prefix="/api", tags=["MCP Presets"])
 app.include_router(task_board.router, prefix="/api", tags=["Task Board"])
 app.include_router(chat_auto_tag_rules.router, prefix="/api", tags=["Chat Auto Tag Rules"])
+app.include_router(system_audit.router, prefix="/api", tags=["System Health Audit"])
 
 # --- Servidor MCP do ZapVoice (o ZapVoice SERVE MCP para outros sistemas/IAs) ---
 # Autenticado por chave de API com escopos (Authorization: Bearer zv_live_...).

@@ -67,6 +67,7 @@ export function useUsersManager() {
     // WebSocket Realtime Sync para Usuários
     useEffect(() => {
         let ws;
+        let isCleanedUp = false;
         try {
             const wsBase = WS_URL.endsWith('/ws') ? WS_URL : `${WS_URL}/ws`;
             const wsToken = localStorage.getItem('token');
@@ -99,14 +100,22 @@ export function useUsersManager() {
                 }
             };
 
-            ws.onerror = (e) => console.error("🔴 Users WS Error", e);
+            ws.onerror = (e) => {
+                if (!isCleanedUp) {
+                    console.error("🔴 Users WS Error", e);
+                }
+            };
 
         } catch (e) {
             console.error("Failed to connect Users WebSocket", e);
         }
 
         return () => {
-            if (ws) ws.close();
+            isCleanedUp = true;
+            if (ws) {
+                ws.onerror = null;
+                ws.close();
+            }
         };
     }, []);
 

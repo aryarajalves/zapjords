@@ -205,9 +205,21 @@ async def send_smart_message(
             template_body=template_body_cache
         )
 
-        # Se o cliente ou sistema estiver em modo simulação (ou se for teste de estresse), retorna sucesso imediato
+        # Se o cliente ou sistema estiver em modo simulação (ou se for teste de estresse),
+        # simula envio imediato e também uma taxa controlada de erros síncronos da Meta para exercitar o fluxo de falha (else)
         if getattr(chatwoot, "simulate", False) is True:
             import random
+            sync_err_rate = float(getattr(chatwoot, "simulate_sync_error_rate", 0.0) or 0.0)
+            if sync_err_rate > 0 and random.random() < sync_err_rate:
+                simulated_sync_errors = (
+                    "(#131026) Message undeliverable",
+                    "(#131049) This message was not delivered to maintain healthy ecosystem engagement",
+                    "(#131000) Something went wrong",
+                )
+                chosen_err = random.choice(simulated_sync_errors)
+                logger.info(f"🤖 [MOCK Smart Send] Falha síncrona simulada para {phone}: {chosen_err}")
+                return {"error": True, "detail": chosen_err, "type": "TEMPLATE", "success": False}
+
             sim_id = f"wamid.HBgL{phone}{random.randint(100000, 999999)}"
             logger.info(f"🤖 [MOCK Smart Send] Disparo simulado para {phone} (ID: {sim_id})")
             return {"result": {"messages": [{"id": sim_id}]}, "type": "TEMPLATE", "success": True}

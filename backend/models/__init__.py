@@ -46,6 +46,7 @@ from .mcp_server import McpServer
 from .mcp_preset import McpPreset
 from .task_board import TaskBoardColumn, TaskBoardCard, TaskBoardComment, TaskBoardTool
 from .chat_auto_tag_rule import ChatAutoTagRule
+from .system_audit import SystemHealthAudit
 
 # This allows importing all models from the models package
 __all__ = [
@@ -58,6 +59,7 @@ __all__ = [
     "TaskBoardComment",
     "TaskBoardTool",
     "ChatAutoTagRule",
+    "SystemHealthAudit",
     "Base",
     "user_clients",
     "User",

@@ -317,3 +317,117 @@ def test_task_board_ferramentas_crud_vinculo_e_filtro():
     finally:
         app.dependency_overrides.clear()
         db.close()
+
+
+def test_reordenar_cards_na_mesma_coluna_e_persistir_ordem_checklist():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client_ref = {"id": 1}
+    api = _setup_app(db, client_ref)
+    try:
+        cols = api.get("/api/task-board").json()["columns"]
+        col_id = cols[0]["id"]
+
+        c_a = api.post("/api/task-board/cards", json={"column_id": col_id, "title": "Tarefa A"}).json()
+        c_b = api.post("/api/task-board/cards", json={"column_id": col_id, "title": "Tarefa B"}).json()
+        c_c = api.post(
+            "/api/task-board/cards",
+            json={
+                "column_id": col_id,
+                "title": "Tarefa C",
+                "checklist": [
+                    {"id": "1", "text": "Passo 1", "done": False},
+                    {"id": "2", "text": "Passo 2", "done": False},
+                    {"id": "3", "text": "Passo 3", "done": True},
+                ],
+            },
+        ).json()
+
+        # Mover Tarefa C para o topo da mesma coluna (posição 0)
+        res_top = api.post(
+            f"/api/task-board/cards/{c_c['id']}/move",
+            json={"target_column_id": col_id, "target_position": 0},
+        )
+        assert res_top.status_code == 200
+        board_1 = api.get("/api/task-board").json()
+        titles_1 = [c["title"] for c in board_1["columns"][0]["cards"]]
+        assert titles_1 == ["Tarefa C", "Tarefa A", "Tarefa B"]
+
+        # Mover Tarefa C para o final da mesma coluna (posição 2)
+        res_bottom = api.post(
+            f"/api/task-board/cards/{c_c['id']}/move",
+            json={"target_column_id": col_id, "target_position": 2},
+        )
+        assert res_bottom.status_code == 200
+        board_2 = api.get("/api/task-board").json()
+        titles_2 = [c["title"] for c in board_2["columns"][0]["cards"]]
+        assert titles_2 == ["Tarefa A", "Tarefa B", "Tarefa C"]
+
+        # Reordenar checklist da Tarefa C e validar persistência da ordem
+        res_upd = api.put(
+            f"/api/task-board/cards/{c_c['id']}",
+            json={
+                "checklist": [
+                    {"id": "3", "text": "Passo 3", "done": True},
+                    {"id": "1", "text": "Passo 1", "done": False},
+                    {"id": "2", "text": "Passo 2", "done": False},
+                ]
+            },
+        )
+        assert res_upd.status_code == 200
+        board_3 = api.get("/api/task-board").json()
+        card_c = next(c for c in board_3["columns"][0]["cards"] if c["id"] == c_c["id"])
+        assert [i["text"] for i in card_c["checklist"]] == ["Passo 3", "Passo 1", "Passo 2"]
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+
+
+def test_mover_ou_atualizar_card_para_feito_pausa_cronometro_automaticamente():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client_ref = {"id": 1}
+    api = _setup_app(db, client_ref)
+    try:
+        cols = api.get("/api/task-board").json()["columns"]
+        col_todo = cols[0]["id"]
+        col_doing = cols[1]["id"]
+        col_done = next(c["id"] for c in cols if c["name"] == "Feito")
+
+        # 1. Mover via /move para "Fazendo" NÃO deve pausar o cronômetro
+        c1 = api.post("/api/task-board/cards", json={"column_id": col_todo, "title": "Tarefa 1"}).json()
+        api.post(f"/api/task-board/cards/{c1['id']}/timer", json={"action": "start"})
+
+        res_doing = api.post(
+            f"/api/task-board/cards/{c1['id']}/move",
+            json={"target_column_id": col_doing, "target_position": 0},
+        )
+        assert res_doing.status_code == 200
+        assert res_doing.json()["timer_started_at"] is not None
+        assert res_doing.json()["timer_auto_paused"] is False
+
+        # 2. Mover via /move para "Feito" DEVE pausar o cronômetro automaticamente
+        res_done = api.post(
+            f"/api/task-board/cards/{c1['id']}/move",
+            json={"target_column_id": col_done, "target_position": 0},
+        )
+        assert res_done.status_code == 200
+        assert res_done.json()["column_id"] == col_done
+        assert res_done.json()["timer_started_at"] is None
+        assert res_done.json()["timer_auto_paused"] is True
+
+        # 3. Alterar coluna para "Feito" via PUT /cards/{id} também DEVE pausar
+        c2 = api.post("/api/task-board/cards", json={"column_id": col_doing, "title": "Tarefa 2"}).json()
+        api.post(f"/api/task-board/cards/{c2['id']}/timer", json={"action": "start"})
+
+        res_put_done = api.put(
+            f"/api/task-board/cards/{c2['id']}",
+            json={"column_id": col_done},
+        )
+        assert res_put_done.status_code == 200
+        assert res_put_done.json()["column_id"] == col_done
+        assert res_put_done.json()["timer_started_at"] is None
+        assert res_put_done.json()["timer_auto_paused"] is True
+    finally:
+        app.dependency_overrides.clear()
+        db.close()

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, createEvent, waitFor, within } from '@testing-library/react';
 import TaskBoard from './index';
 
 const mockToastSuccess = vi.fn();
@@ -382,6 +382,227 @@ describe('TaskBoard (Quadro de Tarefas)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Excluir comentário' }));
     await waitFor(() => {
       expect(screen.queryByText('Comentário de teste')).not.toBeInTheDocument();
+    });
+  });
+
+  it('permite reordenar tarefas na mesma coluna via drag and drop e chama /move com a nova posição', async () => {
+    const mockBoard = {
+      columns: [
+        {
+          id: 1,
+          name: 'O que falta fazer',
+          color: 'blue',
+          order: 0,
+          cards: [
+            {
+              id: 201,
+              column_id: 1,
+              title: 'Primeira tarefa',
+              priority: 'medium',
+              estimated_minutes: 0,
+              tracked_seconds: 0,
+              labels: [],
+              checklist: [],
+              attachments: [],
+              comments_count: 0,
+            },
+            {
+              id: 202,
+              column_id: 1,
+              title: 'Segunda tarefa',
+              priority: 'high',
+              estimated_minutes: 0,
+              tracked_seconds: 0,
+              labels: [],
+              checklist: [],
+              attachments: [],
+              comments_count: 0,
+            },
+          ],
+        },
+      ],
+      team_members: [],
+      tools: [],
+    };
+
+    global.fetch = vi.fn(async (url, opts) => {
+      if (String(url).includes('/cards/202/move') && opts?.method === 'POST') {
+        return { ok: true, json: async () => ({ id: 202, column_id: 1, position: 0 }) };
+      }
+      return { ok: true, json: async () => mockBoard };
+    });
+
+    render(<TaskBoard />);
+    const card1 = await screen.findByTestId('task-card-201');
+    const card2 = screen.getByTestId('task-card-202');
+
+    // Simular getBoundingClientRect para soltar na metade superior do card1 ('before')
+    card1.getBoundingClientRect = () => ({ top: 100, height: 100, bottom: 200, left: 0, right: 300, width: 300 });
+
+    fireEvent.dragStart(card2);
+    const dragOverCardEvt = createEvent.dragOver(card1);
+    Object.defineProperty(dragOverCardEvt, 'clientY', { value: 110 });
+    fireEvent(card1, dragOverCardEvt);
+    expect(screen.getByTestId('task-card-drop-before-201')).toBeInTheDocument();
+    fireEvent.drop(card1);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/task-board/cards/202/move'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ target_column_id: 1, target_position: 0 }),
+        })
+      );
+      expect(mockToastSuccess).toHaveBeenCalledWith('Ordem da tarefa atualizada!');
+    });
+  });
+
+  it('permite reordenar itens do checklist via drag and drop e usa textarea multilinha com quebra automática', async () => {
+    const mockBoard = {
+      columns: [
+        {
+          id: 1,
+          name: 'O que falta fazer',
+          color: 'blue',
+          order: 0,
+          cards: [
+            {
+              id: 301,
+              column_id: 1,
+              title: 'Card checklist',
+              priority: 'medium',
+              estimated_minutes: 0,
+              tracked_seconds: 0,
+              labels: [],
+              checklist: [
+                { id: 'c1', text: 'Item A', done: false },
+                { id: 'c2', text: 'Item B', done: false },
+                { id: 'c3', text: 'Item C', done: true },
+              ],
+              attachments: [],
+              comments_count: 0,
+            },
+          ],
+        },
+      ],
+      team_members: [],
+      tools: [],
+    };
+
+    global.fetch = vi.fn(async (url, opts) => {
+      if (String(url).includes('/comments')) {
+        return { ok: true, json: async () => ({ items: [] }) };
+      }
+      if (String(url).includes('/cards/301') && opts?.method === 'PUT') {
+        return { ok: true, json: async () => ({ id: 301 }) };
+      }
+      return { ok: true, json: async () => mockBoard };
+    });
+
+    render(<TaskBoard />);
+    fireEvent.click(await screen.findByText('Card checklist'));
+
+    // Validar que o campo de novo checklist é um textarea com quebra de linha automática e contador de limite
+    const textarea = await screen.findByTestId('checklist-new-textarea');
+    expect(textarea.tagName).toBe('TEXTAREA');
+    expect(textarea.className).toContain('whitespace-pre-wrap');
+    expect(textarea.className).toContain('break-words');
+    expect(screen.getByTestId('checklist-char-counter')).toHaveTextContent('0/200 caracteres');
+
+    // Shift+Enter não adiciona item e atualiza contador
+    fireEvent.change(textarea, { target: { value: 'Texto longo linha 1' } });
+    expect(screen.getByTestId('checklist-char-counter')).toHaveTextContent('19/200 caracteres');
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: true });
+    expect(textarea.value).toBe('Texto longo linha 1');
+
+    // Reordenar: arrastar Item C (idx 2) para antes do Item A (idx 0)
+    const item0 = screen.getByTestId('checklist-item-0');
+    const item2 = screen.getByTestId('checklist-item-2');
+    item0.getBoundingClientRect = () => ({ top: 100, height: 40, bottom: 140, left: 0, right: 400, width: 400 });
+
+    fireEvent.dragStart(item2);
+    const dragOverCheckEvt = createEvent.dragOver(item0);
+    Object.defineProperty(dragOverCheckEvt, 'clientY', { value: 105 });
+    fireEvent(item0, dragOverCheckEvt);
+    expect(screen.getByTestId('checklist-drop-before-0')).toBeInTheDocument();
+    fireEvent.drop(item0);
+
+    // Salvar e verificar a ordem enviada no PUT
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Alterações/i }));
+
+    await waitFor(() => {
+      const putCall = global.fetch.mock.calls.find(
+        ([u, opts]) => String(u).includes('/task-board/cards/301') && opts?.method === 'PUT'
+      );
+      expect(putCall).toBeTruthy();
+      const body = JSON.parse(putCall[1].body);
+      expect(body.checklist.map((i) => i.text)).toEqual(['Item C', 'Item A', 'Item B']);
+    });
+  });
+
+  it('exibe toast informando pausa automática do cronômetro ao mover tarefa cronometrada para Feito', async () => {
+    const mockBoard = {
+      columns: [
+        {
+          id: 2,
+          name: 'Fazendo',
+          color: 'amber',
+          order: 1,
+          cards: [
+            {
+              id: 401,
+              column_id: 2,
+              title: 'Tarefa em andamento',
+              priority: 'medium',
+              estimated_minutes: 30,
+              tracked_seconds: 120,
+              timer_started_at: new Date().toISOString(),
+              labels: [],
+              checklist: [],
+              attachments: [],
+              comments_count: 0,
+            },
+          ],
+        },
+        { id: 4, name: 'Feito', color: 'emerald', order: 3, cards: [] },
+      ],
+      team_members: [],
+      tools: [],
+    };
+
+    global.fetch = vi.fn(async (url, opts) => {
+      if (String(url).includes('/cards/401/move') && opts?.method === 'POST') {
+        return {
+          ok: true,
+          json: async () => ({
+            id: 401,
+            column_id: 4,
+            timer_started_at: null,
+            timer_auto_paused: true,
+          }),
+        };
+      }
+      return { ok: true, json: async () => mockBoard };
+    });
+
+    render(<TaskBoard />);
+    const card = await screen.findByTestId('task-card-401');
+    const doneColumn = screen.getByTestId('task-column-4');
+
+    fireEvent.dragStart(card);
+    fireEvent.dragOver(doneColumn);
+    fireEvent.drop(doneColumn);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/task-board/cards/401/move'),
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ target_column_id: 4, target_position: 0 }),
+        })
+      );
+      expect(mockToastSuccess).toHaveBeenCalledWith('Tarefa movida e cronômetro pausado!');
     });
   });
 });

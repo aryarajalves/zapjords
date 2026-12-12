@@ -8,10 +8,15 @@ export default function TaskColumn({
   totalColumns,
   nowMs,
   isDragOver,
+  draggedCardId = null,
+  dragOverCardTarget = null,
   onDragOver,
   onDragLeave,
   onDrop,
   onDragStartCard,
+  onDragEndCard,
+  onDragOverCard,
+  onDropOnCard,
   onAddCard,
   onOpenCard,
   onToggleTimer,
@@ -29,7 +34,11 @@ export default function TaskColumn({
         e.preventDefault();
         onDragOver(column.id);
       }}
-      onDragLeave={() => onDragLeave(column.id)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          onDragLeave(column.id);
+        }
+      }}
       onDrop={(e) => onDrop(e, column.id)}
       data-testid={`task-column-${column.id}`}
       className={`w-80 shrink-0 flex flex-col max-h-full rounded-2xl bg-gray-100/90 dark:bg-slate-900/75 border border-gray-200 dark:border-slate-800 border-t-4 ${colorCfg.border} transition-all ${
@@ -94,6 +103,17 @@ export default function TaskColumn({
               onOpen={onOpenCard}
               onToggleTimer={onToggleTimer}
               onDragStart={onDragStartCard}
+              onDragEnd={onDragEndCard}
+              onDragOverCard={onDragOverCard}
+              onDropOnCard={onDropOnCard}
+              isDragging={draggedCardId === card.id}
+              dropIndicator={
+                dragOverCardTarget &&
+                dragOverCardTarget.cardId === card.id &&
+                draggedCardId !== card.id
+                  ? dragOverCardTarget.position
+                  : null
+              }
             />
           ))
         )}

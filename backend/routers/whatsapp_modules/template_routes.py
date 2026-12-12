@@ -458,31 +458,47 @@ async def reset_template_24h_history(
     x_client_id: Optional[int] = None
 ):
     """
-    Limpa todo o historico de disparo de 24h para um template especifico (ContactTemplateHistory e MessageStatus sem trigger_id).
-    Util para liberar o re-disparo do template sem precisar aguardar 24h.
+    Zera a trava de 24h para um template específico do cliente sem apagar o Histórico de Disparos:
+    - Registra o marco de reset em AppConfig (ignorando envios anteriores ao reset na checagem de 24h);
+    - Limpa ContactTemplateHistory e MessageStatus avulsos (sem trigger_id) do template;
+    - Limpa last_template_dispatched_at nos leads desse template para refletir na tela de Contatos.
     """
+    from services.template_history_service import record_template_24h_reset
+
     target_client_id = resolve_client_id(client_id, x_client_id)
-    
+    clean_tpl = (template_name or "").split("|")[0].strip()
+
+    reset_at = record_template_24h_reset(db, target_client_id, clean_tpl)
+
     deleted_history = db.query(models.ContactTemplateHistory).filter(
         models.ContactTemplateHistory.client_id == target_client_id,
-        models.ContactTemplateHistory.template_name == template_name
+        models.ContactTemplateHistory.template_name == clean_tpl
     ).delete(synchronize_session=False)
 
     deleted_ms = db.query(models.MessageStatus).filter(
-        models.MessageStatus.template_name == template_name,
+        models.MessageStatus.template_name == clean_tpl,
         models.MessageStatus.trigger_id.is_(None)
     ).delete(synchronize_session=False)
 
+    db.query(models.WebhookLead).filter(
+        models.WebhookLead.client_id == target_client_id,
+        models.WebhookLead.last_template_name == clean_tpl,
+    ).update({"last_template_dispatched_at": None}, synchronize_session=False)
+
     db.commit()
 
-    logger.info(f"🧹 [RESET_24H_TEMPLATE] Template '{template_name}' limpo por Client {target_client_id}. Removeu {deleted_history} historicos e {deleted_ms} status.")
+    logger.info(
+        f"🧹 [RESET_24H_TEMPLATE] Template '{clean_tpl}' zerado por Client {target_client_id} "
+        f"(reset_at={reset_at.isoformat()}). Removeu {deleted_history} historicos e {deleted_ms} status avulsos."
+    )
 
     return {
         "status": "success",
-        "message": f"Histórico de 24h do template '{template_name}' zerado com sucesso.",
+        "message": f"Janela de 24h do template '{clean_tpl}' zerada com sucesso! Reenvio liberado.",
         "details": {
             "deleted_history": deleted_history,
-            "deleted_message_status": deleted_ms
+            "deleted_message_status": deleted_ms,
+            "reset_at": reset_at.isoformat(),
         }
     }
 

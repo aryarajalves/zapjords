@@ -80,13 +80,21 @@ describe('Sidebar', () => {
     expect(screen.queryByText('Meus Funis')).not.toBeInTheDocument();
   });
 
-  it('exibe todos os itens para super_admin', () => {
-    render(<Sidebar {...baseProps} user={{ role: 'super_admin' }} />);
+  it('exibe todos os itens para super_admin incluindo o botão unificado Servidor e Logs', () => {
+    const onViewChange = vi.fn();
+    render(<Sidebar {...baseProps} onViewChange={onViewChange} user={{ role: 'super_admin' }} />);
     expect(screen.getByText('Disparo em Massa')).toBeInTheDocument();
     expect(screen.getByText('Meus Funis')).toBeInTheDocument();
     expect(screen.getByText('Histórico')).toBeInTheDocument();
-    expect(screen.getByText('Infraestrutura')).toBeInTheDocument();
+    expect(screen.getByText('Servidor e Logs')).toBeInTheDocument();
+    expect(screen.queryByText('Infraestrutura')).not.toBeInTheDocument();
+    expect(screen.queryByText('Backup Banco')).not.toBeInTheDocument();
+    expect(screen.queryByText('Visualizador de Logs')).not.toBeInTheDocument();
+    expect(screen.queryByText('Teste de Escala')).not.toBeInTheDocument();
     expect(screen.queryByText('Monitoramento')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Servidor e Logs'));
+    expect(onViewChange).toHaveBeenCalledWith('server_logs');
   });
 
   it('exibe a categoria "Criação de Páginas" apenas com Leads Quentes e sem Página de Captura nem Checkout Prepopulado', () => {

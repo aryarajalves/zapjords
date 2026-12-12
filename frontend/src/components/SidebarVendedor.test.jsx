@@ -46,6 +46,7 @@ describe('Sidebar - Permissões do Vendedor', () => {
     expect(screen.queryByText('Desempenho da Equipe')).not.toBeInTheDocument();
     expect(screen.queryByText('Financeiro')).not.toBeInTheDocument();
     expect(screen.queryByText('Gestão de Usuários')).not.toBeInTheDocument();
+    expect(screen.queryByText('Servidor e Logs')).not.toBeInTheDocument();
     expect(screen.queryByText('Infraestrutura')).not.toBeInTheDocument();
   });
 });

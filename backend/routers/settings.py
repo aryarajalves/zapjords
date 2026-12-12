@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from typing import Dict, Optional, Any
 from core.permissions import require_admin, require_feature
 from core.encryption import encrypt_token, decrypt_token, is_sensitive_key
+from core.logger import logger
 
 from websocket_manager import manager
 import httpx
