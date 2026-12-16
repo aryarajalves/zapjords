@@ -189,7 +189,7 @@ describe('BulkTagModal Subcomponentes e Hooks', () => {
         />
       );
 
-      const applyBtn = screen.getByRole('button', { name: /Salvar 2 etiquetas no Chat/i });
+      const applyBtn = screen.getByRole('button', { name: /^Salvar 2 etiquetas$/i });
       fireEvent.click(applyBtn);
       expect(onApply).toHaveBeenCalledWith(['TagA', 'TagB'], 'chat', { initialTags: [] });
     });
@@ -207,7 +207,7 @@ describe('BulkTagModal Subcomponentes e Hooks', () => {
         />
       );
 
-      const removeBtn = screen.getByRole('button', { name: /Remover etiquetas do Chat/i });
+      const removeBtn = screen.getByRole('button', { name: /^Remover etiquetas$/i });
       expect(removeBtn.disabled).toBe(false);
       fireEvent.click(removeBtn);
       expect(onApply).toHaveBeenCalledWith([], 'chat', { initialTags: ['tag-antiga'] });

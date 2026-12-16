@@ -28,7 +28,7 @@ export default function BulkTagAvailableList({
           >
             <FiPlus size={13} className="shrink-0" />
             <span className="truncate min-w-0">
-              Criar e selecionar nova etiqueta {isChat ? 'no Chat' : 'em Contatos'}: "<strong>{searchTerm.trim()}</strong>"
+              Criar e selecionar nova etiqueta{isChat ? '' : ' em Contatos'}: "<strong>{searchTerm.trim()}</strong>"
             </span>
           </button>
         )}

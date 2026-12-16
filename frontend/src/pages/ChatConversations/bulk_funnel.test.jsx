@@ -131,7 +131,8 @@ describe('Bulk Funnel in Chat Conversations', () => {
             />
         );
 
-        // O botão #bulk-funnel-btn deve estar visível
+        // O botão #bulk-funnel-btn fica dentro do dropdown "Mais ações"
+        fireEvent.click(screen.getByTitle('Mais ações em massa'));
         const funnelBtn = screen.getByTitle('Disparar funil para conversas selecionadas');
         expect(funnelBtn).toBeDefined();
         expect(screen.getByText('Funil')).toBeDefined();

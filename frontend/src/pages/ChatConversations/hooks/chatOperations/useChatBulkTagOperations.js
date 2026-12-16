@@ -97,7 +97,7 @@ export function useChatBulkTagOperations({
             target
         };
 
-        const targetLabel = target === 'contacts' ? 'na Aba de Contatos' : 'no Chat';
+        const targetLabel = target === 'contacts' ? 'na Aba de Contatos' : 'nos contatos e conversas';
         let actionDescription = '';
         if (removedLabels.length > 0 && labels.length === 0) {
             actionDescription = `Removendo etiqueta(s) ${targetLabel}...`;
@@ -118,7 +118,7 @@ export function useChatBulkTagOperations({
 
             if (res.ok) {
                 const data = await res.json();
-                const unitName = target === 'contacts' ? 'contato(s) na Aba de Contatos' : 'conversa(s) no Chat';
+                const unitName = target === 'contacts' ? 'contato(s) na Aba de Contatos' : 'contato(s)';
                 let successMsg = '';
                 if (removedLabels.length > 0 && labels.length === 0) {
                     successMsg = `Etiqueta(s) removida(s) de ${data.updated_count || 0} ${unitName}!`;

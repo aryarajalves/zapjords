@@ -74,11 +74,11 @@ def test_apply_contact_labels_locally_creates_new_lead_if_not_found(db_session):
     assert "Novo Lead Disparo" in lead.tags
 
 
-def test_apply_contact_labels_does_not_modify_chat_conversation(db_session):
+def test_apply_contact_labels_also_tags_chat_conversation(db_session):
+    """Cadastro único: a etiqueta aplicada no contato aparece também na conversa."""
     client_id = 1
     phone = "5511999991111"
 
-    # Cria uma conversa local de chat
     convo = models.ChatConversation(
         client_id=client_id,
         phone=phone,
@@ -89,14 +89,11 @@ def test_apply_contact_labels_does_not_modify_chat_conversation(db_session):
     db_session.add(convo)
     db_session.commit()
 
-    # Aplica etiquetas no CONTATO
-    labels = ["Etiqueta Contato Disparo"]
-    apply_contact_labels_locally(db_session, client_id, phone, labels)
+    apply_contact_labels_locally(db_session, client_id, phone, ["Etiqueta Contato Disparo"])
 
-    # Verifica se a conversa de chat permaneceu INTACTA
     db_session.refresh(convo)
-    assert convo.labels == ["Conversa Atendimento"]
-    assert "Etiqueta Contato Disparo" not in convo.labels
+    assert "Conversa Atendimento" in convo.labels
+    assert "Etiqueta Contato Disparo" in convo.labels
 
 
 @pytest.mark.asyncio

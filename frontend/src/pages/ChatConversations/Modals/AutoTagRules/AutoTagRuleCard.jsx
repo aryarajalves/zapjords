@@ -43,12 +43,12 @@ export default function AutoTagRuleCard({
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-300">
-          {(rule.conversation_labels || []).map((l, i) => (
-            <span key={i} className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Chat: {l}</span>
-          ))}
-          {(rule.contact_tags || []).map((t, i) => (
-            <span key={i} className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">Contato: {t}</span>
-          ))}
+          {/* Cadastro único: etiquetas antigas "do contato" aparecem junto */}
+          {[...(rule.conversation_labels || []), ...(rule.contact_tags || [])]
+            .filter((l, i, arr) => arr.findIndex((x) => x.toLowerCase() === l.toLowerCase()) === i)
+            .map((l, i) => (
+              <span key={i} className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">Etiqueta: {l}</span>
+            ))}
           {rule.assign_user_name && (
             <span className="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300">Atendente: {rule.assign_user_name}</span>
           )}

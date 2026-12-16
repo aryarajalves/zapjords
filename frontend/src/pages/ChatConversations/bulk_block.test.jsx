@@ -91,7 +91,8 @@ describe('Operações em Massa de Bloqueio de Contatos no Chat', () => {
             />
         );
 
-        const blockBtn = screen.getByRole('button', { name: /Bloquear/i });
+        fireEvent.click(screen.getByTitle('Mais ações em massa'));
+        const blockBtn = screen.getByRole('menuitem', { name: /Bloquear/i });
         expect(blockBtn).toBeInTheDocument();
 
         fireEvent.click(blockBtn);
@@ -170,7 +171,8 @@ describe('Operações em Massa de Bloqueio de Contatos no Chat', () => {
             />
         );
 
-        const unblockBtn = screen.getByRole('button', { name: /Desbloquear/i });
+        fireEvent.click(screen.getByTitle('Mais ações em massa'));
+        const unblockBtn = screen.getByRole('menuitem', { name: /Desbloquear/i });
         expect(unblockBtn).toBeInTheDocument();
 
         fireEvent.click(unblockBtn);

@@ -14,7 +14,7 @@ export default function BulkTagSearchInput({
     <div className="space-y-2">
       <label className="block text-xs font-semibold text-slate-300">
         {isChat
-          ? 'Pesquisar ou criar etiquetas do Chat:'
+          ? 'Pesquisar ou criar etiquetas:'
           : 'Pesquisar ou criar etiquetas de Contatos:'}
       </label>
       <div className="relative">
@@ -23,7 +23,7 @@ export default function BulkTagSearchInput({
           ref={searchInputRef}
           id="bulk-tag-search-input"
           type="text"
-          placeholder={isChat ? 'Digite o nome da etiqueta do Chat...' : 'Digite o nome da etiqueta de Contatos...'}
+          placeholder={isChat ? 'Digite o nome da etiqueta...' : 'Digite o nome da etiqueta de Contatos...'}
           maxLength={25}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value.slice(0, 25))}

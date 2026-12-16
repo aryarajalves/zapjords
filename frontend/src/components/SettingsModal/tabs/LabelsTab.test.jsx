@@ -25,12 +25,12 @@ describe('LabelsTab Unit Tests', () => {
         localStorage.setItem('token', 'fake-jwt-token');
     });
 
-    it('renders label list with accurate conversation usage counts', async () => {
+    it('renders label list with contact counts (cadastro único)', async () => {
         const mockLabels = [
-            { id: 1, name: 'compra-aprovada', color: '#EF4444', is_legacy: false, usage_count: 15 },
-            { id: 2, name: 'suporte', color: '#3B82F6', is_legacy: false, usage_count: 1 },
-            { id: 3, name: 'sem-uso', color: '#10B981', is_legacy: false, usage_count: 0 },
-            { id: 0, name: 'legado-antigo', color: '#64748B', is_legacy: true, usage_count: 3 }
+            { id: 1, name: 'compra-aprovada', color: '#EF4444', is_legacy: false, usage_count: 15, contact_count: 15 },
+            { id: 2, name: 'suporte', color: '#3B82F6', is_legacy: false, usage_count: 1, contact_count: 1 },
+            { id: 3, name: 'sem-uso', color: '#10B981', is_legacy: false, usage_count: 0, contact_count: 0 },
+            { id: 0, name: 'legado-antigo', color: '#64748B', is_legacy: true, usage_count: 3, contact_count: 3 }
         ];
 
         global.fetch = vi.fn().mockResolvedValue({
@@ -40,26 +40,15 @@ describe('LabelsTab Unit Tests', () => {
 
         render(<LabelsTab user={mockUser} activeClient={mockActiveClient} />);
 
-        // Aguardar carregamento da lista
         await waitFor(() => {
             expect(screen.getByText('Marcadores Cadastrados')).toBeInTheDocument();
         });
 
-        // Validar plural (15 conversas)
         expect(screen.getByText(/compra-aprovada/)).toBeInTheDocument();
-        expect(screen.getByText(/\(15 conversas\)/)).toBeInTheDocument();
-
-        // Validar singular (1 conversa)
-        expect(screen.getByText(/suporte/)).toBeInTheDocument();
-        expect(screen.getByText(/\(1 conversa\)/)).toBeInTheDocument();
-
-        // Validar contagem zero (0 conversas)
-        expect(screen.getByText(/sem-uso/)).toBeInTheDocument();
-        expect(screen.getByText(/\(0 conversas\)/)).toBeInTheDocument();
-
-        // Validar etiqueta legada e contagem (3 conversas)
-        expect(screen.getByText(/legado-antigo/)).toBeInTheDocument();
-        expect(screen.getByText(/\(3 conversas\)/)).toBeInTheDocument();
+        expect(screen.getByText('15 contatos')).toBeInTheDocument();
+        expect(screen.getByText('1 contato')).toBeInTheDocument();
+        expect(screen.getByText('0 contatos')).toBeInTheDocument();
+        expect(screen.getByText('3 contatos')).toBeInTheDocument();
         expect(screen.getByText('Nas Conversas')).toBeInTheDocument();
     });
 
@@ -193,7 +182,7 @@ describe('LabelsTab Unit Tests', () => {
 
         // Modal de transferência deve abrir
         expect(screen.getByText('Transferir Contatos de Marcador')).toBeInTheDocument();
-        expect(screen.getByText('5 conversas')).toBeInTheDocument();
+        expect(screen.getByText('5 contatos')).toBeInTheDocument();
 
         // Confirma a transferência
         const submitTransferBtn = document.getElementById('btn-confirm-transfer');
@@ -207,7 +196,8 @@ describe('LabelsTab Unit Tests', () => {
                     body: JSON.stringify({
                         source_label: 'origem_tag',
                         target_label: 'destino_tag',
-                        action: 'move'
+                        action: 'move',
+                        update_configs: false
                     })
                 })
             );

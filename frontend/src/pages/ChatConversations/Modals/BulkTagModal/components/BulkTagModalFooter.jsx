@@ -15,12 +15,12 @@ export default function BulkTagModalFooter({
   const getApplyButtonText = () => {
     if (isApplying) return 'Salvando...';
     if (isRemovingAll) {
-      return isChat ? 'Remover etiquetas do Chat' : 'Remover etiquetas de Contatos';
+      return isChat ? 'Remover etiquetas' : 'Remover etiquetas de Contatos';
     }
     if (selectedTags.length > 1) {
-      return `Salvar ${selectedTags.length} etiquetas ${isChat ? 'no Chat' : 'em Contatos'}`;
+      return `Salvar ${selectedTags.length} etiquetas${isChat ? '' : ' em Contatos'}`;
     }
-    return isChat ? 'Aplicar no Chat' : 'Aplicar em Contatos';
+    return isChat ? 'Aplicar' : 'Aplicar em Contatos';
   };
 
   const isButtonDisabled = isApplying || (selectedTags.length === 0 && !hasInitialTags);

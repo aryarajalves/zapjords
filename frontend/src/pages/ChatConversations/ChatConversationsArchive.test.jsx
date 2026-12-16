@@ -169,6 +169,7 @@ describe('ChatConversations - Funcionalidades de Arquivamento e Filtros', () => 
             />
         );
 
+        fireEvent.click(screen.getByTitle('Mais ações em massa'));
         const bulkArchiveBtn = screen.getByTitle('Arquivar conversas selecionadas');
         expect(bulkArchiveBtn).toBeInTheDocument();
 

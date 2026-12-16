@@ -70,7 +70,7 @@ export default function SearchableLabelSelect({
                             />
                             <span className="truncate">{activeObj.name}</span>
                             <span className="text-[11px] text-gray-400 font-normal shrink-0">
-                                ({activeObj.usage_count || 0} {activeObj.usage_count === 1 ? 'conversa' : 'conversas'})
+                                ({activeObj.contact_count ?? activeObj.usage_count ?? 0} {(activeObj.contact_count ?? activeObj.usage_count) === 1 ? 'contato' : 'contatos'})
                             </span>
                         </>
                     ) : (
@@ -147,8 +147,8 @@ export default function SearchableLabelSelect({
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0 ml-2">
                                             <span className="text-[10px] text-gray-400 font-normal">
-                                                {lbl.usage_count || 0}{' '}
-                                                {lbl.usage_count === 1 ? 'conversa' : 'conversas'}
+                                                {lbl.contact_count ?? lbl.usage_count ?? 0}{' '}
+                                                {(lbl.contact_count ?? lbl.usage_count) === 1 ? 'contato' : 'contatos'}
                                             </span>
                                             {isSelected && (
                                                 <FiCheck className="text-blue-500 text-xs shrink-0" />

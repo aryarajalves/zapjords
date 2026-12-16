@@ -1,6 +1,8 @@
 import React from 'react';
-import { FiTag, FiZap, FiColumns, FiSlash, FiCheckCircle, FiArchive, FiRefreshCw, FiSend } from 'react-icons/fi';
+import { FiTag, FiZap, FiColumns, FiSlash, FiCheckCircle, FiArchive, FiRefreshCw, FiSend, FiTrash2 } from 'react-icons/fi';
 import { BsStars } from 'react-icons/bs';
+
+import IntegrationActionsMenu from '../../Integrations/components/IntegrationActionsMenu';
 
 export default function ChatBulkActionsBar({
     visibleConversations = [],
@@ -97,6 +99,61 @@ export default function ChatBulkActionsBar({
         }
     };
 
+    const isBlockedView = filterBlockStatus === 'blocked' || filterBlockStatus === 'resting';
+    const isArchivedView = statusFilter === 'archived';
+
+    // Ações secundárias ficam no dropdown "Mais ações" para não estourar a largura da barra
+    const moreActionsItems = [
+        {
+            key: 'funnel', id: 'bulk-funnel-btn', label: 'Funil', icon: <FiZap size={13} />,
+            title: 'Disparar funil para conversas selecionadas',
+            className: 'text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10',
+            onClick: () => engine?.setIsBulkFunnelModalOpen(true)
+        },
+        {
+            key: 'pipeline', id: 'bulk-pipeline-btn', label: 'Pipeline', icon: <FiColumns size={13} />,
+            title: 'Adicionar conversas selecionadas a uma pipeline do Kanban',
+            className: 'text-purple-600 dark:text-purple-400 hover:bg-purple-500/10',
+            onClick: () => setIsBulkPipelineModalOpen && setIsBulkPipelineModalOpen(true)
+        },
+        isBlockedView ? {
+            key: 'unblock', id: 'bulk-unblock-btn', label: 'Desbloquear', icon: <FiCheckCircle size={13} />,
+            title: 'Desbloquear conversas selecionadas',
+            className: 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10',
+            onClick: () => handleBulkUnblock && handleBulkUnblock()
+        } : {
+            key: 'block', id: 'bulk-block-btn', label: 'Bloquear', icon: <FiSlash size={13} />,
+            title: 'Bloquear conversas selecionadas',
+            className: 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10',
+            onClick: () => {
+                if (engine?.setBlockModalMode) engine.setBlockModalMode('bulk');
+                engine?.setIsBlockModalOpen(true);
+            }
+        },
+        {
+            key: 'archive', id: 'bulk-archive-btn', label: isArchivedView ? 'Desarquivar' : 'Arquivar', icon: <FiArchive size={13} />,
+            title: isArchivedView ? 'Desarquivar conversas selecionadas' : 'Arquivar conversas selecionadas',
+            className: isArchivedView
+                ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                : 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10',
+            onClick: handleArchiveClick
+        },
+        {
+            key: 'delete', id: 'bulk-delete-btn', label: 'Deletar', icon: <FiTrash2 size={13} />,
+            title: 'Deletar conversas selecionadas',
+            className: 'text-red-600 dark:text-red-400 hover:bg-red-500/10',
+            onClick: () => engine?.setConfirmDeleteConvos('bulk')
+        },
+        ...(isOpenAiConfigured ? [{
+            key: 'ai-doubts', id: 'bulk-ai-doubts-btn', label: 'Dúvidas IA',
+            icon: isAnalyzingAi ? <FiRefreshCw className="animate-spin" size={13} /> : <BsStars size={13} />,
+            title: 'Analisar dúvidas não respondidas das conversas selecionadas com IA',
+            className: 'text-purple-600 dark:text-purple-300 hover:bg-purple-500/10',
+            disabled: isAnalyzingAi,
+            onClick: () => handleAnalyzeBulkChatsDoubts && handleAnalyzeBulkChatsDoubts()
+        }] : [])
+    ];
+
     return (
         <>
             {/* Barra superior de seleção e botões de lote */}
@@ -127,7 +184,7 @@ export default function ChatBulkActionsBar({
                 </div>
 
                 {hasSelection && (
-                    <div className="flex items-center gap-1 mt-2 overflow-x-auto no-scrollbar py-0.5">
+                    <div className="flex items-center gap-1 mt-2 py-0.5">
                         {/* Botão NOVO: Disparo Template */}
                         <button
                             id="bulk-template-btn"
@@ -149,89 +206,18 @@ export default function ChatBulkActionsBar({
                             <span>Etiquetar</span>
                         </button>
 
-                        <button
-                            id="bulk-funnel-btn"
-                            onClick={() => engine?.setIsBulkFunnelModalOpen(true)}
-                            className="flex items-center gap-1 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 px-2 py-1.5 rounded-lg text-xs font-semibold transition border border-indigo-500/20 shrink-0 whitespace-nowrap cursor-pointer shadow-sm"
-                            title="Disparar funil para conversas selecionadas"
-                        >
-                            <FiZap size={13} />
-                            <span>Funil</span>
-                        </button>
-
-                        <button
-                            id="bulk-pipeline-btn"
-                            onClick={() => setIsBulkPipelineModalOpen && setIsBulkPipelineModalOpen(true)}
-                            className="flex items-center gap-1 bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 px-2 py-1.5 rounded-lg text-xs font-semibold transition border border-purple-500/20 shrink-0 whitespace-nowrap cursor-pointer shadow-sm"
-                            title="Adicionar conversas selecionadas a uma pipeline do Kanban"
-                        >
-                            <FiColumns size={13} />
-                            <span>Pipeline</span>
-                        </button>
-
-                        {filterBlockStatus === 'blocked' || filterBlockStatus === 'resting' ? (
-                            <button
-                                id="bulk-unblock-btn"
-                                onClick={() => handleBulkUnblock && handleBulkUnblock()}
-                                className="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 px-2 py-1.5 rounded-lg text-xs font-semibold transition border border-emerald-500/20 shrink-0 whitespace-nowrap cursor-pointer shadow-sm"
-                                title="Desbloquear conversas selecionadas"
-                            >
-                                <FiCheckCircle size={13} />
-                                <span>Desbloquear</span>
-                            </button>
-                        ) : (
-                            <button
-                                id="bulk-block-btn"
-                                onClick={() => {
-                                    if (engine?.setBlockModalMode) engine.setBlockModalMode('bulk');
-                                    engine?.setIsBlockModalOpen(true);
-                                }}
-                                className="flex items-center gap-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 px-2 py-1.5 rounded-lg text-xs font-semibold transition border border-rose-500/20 shrink-0 whitespace-nowrap cursor-pointer shadow-sm"
-                                title="Bloquear conversas selecionadas"
-                            >
-                                <FiSlash size={13} />
-                                <span>Bloquear</span>
-                            </button>
-                        )}
-
-                        <button
-                            id="bulk-archive-btn"
-                            onClick={handleArchiveClick}
-                            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition border shrink-0 whitespace-nowrap cursor-pointer shadow-sm ${
-                                statusFilter === 'archived'
-                                    ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                                    : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                        <IntegrationActionsMenu
+                            id="bulk-more-btn"
+                            title="Mais ações em massa"
+                            heading="Mais ações"
+                            triggerLabel="Mais ações"
+                            items={moreActionsItems}
+                            buttonClassName={(open) => `flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition border shrink-0 whitespace-nowrap cursor-pointer shadow-sm ${
+                                open
+                                    ? 'bg-blue-500 text-white border-blue-500'
+                                    : 'bg-gray-500/10 hover:bg-gray-500/20 text-gray-600 dark:text-gray-300 border-gray-500/20'
                             }`}
-                            title={statusFilter === 'archived' ? "Desarquivar conversas selecionadas" : "Arquivar conversas selecionadas"}
-                        >
-                            <FiArchive size={13} />
-                            <span>{statusFilter === 'archived' ? 'Desarquivar' : 'Arquivar'}</span>
-                        </button>
-
-                        <button
-                            id="bulk-delete-btn"
-                            onClick={() => engine?.setConfirmDeleteConvos('bulk')}
-                            className="flex items-center gap-1 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 px-2 py-1.5 rounded-lg text-xs font-semibold transition border border-red-500/20 shrink-0 whitespace-nowrap cursor-pointer shadow-sm"
-                            title="Deletar conversas selecionadas"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                            <span>Deletar</span>
-                        </button>
-
-                        {isOpenAiConfigured && (
-                            <button
-                                id="bulk-ai-doubts-btn"
-                                onClick={handleAnalyzeBulkChatsDoubts}
-                                disabled={isAnalyzingAi}
-                                className="flex items-center gap-1 bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-300 px-2 py-1.5 rounded-lg text-xs font-semibold transition border border-purple-500/20 shrink-0 whitespace-nowrap cursor-pointer shadow-sm disabled:opacity-50"
-                                title="Analisar dúvidas não respondidas das conversas selecionadas com IA"
-                            >
-                                {isAnalyzingAi ? <FiRefreshCw className="animate-spin" size={13} /> : <BsStars size={13} />}
-                                <span>Dúvidas IA</span>
-                            </button>
-                        )}
+                        />
                     </div>
                 )}
             </div>

@@ -50,7 +50,7 @@ export default function CreateLabelModal({
             <div>
               <h3>Criar Nova Etiqueta</h3>
               <p className="text-[11px] text-slate-400 font-normal">
-                {isChat ? 'Etiqueta para conversas no Chat' : 'Etiqueta para a Aba de Contatos'}
+                {isChat ? 'Vale para o contato e para as conversas dele' : 'Etiqueta para a Aba de Contatos'}
               </p>
             </div>
           </div>

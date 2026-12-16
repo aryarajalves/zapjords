@@ -35,7 +35,7 @@ describe('CreateLabelModal Component Unit Tests', () => {
     );
 
     expect(screen.getByText('Criar Nova Etiqueta')).toBeDefined();
-    expect(screen.getByText('Etiqueta para conversas no Chat')).toBeDefined();
+    expect(screen.getByText('Vale para o contato e para as conversas dele')).toBeDefined();
     expect(screen.getByDisplayValue('etiqueta-vip')).toBeDefined();
     expect(screen.getByText('12/25 caracteres')).toBeDefined();
     expect(screen.getByText('Selecione a Cor da Etiqueta')).toBeDefined();

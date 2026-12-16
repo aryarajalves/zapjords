@@ -24,8 +24,13 @@ export function useBulkTagModal({
   const [searchTerm, setSearchTerm] = useState('');
 
   const getInitialForCategory = (cat) => {
-    const list = cat === 'contacts' ? initialContactLabels : initialChatLabels;
-    const arr = Array.isArray(list) ? list : [];
+    // Cadastro único: etiquetas atuais do contato e da conversa entram juntas
+    const arr = cat === 'contacts'
+      ? (Array.isArray(initialContactLabels) ? initialContactLabels : [])
+      : [
+          ...(Array.isArray(initialChatLabels) ? initialChatLabels : []),
+          ...(Array.isArray(initialContactLabels) ? initialContactLabels : []),
+        ];
     const initial = [];
     arr.forEach(t => {
       const clean = String(t || '').trim();
@@ -91,8 +96,9 @@ export function useBulkTagModal({
     }
   }, [isOpen, selectedBulkTag, customBulkTag, targetCategory, initialChatLabels, initialContactLabels]);
 
+  // Cadastro único: uma lista só com todas as etiquetas (contato + conversa)
   const currentCategoryLabels = targetCategory === 'chat'
-    ? (chatLabels && chatLabels.length > 0 ? chatLabels : availableLabels)
+    ? [...(chatLabels || []), ...(availableLabels || []), ...(contactLabels || [])]
     : (contactLabels && contactLabels.length > 0 ? contactLabels : []);
 
   const uniqueLabels = (currentCategoryLabels || []).reduce((acc, l) => {
@@ -228,7 +234,9 @@ export function useBulkTagModal({
       } else if (searchTerm.trim()) {
         handleOpenCreateModal(searchTerm);
       } else {
-        const currentInitialTags = targetCategory === 'contacts' ? initialContactLabels : initialChatLabels;
+        const currentInitialTags = targetCategory === 'contacts'
+          ? initialContactLabels
+          : [...(initialChatLabels || []), ...(initialContactLabels || [])];
         const hasInitial = currentInitialTags && currentInitialTags.length > 0;
         if (selectedTags.length > 0 || hasInitial) {
           onApply && onApply(selectedTags, targetCategory, { initialTags: currentInitialTags });

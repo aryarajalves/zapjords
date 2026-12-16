@@ -28,39 +28,12 @@ describe('BulkTagModal Unit Tests', () => {
 
         expect(screen.getByText('Etiquetar Contatos')).toBeDefined();
         expect(screen.getByText('3')).toBeDefined();
-        expect(screen.getByText('Etiqueta do Chat')).toBeDefined();
-        expect(screen.getByText('Aba de Contatos')).toBeDefined();
-        // Por padrão inicia em Chat
+        // Cadastro único: sem escolha Chat x Contatos, uma lista só
+        expect(screen.queryByText('Etiqueta do Chat')).toBeNull();
+        expect(screen.queryByText('Aba de Contatos')).toBeNull();
         expect(screen.getByText('compra-aprovada')).toBeDefined();
         expect(screen.getByText('suporte-chat')).toBeDefined();
-        expect(screen.queryByText('lead-organico')).toBeNull();
-    });
-
-    it('alterna para Aba de Contatos e exibe as etiquetas de contatos', () => {
-        const chatLabels = ['chat-tag'];
-        const contactLabels = ['lead-organico', 'tag-contatos'];
-        render(
-            <BulkTagModal
-                isOpen={true}
-                onClose={vi.fn()}
-                chatLabels={chatLabels}
-                contactLabels={contactLabels}
-                selectedBulkTag=""
-                setSelectedBulkTag={vi.fn()}
-                customBulkTag=""
-                setCustomBulkTag={vi.fn()}
-                onApply={vi.fn()}
-                isApplying={false}
-                selectedCount={1}
-            />
-        );
-
-        const contactsBtn = screen.getByText('Aba de Contatos');
-        fireEvent.click(contactsBtn);
-
         expect(screen.getByText('lead-organico')).toBeDefined();
-        expect(screen.getByText('tag-contatos')).toBeDefined();
-        expect(screen.queryByText('chat-tag')).toBeNull();
     });
 
     it('filtra etiquetas em tempo real ao digitar no campo de busca', () => {
@@ -80,7 +53,7 @@ describe('BulkTagModal Unit Tests', () => {
             />
         );
 
-        const searchInput = screen.getByPlaceholderText('Digite o nome da etiqueta do Chat...');
+        const searchInput = screen.getByPlaceholderText('Digite o nome da etiqueta...');
         fireEvent.change(searchInput, { target: { value: 'quente' } });
 
         expect(screen.getByText('lead-quente')).toBeDefined();
@@ -108,21 +81,19 @@ describe('BulkTagModal Unit Tests', () => {
             />
         );
 
-        const applyBtn = screen.getByText('Aplicar no Chat');
+        const applyBtn = screen.getByText('Aplicar');
         expect(applyBtn.disabled).toBe(false);
         fireEvent.click(applyBtn);
         expect(onApply).toHaveBeenCalledWith(['compra-aprovada'], 'chat', { initialTags: [] });
     });
 
-    it('permite aplicar etiqueta em Contatos com target contacts', () => {
-        const contactLabels = ['lead-vip'];
+    it('etiqueta que só existia no contato aparece na lista única e é aplicada', () => {
         const onApply = vi.fn();
-
         render(
             <BulkTagModal
                 isOpen={true}
                 onClose={vi.fn()}
-                contactLabels={contactLabels}
+                contactLabels={['lead-vip']}
                 selectedBulkTag=""
                 setSelectedBulkTag={vi.fn()}
                 customBulkTag=""
@@ -132,20 +103,12 @@ describe('BulkTagModal Unit Tests', () => {
                 selectedCount={2}
             />
         );
-
-        // Muda para Aba de Contatos
-        fireEvent.click(screen.getByText('Aba de Contatos'));
-
-        // Seleciona a tag lead-vip
         fireEvent.click(screen.getByText('lead-vip'));
-
-        const applyBtn = screen.getByText('Aplicar em Contatos');
-        expect(applyBtn.disabled).toBe(false);
-        fireEvent.click(applyBtn);
-        expect(onApply).toHaveBeenCalledWith(['lead-vip'], 'contacts', { initialTags: [] });
+        fireEvent.click(screen.getByText('Aplicar'));
+        expect(onApply).toHaveBeenCalledWith(['lead-vip'], 'chat', { initialTags: [] });
     });
 
-    it('exibe etiquetas pré-selecionadas da Aba de Contatos a partir de initialContactLabels ao alternar para Contatos', () => {
+    it('exibe etiquetas atuais do contato (initialContactLabels) já selecionadas na lista única', () => {
         const contactLabels = ['blackfriday-astrowake', 'alunos_astrowake', 'outra-tag'];
         const initialContactLabels = ['blackfriday-astrowake', 'alunos_astrowake'];
 
@@ -164,9 +127,6 @@ describe('BulkTagModal Unit Tests', () => {
                 selectedCount={1}
             />
         );
-
-        // Muda para Aba de Contatos
-        fireEvent.click(screen.getByText('Aba de Contatos'));
 
         // Verifica que as etiquetas do contato aparecem selecionadas no topo
         expect(screen.getByText('Etiquetas selecionadas (2):')).toBeInTheDocument();
@@ -199,7 +159,7 @@ describe('BulkTagModal Unit Tests', () => {
         fireEvent.click(screen.getByText('suporte-vip'));
 
         expect(screen.getByText('Etiquetas selecionadas (2):')).toBeDefined();
-        const applyBtn = screen.getByText('Salvar 2 etiquetas no Chat');
+        const applyBtn = screen.getByText('Salvar 2 etiquetas');
         expect(applyBtn.disabled).toBe(false);
 
         fireEvent.click(applyBtn);
@@ -234,7 +194,7 @@ describe('BulkTagModal Unit Tests', () => {
         fireEvent.click(removeBtn);
 
         expect(screen.getByText('Etiqueta selecionada:')).toBeDefined();
-        expect(screen.getByText('Aplicar no Chat')).toBeDefined();
+        expect(screen.getByText('Aplicar')).toBeDefined();
     });
 
     it('inicializa etiquetas já presentes na conversa (initialChatLabels) e permite remover todas', () => {
@@ -260,16 +220,16 @@ describe('BulkTagModal Unit Tests', () => {
 
         // A etiqueta já existente deve aparecer na lista de selecionadas
         expect(screen.getByText('Etiqueta selecionada:')).toBeDefined();
-        // E o botão deve estar como Aplicar no Chat inicialmente
-        const applyBtn = screen.getByText('Aplicar no Chat');
+        // E o botão deve estar como Aplicar inicialmente
+        const applyBtn = screen.getByText('Aplicar');
         expect(applyBtn.disabled).toBe(false);
 
         // Agora o usuário remove a etiqueta existente
         const removeBtn = screen.getByTitle('Remover pepepopo');
         fireEvent.click(removeBtn);
 
-        // Ao remover, o botão deve mudar para "Remover etiquetas do Chat" e continuar habilitado
-        const removeAllBtn = screen.getByText('Remover etiquetas do Chat');
+        // Ao remover, o botão deve mudar para "Remover etiquetas" e continuar habilitado
+        const removeAllBtn = screen.getByText('Remover etiquetas');
         expect(removeAllBtn.disabled).toBe(false);
 
         fireEvent.click(removeAllBtn);
@@ -295,10 +255,10 @@ describe('BulkTagModal Unit Tests', () => {
             />
         );
 
-        const searchInput = screen.getByPlaceholderText('Digite o nome da etiqueta do Chat...');
+        const searchInput = screen.getByPlaceholderText('Digite o nome da etiqueta...');
         fireEvent.change(searchInput, { target: { value: 'nova-tag' } });
 
-        const createButton = screen.getByText(/Criar e selecionar nova etiqueta no Chat:/);
+        const createButton = screen.getByText(/Criar e selecionar nova etiqueta:/);
         expect(createButton).toBeDefined();
 
         // Ao clicar para criar etiqueta que não existe, abre o modal de criação com cores e limite
@@ -362,7 +322,7 @@ describe('BulkTagModal Unit Tests', () => {
 
         expect(loadAvailableLabels).toHaveBeenCalledTimes(1);
 
-        const searchInput = screen.getByPlaceholderText('Digite o nome da etiqueta do Chat...');
+        const searchInput = screen.getByPlaceholderText('Digite o nome da etiqueta...');
         fireEvent.change(searchInput, { target: { value: 'vip' } });
         expect(searchInput.value).toBe('vip');
 

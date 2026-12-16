@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FiTag, FiSearch } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../config';
-import { LabelForm, LabelCard, LabelsPagination, DeleteLabelModal, TransferLabelModal } from './labels';
+import { LabelForm, LabelCard, LabelsPagination, DeleteLabelModal, TransferLabelModal, LabelUsageModal } from './labels';
 
 const ITEMS_PER_PAGE = 20;
 
@@ -20,6 +20,7 @@ const LabelsTab = ({ user, activeClient }) => {
 
     // Controle do Modal de Deleção
     const [labelToDelete, setLabelToDelete] = useState(null);
+    const [labelUsage, setLabelUsage] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
 
     // Controle do Modal de Transferência de Contatos
@@ -126,7 +127,15 @@ const LabelsTab = ({ user, activeClient }) => {
             });
 
             if (response.ok) {
-                toast.success(isEditing ? "Etiqueta atualizada com sucesso!" : "Etiqueta criada com sucesso!");
+                const saved = await response.json().catch(() => ({}));
+                const updatedConfigs = saved?.updated_configs || 0;
+                toast.success(
+                    isEditing
+                        ? (updatedConfigs > 0
+                            ? `Etiqueta atualizada! Nome trocado também em ${updatedConfigs} configuração(ões).`
+                            : "Etiqueta atualizada com sucesso!")
+                        : "Etiqueta criada com sucesso!"
+                );
                 setName('');
                 setColor('#3B82F6');
                 setEditingLabel(null);
@@ -172,7 +181,7 @@ const LabelsTab = ({ user, activeClient }) => {
         }
     };
 
-    const handleTransferLabel = async (targetLabel, action) => {
+    const handleTransferLabel = async (targetLabel, action, updateConfigs = false) => {
         if (!labelToTransfer) return;
         setIsTransferring(true);
         try {
@@ -182,13 +191,18 @@ const LabelsTab = ({ user, activeClient }) => {
                 body: JSON.stringify({
                     source_label: labelToTransfer.name,
                     target_label: targetLabel,
-                    action: action
+                    action: action,
+                    update_configs: updateConfigs
                 })
             });
 
             if (response.ok) {
                 const data = await response.json();
-                toast.success(data.message || "Contatos transferidos com sucesso!");
+                const configsText = data.updated_configs
+                    ? ` ${data.updated_configs === 1 ? '1 configuração atualizada' : `${data.updated_configs} configurações atualizadas`}.`
+                    : '';
+                const deletedText = data.source_deleted ? ` Etiqueta "${data.source_label}" excluída.` : '';
+                toast.success(`${data.message || "Contatos transferidos com sucesso!"}${configsText}${deletedText}`);
                 setLabelToTransfer(null);
                 fetchLabels();
             } else {
@@ -223,7 +237,7 @@ const LabelsTab = ({ user, activeClient }) => {
                     Gerenciar Marcadores / Etiquetas
                 </h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Crie e customize marcadores para classificar os contatos e conversas do atendimento em tempo real.
+                    Cadastro único: a mesma etiqueta vale para o contato e para as conversas dele. Criar, renomear ou excluir aqui reflete nos dois.
                 </p>
             </div>
 
@@ -320,6 +334,7 @@ const LabelsTab = ({ user, activeClient }) => {
                                     onEdit={handleStartEdit}
                                     onDelete={setLabelToDelete}
                                     onTransfer={setLabelToTransfer}
+                                    onShowUsage={setLabelUsage}
                                 />
                             ))}
                         </div>
@@ -343,6 +358,9 @@ const LabelsTab = ({ user, activeClient }) => {
                 onConfirm={handleDeleteLabel}
                 deletingId={deletingId}
             />
+
+            {/* Onde a etiqueta está configurada */}
+            <LabelUsageModal label={labelUsage} onClose={() => setLabelUsage(null)} />
 
             {/* Modal de Transferência de Contatos */}
             <TransferLabelModal

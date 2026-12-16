@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { FiRepeat, FiArrowRight, FiCheck } from 'react-icons/fi';
 import SearchableLabelSelect from './SearchableLabelSelect';
+import TransferUsageOption from './TransferUsageOption';
 
 const TransferLabelModal = ({
     labelToTransfer,
@@ -14,6 +15,7 @@ const TransferLabelModal = ({
     const [isCustomTarget, setIsCustomTarget] = useState(false);
     const [customTargetName, setCustomTargetName] = useState('');
     const [action, setAction] = useState('move'); // 'move' ou 'copy'
+    const [updateConfigs, setUpdateConfigs] = useState(true);
 
     // Filtra as outras etiquetas disponíveis como destino (exclui a de origem)
     const availableTargets = labels.filter(
@@ -31,6 +33,7 @@ const TransferLabelModal = ({
             }
             setCustomTargetName('');
             setAction('move');
+            setUpdateConfigs(true);
         }
     }, [labelToTransfer]);
 
@@ -39,7 +42,8 @@ const TransferLabelModal = ({
     const handleConfirmTransfer = () => {
         const finalTarget = isCustomTarget ? customTargetName.trim() : targetLabel.trim();
         if (!finalTarget) return;
-        onConfirm(finalTarget, action);
+        const usedIn = labelToTransfer.used_in || [];
+        onConfirm(finalTarget, action, usedIn.length > 0 && updateConfigs);
     };
 
     const finalTargetValue = isCustomTarget ? customTargetName.trim() : targetLabel.trim();
@@ -48,7 +52,7 @@ const TransferLabelModal = ({
     return ReactDOM.createPortal(
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
             <div
-                className="bg-white dark:bg-[#1e293b] w-full max-w-md p-6 rounded-3xl shadow-2xl border border-gray-100 dark:border-white/5 animate-in zoom-in-95 duration-200"
+                className="bg-white dark:bg-[#1e293b] w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar p-6 rounded-3xl shadow-2xl border border-gray-100 dark:border-white/5 animate-in zoom-in-95 duration-200"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Ícone e Título */}
@@ -61,7 +65,7 @@ const TransferLabelModal = ({
                             Transferir Contatos de Marcador
                         </h3>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                            Transfira conversas de uma etiqueta para outra.
+                            Transfira contatos e conversas de uma etiqueta para outra.
                         </p>
                     </div>
                 </div>
@@ -82,9 +86,9 @@ const TransferLabelModal = ({
                             </span>
                         </div>
                         <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-2.5 py-0.5 rounded-full">
-                            {labelToTransfer.usage_count === 1
-                                ? '1 conversa'
-                                : `${labelToTransfer.usage_count || 0} conversas`}
+                            {(labelToTransfer.contact_count ?? labelToTransfer.usage_count ?? 0) === 1
+                                ? '1 contato'
+                                : `${labelToTransfer.contact_count ?? labelToTransfer.usage_count ?? 0} contatos`}
                         </span>
                     </div>
                 </div>
@@ -141,7 +145,7 @@ const TransferLabelModal = ({
                     <div className="grid grid-cols-2 gap-2">
                         <button
                             type="button"
-                            onClick={() => setAction('move')}
+                            onClick={() => { setAction('move'); setUpdateConfigs(true); }}
                             className={`p-2.5 rounded-xl border text-left transition-all ${
                                 action === 'move'
                                     ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
@@ -153,13 +157,13 @@ const TransferLabelModal = ({
                                 Mover (Substituir)
                             </div>
                             <span className="text-[10px] block opacity-80 mt-1 leading-tight">
-                                Remove "{labelToTransfer.name}" e adiciona a nova etiqueta.
+                                Passa para a nova etiqueta e exclui "{labelToTransfer.name}" do cadastro.
                             </span>
                         </button>
 
                         <button
                             type="button"
-                            onClick={() => setAction('copy')}
+                            onClick={() => { setAction('copy'); setUpdateConfigs(false); }}
                             className={`p-2.5 rounded-xl border text-left transition-all ${
                                 action === 'copy'
                                     ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
@@ -176,6 +180,15 @@ const TransferLabelModal = ({
                         </button>
                     </div>
                 </div>
+
+                <TransferUsageOption
+                    usedIn={labelToTransfer.used_in || []}
+                    action={action}
+                    sourceName={labelToTransfer.name}
+                    targetName={finalTargetValue}
+                    checked={updateConfigs}
+                    onChange={setUpdateConfigs}
+                />
 
                 {/* Botões de Ação */}
                 <div className="flex gap-3 justify-end pt-2 border-t border-gray-100 dark:border-white/5">

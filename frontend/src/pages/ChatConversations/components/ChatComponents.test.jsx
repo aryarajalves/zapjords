@@ -103,7 +103,7 @@ describe('Modularized Chat Components Unit Tests', () => {
         expect(screen.getByText(/Aplicando em/)).toBeDefined();
         expect(screen.getByText('5')).toBeDefined();
 
-        fireEvent.click(screen.getByText('Aplicar no Chat'));
+        fireEvent.click(screen.getByText('Aplicar'));
         expect(onApply).toHaveBeenCalledTimes(1);
     });
 

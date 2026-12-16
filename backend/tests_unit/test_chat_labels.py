@@ -54,7 +54,8 @@ def test_chat_labels_flow(client, db_session):
     labels_details = res_details.json()
     assert len(labels_details) == 2
     assert any(l["name"] == "Suporte Premium" and l["color"] == "#EF4444" and not l["is_legacy"] and l.get("usage_count") == 0 for l in labels_details)
-    assert any(l["name"] == "legado1" and l["color"] == "#64748B" and l["is_legacy"] and l.get("usage_count") == 1 for l in labels_details)
+    # Cadastro único: etiqueta usada numa conversa entra sozinha no cadastro (não fica mais "legacy")
+    assert any(l["name"] == "legado1" and not l["is_legacy"] and l.get("usage_count") == 1 for l in labels_details)
 
     # 4. Listar Etiquetas mescladas (GET /chat/labels)
     res_list = client.get("/api/chat/labels", headers=headers)
@@ -212,6 +213,11 @@ def test_chat_labels_transfer_flow(client, db_session):
     assert "destino_final" in convo1.labels
     assert "destino_final" in convo2.labels
     assert "destino_final" in lead1.tags
+    # Mover exclui a etiqueta de origem do cadastro (Copiar mantém)
+    assert move_data["source_deleted"] is True
+    from models import ChatLabel
+    assert db_session.query(ChatLabel).filter(ChatLabel.client_id == test_client.id, ChatLabel.name.ilike("origem_a")).count() == 0
+    assert db_session.query(ChatLabel).filter(ChatLabel.client_id == test_client.id, ChatLabel.name.ilike("destino_copy")).count() == 1
     # conversa neutra inalterada
     db_session.refresh(convo_sem)
     assert convo_sem.labels == ["neutro"]

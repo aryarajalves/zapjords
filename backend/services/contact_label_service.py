@@ -25,7 +25,8 @@ def apply_contact_labels_locally(
     """
     Aplica etiquetas diretamente no cadastro do contato (WebhookLead / perfil do lead),
     preservando as etiquetas já existentes (modo append) e respeitando o limite de 25 chars.
-    NÃO altera etiquetas de conversas do Chat.
+    Pelo cadastro único de etiquetas, a sincronia automática (services.unified_labels)
+    replica a etiqueta nas conversas do mesmo telefone.
     """
     clean_labels = robust_extract_labels(raw_labels) if raw_labels else []
     if not clean_labels:

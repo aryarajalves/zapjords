@@ -7,9 +7,29 @@ from core.deps import get_db, get_current_user
 from core.logger import setup_logger
 import models
 from routers.chat import get_client_id
+from services.unified_labels import (
+    apply_label_in_configs,
+    collect_label_usages,
+    count_contacts_by_label,
+    is_client_unified,
+    label_key,
+    rename_label_in_configs,
+    replace_label_everywhere,
+    unify_client_labels,
+)
 
 logger = setup_logger("ChatLabelsRouter")
 router = APIRouter()
+
+
+def _ensure_unified(db: Session, client_id: int):
+    """Garante a junção (etiquetas de contato + conversa) na primeira vez que o cliente abre as etiquetas."""
+    try:
+        if not is_client_unified(db, client_id):
+            unify_client_labels(db, client_id)
+    except Exception as e:
+        db.rollback()
+        logger.error(f"❌ Erro ao unificar etiquetas do cliente {client_id}: {e}")
 
 class ChatLabelCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=25)
@@ -21,6 +41,9 @@ class ChatLabelOut(BaseModel):
     color: str
     is_legacy: bool = False
     usage_count: int = 0
+    contact_count: int = 0
+    used_in: List[dict] = []
+    updated_configs: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -87,7 +110,8 @@ async def list_chat_labels(
 ):
     if not client_id:
         raise HTTPException(status_code=400, detail="Client ID não fornecido.")
-    
+    _ensure_unified(db, client_id)
+
     # 1. Obter etiquetas definidas globalmente no banco de dados
     db_labels = db.query(models.ChatLabel).filter(
         models.ChatLabel.client_id == client_id
@@ -119,7 +143,8 @@ async def list_chat_labels_details(
 ):
     if not client_id:
         raise HTTPException(status_code=400, detail="Client ID não fornecido.")
-    
+    _ensure_unified(db, client_id)
+
     # 1. Obter etiquetas definidas no banco
     db_labels = db.query(models.ChatLabel).filter(
         models.ChatLabel.client_id == client_id
@@ -149,17 +174,31 @@ async def list_chat_labels_details(
                 "usage_count": usage_counts.get(name_lower, 0)
             }
     
+    # Cadastro único: quantos contatos têm a etiqueta e em quais configurações ativas ela aparece
+    try:
+        contact_counts = count_contacts_by_label(db, client_id)
+        usages = collect_label_usages(db, client_id)
+    except Exception as e:
+        logger.error(f"❌ Erro ao levantar uso das etiquetas do cliente {client_id}: {e}")
+        contact_counts, usages = {}, {}
+
     # Unificar a lista (cadastrados primeiro sem duplicatas, depois os dinâmicos/legacy)
     result = []
     for label in db_labels_unique:
+        key = label_key(label.name)
         result.append({
             "id": label.id,
             "name": label.name.strip(),
             "color": label.color,
             "is_legacy": False,
-            "usage_count": usage_counts.get(label.name.strip().lower(), 0)
+            "usage_count": usage_counts.get(label.name.strip().lower(), 0),
+            "contact_count": contact_counts.get(key, 0),
+            "used_in": usages.get(key, []),
         })
     for name_lower, legacy in legacy_labels.items():
+        key = label_key(legacy["name"])
+        legacy["contact_count"] = contact_counts.get(key, 0)
+        legacy["used_in"] = usages.get(key, [])
         result.append(legacy)
         
     return result
@@ -263,11 +302,21 @@ async def update_chat_label(
         raise HTTPException(status_code=400, detail="Já existe outro marcador com este nome.")
         
     try:
+        old_name = db_label.name
+        updated_configs = 0
+        if old_name.strip() != label_name:
+            # Cadastro único: renomeia nas conversas, nos contatos e nas configurações ativas
+            replace_label_everywhere(db, client_id, old_name, label_name)
+            updated_configs = rename_label_in_configs(db, client_id, old_name, label_name)
+            logger.info(f"🏷️ Etiqueta '{old_name}' renomeada para '{label_name}' em {updated_configs} configuração(ões) (cliente {client_id})")
         db_label.name = label_name
         db_label.color = payload.color.strip()
         db.commit()
         db.refresh(db_label)
-        return db_label
+        return {
+            "id": db_label.id, "name": db_label.name, "color": db_label.color,
+            "updated_configs": updated_configs,
+        }
     except Exception as e:
         db.rollback()
         logger.error(f"❌ Erro ao atualizar marcador: {e}")
@@ -309,18 +358,12 @@ async def delete_chat_label(
             raise HTTPException(status_code=400, detail="Nome da etiqueta não fornecido para exclusão legacy.")
         label_name_to_remove = name.strip()
         
-    # Limpar a etiqueta de todas as conversas do cliente
+    # Cadastro único: limpar a etiqueta de todas as conversas e contatos do cliente
     if label_name_to_remove:
         try:
-            convs = db.query(models.ChatConversation).filter(
-                models.ChatConversation.client_id == client_id,
-                models.ChatConversation.labels.isnot(None)
-            ).all()
-            for convo in convs:
-                if isinstance(convo.labels, list) and label_name_to_remove in convo.labels:
-                    convo.labels = [l for l in convo.labels if l != label_name_to_remove]
+            replace_label_everywhere(db, client_id, label_name_to_remove, None)
             db.commit()
-            return {"status": "ok", "message": f"Marcador '{label_name_to_remove}' removido do banco e de todas as conversas."}
+            return {"status": "ok", "message": f"Marcador '{label_name_to_remove}' removido do banco, das conversas e dos contatos."}
         except Exception as e:
             db.rollback()
             logger.error(f"❌ Erro ao remover marcador das conversas: {e}")
@@ -332,6 +375,7 @@ class TransferChatLabelPayload(BaseModel):
     source_label: str = Field(..., min_length=1, max_length=100)
     target_label: str = Field(..., min_length=1, max_length=100)
     action: str = Field("move", description="'move' (substitui) ou 'copy' (adiciona mantendo a origem)")
+    update_configs: bool = Field(False, description="Também trocar/adicionar a etiqueta nos lugares onde a origem é usada")
 
 @router.post("/chat/labels/transfer")
 async def transfer_chat_label(
@@ -350,7 +394,7 @@ async def transfer_chat_label(
     if not source_name or not target_name:
         raise HTTPException(status_code=400, detail="As etiquetas de origem e destino devem ser informadas.")
         
-    if source_name.lower() == target_name.lower():
+    if label_key(source_name) == label_key(target_name):
         raise HTTPException(status_code=400, detail="A etiqueta de destino deve ser diferente da etiqueta de origem.")
         
     if action not in ["move", "copy"]:
@@ -379,77 +423,40 @@ async def transfer_chat_label(
             db.add(new_label)
             db.flush()
             
-        # 2. Atualizar as conversas do Chat
-        convs = db.query(models.ChatConversation).filter(
-            models.ChatConversation.client_id == client_id,
-            models.ChatConversation.labels.isnot(None)
-        ).all()
-        
-        updated_convos_count = 0
-        updated_convo_phones = set()
-        
-        for convo in convs:
-            if not isinstance(convo.labels, list):
-                continue
-                
-            labels_lower = [l.strip().lower() for l in convo.labels if isinstance(l, str)]
-            if source_name.lower() in labels_lower:
-                new_labels = []
-                for l in convo.labels:
-                    if isinstance(l, str):
-                        if l.strip().lower() == source_name.lower():
-                            if action == "copy":
-                                new_labels.append(l)
-                        else:
-                            new_labels.append(l)
-                            
-                # Adicionar target se ainda não estiver na lista
-                if target_name.lower() not in [l.strip().lower() for l in new_labels]:
-                    new_labels.append(target_name)
-                    
-                convo.labels = new_labels
-                updated_convos_count += 1
-                if convo.phone:
-                    clean_phone = str(convo.phone).replace('+', '').strip()
-                    if clean_phone:
-                        updated_convo_phones.add(clean_phone)
-                        
-        # 3. Sincronizar WebhookLead (Contatos/Leads)
-        updated_leads_count = 0
-        if updated_convo_phones:
-            leads = db.query(models.WebhookLead).filter(
-                models.WebhookLead.client_id == client_id,
-                models.WebhookLead.phone.in_(list(updated_convo_phones))
-            ).all()
-            
-            for lead in leads:
-                existing_tags = [t.strip() for t in (lead.tags or "").split(",") if t.strip()]
-                tags_lower = [t.lower() for t in existing_tags]
-                
-                if source_name.lower() in tags_lower:
-                    new_tags = []
-                    for t in existing_tags:
-                        if t.lower() == source_name.lower():
-                            if action == "copy":
-                                new_tags.append(t)
-                        else:
-                            new_tags.append(t)
-                            
-                    if target_name.lower() not in [t.lower() for t in new_tags]:
-                        new_tags.append(target_name)
-                        
-                    lead.tags = ", ".join(new_tags) if new_tags else None
-                    updated_leads_count += 1
-                    
+        # 2. Conversas e contatos (inclusive contatos sem conversa no chat)
+        result = replace_label_everywhere(
+            db, client_id, source_name, target_name, keep_old=(action == "copy")
+        )
+        updated_convos_count = result["conversations"]
+        updated_leads_count = result["leads"]
+
+        # 3. Lugares onde a etiqueta é usada (configurações ativas), se o usuário pediu
+        updated_configs = 0
+        if payload.update_configs:
+            updated_configs = apply_label_in_configs(
+                db, client_id, source_name, target_name, "copy" if action == "copy" else "rename"
+            )
+
+        # 4. Mover: a etiqueta de origem fica sem contatos, então sai do cadastro
+        source_deleted = False
+        if action == "move":
+            source_key = label_key(source_name)
+            for lbl in db.query(models.ChatLabel).filter(models.ChatLabel.client_id == client_id).all():
+                if label_key(lbl.name) == source_key:
+                    db.delete(lbl)
+                    source_deleted = True
+
         db.commit()
         action_text = "transferidas" if action == "move" else "copiadas"
-        logger.info(f"✅ [TRANSFER_LABELS] {updated_convos_count} conversas e {updated_leads_count} contatos tiveram a etiqueta '{source_name}' {action_text} para '{target_name}' (cliente {client_id})")
+        logger.info(f"✅ [TRANSFER_LABELS] {updated_convos_count} conversas e {updated_leads_count} contatos tiveram a etiqueta '{source_name}' {action_text} para '{target_name}'; {updated_configs} configuração(ões) atualizada(s) (cliente {client_id})")
         
         return {
             "status": "ok",
-            "message": f"Contatos atualizados com sucesso: {updated_convos_count} conversas afetadas.",
+            "message": f"Contatos atualizados com sucesso: {updated_leads_count} contatos e {updated_convos_count} conversas afetadas.",
             "updated_conversations": updated_convos_count,
             "updated_leads": updated_leads_count,
+            "updated_configs": updated_configs,
+            "source_deleted": source_deleted,
             "source_label": source_name,
             "target_label": target_name,
             "action": action

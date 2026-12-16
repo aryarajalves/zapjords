@@ -1,7 +1,6 @@
 import React from 'react';
 import { useBulkTagModal } from './hooks/useBulkTagModal';
 import BulkTagModalHeader from './components/BulkTagModalHeader';
-import BulkTagCategorySelector from './components/BulkTagCategorySelector';
 import BulkTagSelectedList from './components/BulkTagSelectedList';
 import BulkTagSearchInput from './components/BulkTagSearchInput';
 import BulkTagAvailableList from './components/BulkTagAvailableList';
@@ -41,7 +40,6 @@ export default function BulkTagModal({
     handleCreateCustomTag,
     handleRemoveTag,
     handleClearAllTags,
-    handleSwitchCategory,
     handleKeyDown,
     isCreateModalOpen,
     setIsCreateModalOpen,
@@ -72,7 +70,9 @@ export default function BulkTagModal({
 
   if (!isOpen) return null;
 
-  const currentInitialTags = targetCategory === 'contacts' ? initialContactLabels : initialChatLabels;
+  // Cadastro único: a mesma etiqueta vale para contato e conversa (sem escolher onde aplicar)
+  const currentInitialTags = [...(initialChatLabels || []), ...(initialContactLabels || [])]
+    .filter((t, i, arr) => t && arr.findIndex((x) => String(x).toLowerCase() === String(t).toLowerCase()) === i);
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -87,12 +87,6 @@ export default function BulkTagModal({
 
         {/* Corpo com Rolagem Interna */}
         <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
-          {/* Seletor de Categoria: Chat vs Contatos */}
-          <BulkTagCategorySelector
-            targetCategory={targetCategory}
-            onSwitchCategory={handleSwitchCategory}
-          />
-
           {/* Tags Selecionadas */}
           <BulkTagSelectedList
             selectedTags={selectedTags}

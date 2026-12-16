@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FiPlus, FiTag, FiUser, FiX } from 'react-icons/fi';
+import { FiPlus, FiTag, FiX } from 'react-icons/fi';
 
 const MAX_TAG_LEN = 25;
 
@@ -18,8 +18,6 @@ export default function AutoTagRuleForm({
   const [triggerScope, setTriggerScope] = useState('any_message');
   const [conversationLabels, setConversationLabels] = useState([]);
   const [convoLabelInput, setConvoLabelInput] = useState('');
-  const [contactTags, setContactTags] = useState([]);
-  const [contactTagInput, setContactTagInput] = useState('');
   const [assignUserId, setAssignUserId] = useState('');
   const [assignOnlyIfUnassigned, setAssignOnlyIfUnassigned] = useState(true);
 
@@ -29,8 +27,12 @@ export default function AutoTagRuleForm({
       setKeywords(editingRule.keywords || []);
       setMatchType(editingRule.match_type || 'contains');
       setTriggerScope(editingRule.trigger_scope || 'any_message');
-      setConversationLabels(editingRule.conversation_labels || []);
-      setContactTags(editingRule.contact_tags || []);
+      // Cadastro único: etiquetas antigas "do contato" entram na mesma lista
+      const merged = [];
+      [...(editingRule.conversation_labels || []), ...(editingRule.contact_tags || [])].forEach((lbl) => {
+        if (lbl && !merged.some((m) => m.toLowerCase() === lbl.toLowerCase())) merged.push(lbl);
+      });
+      setConversationLabels(merged);
       setAssignUserId(editingRule.assign_user_id ? String(editingRule.assign_user_id) : '');
       setAssignOnlyIfUnassigned(editingRule.assign_only_if_unassigned ?? true);
     } else {
@@ -39,13 +41,11 @@ export default function AutoTagRuleForm({
       setMatchType('contains');
       setTriggerScope('any_message');
       setConversationLabels([]);
-      setContactTags([]);
       setAssignUserId('');
       setAssignOnlyIfUnassigned(true);
     }
     setKeywordInput('');
     setConvoLabelInput('');
-    setContactTagInput('');
   }, [editingRule]);
 
   const addItem = (val, list, setter, inputSetter, maxLen = 150) => {
@@ -69,10 +69,6 @@ export default function AutoTagRuleForm({
       ? [...conversationLabels, pendingLbl]
       : conversationLabels;
 
-    const pendingTag = contactTagInput.trim().slice(0, MAX_TAG_LEN);
-    const finalTags = pendingTag && !contactTags.some((t) => t.toLowerCase() === pendingTag.toLowerCase())
-      ? [...contactTags, pendingTag]
-      : contactTags;
 
     await onSave({
       name: name.trim(),
@@ -80,7 +76,7 @@ export default function AutoTagRuleForm({
       match_type: matchType,
       trigger_scope: triggerScope,
       conversation_labels: finalLabels,
-      contact_tags: finalTags,
+      contact_tags: [],
       assign_user_id: assignUserId ? Number(assignUserId) : null,
       clear_assign_user: !assignUserId,
       assign_only_if_unassigned: assignOnlyIfUnassigned,
@@ -159,11 +155,11 @@ export default function AutoTagRuleForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Marcadores na Conversa */}
+      <div className="grid grid-cols-1 gap-4">
+        {/* Etiquetas (cadastro único: contato + conversa) */}
         <div className="space-y-1.5">
           <label className="flex items-center gap-1 text-xs font-bold text-slate-300">
-            <FiTag size={12} className="text-blue-400" /> Marcadores na Conversa (máx 25 chars)
+            <FiTag size={12} className="text-blue-400" /> Etiquetas (contato e conversa, máx 25 chars)
           </label>
           <div className="flex flex-wrap gap-1">
             {conversationLabels.map((lbl, idx) => (
@@ -195,34 +191,6 @@ export default function AutoTagRuleForm({
               ))}
             </div>
           )}
-        </div>
-
-        {/* Etiquetas no Contato */}
-        <div className="space-y-1.5">
-          <label className="flex items-center gap-1 text-xs font-bold text-slate-300">
-            <FiUser size={12} className="text-amber-400" /> Etiquetas no Contato (máx 25 chars)
-          </label>
-          <div className="flex flex-wrap gap-1">
-            {contactTags.map((tag, idx) => (
-              <span key={idx} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                {tag}
-                <button type="button" onClick={() => setContactTags((p) => p.filter((_, i) => i !== idx))} className="cursor-pointer"><FiX size={10} /></button>
-              </span>
-            ))}
-          </div>
-          <div className="flex gap-1.5">
-            <input
-              type="text"
-              value={contactTagInput}
-              onChange={(e) => setContactTagInput(e.target.value.slice(0, MAX_TAG_LEN))}
-              maxLength={MAX_TAG_LEN}
-              placeholder="Ex: interesse_bussola"
-              className="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
-            />
-            <button type="button" onClick={() => addItem(contactTagInput, contactTags, setContactTags, setContactTagInput, MAX_TAG_LEN)} className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-700 text-white cursor-pointer">
-              <FiPlus size={13} />
-            </button>
-          </div>
         </div>
       </div>
 

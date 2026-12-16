@@ -20,7 +20,7 @@ export default function BulkTagSelectedList({
             {selectedTags.length === 1 ? 'Etiqueta selecionada:' : `Etiquetas selecionadas (${selectedTags.length}):`}
           </span>
           <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${isChat ? 'bg-blue-500/20 text-blue-300' : 'bg-indigo-500/20 text-indigo-300'}`}>
-            {isChat ? 'Chat' : 'Contatos'}
+            {isChat ? 'Contato e conversa' : 'Contatos'}
           </span>
         </div>
         {selectedTags.length > 1 && (

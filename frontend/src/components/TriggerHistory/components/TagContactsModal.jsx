@@ -94,7 +94,7 @@ const TagContactsModal = ({ isOpen, onClose, selectedPhones, contacts, setContac
         if (res.ok) {
           const data = await res.json();
           toast.dismiss(loadingToast);
-          toast.success(`${data.imported || selectedPhones.length} contatos atualizados na aba Contatos!`, { icon: '✅' });
+          toast.success(`${data.imported || selectedPhones.length} contatos etiquetados (contato e conversa)!`, { icon: '✅' });
           
           // Atualiza contatos localmente imediatamente
           if (setContactsModal) {

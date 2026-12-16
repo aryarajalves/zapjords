@@ -163,7 +163,9 @@ describe('ChatConversations - Seleção em Massa com Exclusão de Conversas Espe
             />
         );
 
-        const archiveBtn = container.querySelector('#bulk-archive-btn');
+        // Arquivar fica dentro do dropdown "Mais ações" (renderizado via portal no body)
+        fireEvent.click(container.querySelector('#bulk-more-btn'));
+        const archiveBtn = document.querySelector('#bulk-archive-btn');
         expect(archiveBtn).toBeInTheDocument();
         fireEvent.click(archiveBtn);
 

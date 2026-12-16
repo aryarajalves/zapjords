@@ -1,7 +1,9 @@
 import React from 'react';
 import { FiEdit2, FiTrash2, FiRepeat } from 'react-icons/fi';
 
-const LabelCard = ({ label, onEdit, onDelete, onTransfer }) => {
+const LabelCard = ({ label, onEdit, onDelete, onTransfer, onShowUsage }) => {
+    const contacts = label.contact_count || 0;
+    const places = (label.used_in || []).length;
     return (
         <div className="flex items-center justify-between p-3.5 bg-white dark:bg-gray-800 border border-gray-100 dark:border-white/5 rounded-xl hover:shadow-md transition-all group">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -11,7 +13,24 @@ const LabelCard = ({ label, onEdit, onDelete, onTransfer }) => {
                 />
                 <div className="flex flex-col min-w-0">
                     <span className="text-sm font-bold text-gray-800 dark:text-gray-200 break-words pr-2 leading-tight">
-                        {label.name} <span className="text-xs font-normal text-gray-400 dark:text-gray-500">({label.usage_count === 1 ? '1 conversa' : `${label.usage_count || 0} conversas`})</span>
+                        {label.name}
+                    </span>
+                    {/* Cadastro único: contatos com a etiqueta e configurações ativas que a usam */}
+                    <span className="text-xs text-gray-400 dark:text-gray-500 leading-tight">
+                        {contacts === 1 ? '1 contato' : `${contacts} contatos`}
+                        {places > 0 && (
+                            <>
+                                {' · '}
+                                <button
+                                    type="button"
+                                    onClick={() => onShowUsage && onShowUsage(label)}
+                                    className="text-blue-500 hover:underline font-semibold cursor-pointer"
+                                    title="Ver onde esta etiqueta está configurada"
+                                >
+                                    {places === 1 ? 'usada em 1 lugar' : `usada em ${places} lugares`}
+                                </button>
+                            </>
+                        )}
                     </span>
                     {label.is_legacy && (
                         <span className="text-[9px] font-bold text-blue-500 bg-blue-500/10 px-1.5 py-0.5 rounded-md mt-0.5 w-max">

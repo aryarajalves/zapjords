@@ -88,8 +88,56 @@ describe('ChatBulkActionsBar Component Tests', () => {
         fireEvent.click(tagBtn);
         expect(setIsBulkTagModalOpen).toHaveBeenCalledWith(true);
 
-        const funnelBtn = screen.getByRole('button', { name: /funil/i });
-        fireEvent.click(funnelBtn);
+        // Funil fica dentro do dropdown "Mais ações"
+        expect(screen.queryByRole('menuitem', { name: /funil/i })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /mais ações em massa/i }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /funil/i }));
         expect(mockEngine.setIsBulkFunnelModalOpen).toHaveBeenCalledWith(true);
+    });
+
+    it('mostra só Disparo Template e Etiquetar na barra e o restante no dropdown "Mais ações"', () => {
+        const setIsBulkPipelineModalOpen = vi.fn();
+        render(
+            <ChatBulkActionsBar
+                visibleConversations={mockConversations}
+                engine={mockEngine}
+                setIsBulkTemplateModalOpen={vi.fn()}
+                setIsBulkTagModalOpen={vi.fn()}
+                setIsBulkPipelineModalOpen={setIsBulkPipelineModalOpen}
+                isOpenAiConfigured={true}
+            />
+        );
+
+        expect(screen.queryByText('Pipeline')).not.toBeInTheDocument();
+        expect(screen.queryByText('Deletar')).not.toBeInTheDocument();
+
+        const moreBtn = screen.getByRole('button', { name: /mais ações em massa/i });
+        fireEvent.click(moreBtn);
+        expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+
+        const labels = screen.getAllByRole('menuitem').map((el) => el.textContent);
+        expect(labels).toEqual(['Funil', 'Pipeline', 'Bloquear', 'Arquivar', 'Deletar', 'Dúvidas IA']);
+
+        fireEvent.click(screen.getByRole('menuitem', { name: /pipeline/i }));
+        expect(setIsBulkPipelineModalOpen).toHaveBeenCalledWith(true);
+        // fecha após escolher uma ação
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('fecha o dropdown "Mais ações" com Esc', () => {
+        render(
+            <ChatBulkActionsBar
+                visibleConversations={mockConversations}
+                engine={mockEngine}
+                setIsBulkTemplateModalOpen={vi.fn()}
+                setIsBulkTagModalOpen={vi.fn()}
+                setIsBulkPipelineModalOpen={vi.fn()}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /mais ações em massa/i }));
+        expect(screen.getByRole('menu')).toBeInTheDocument();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     });
 });
