@@ -25,6 +25,7 @@ export const PLATFORM_FILTER_OPTIONS = [
   { value: 'kirvano',   label: 'Kirvano' },
   { value: 'kiwify',    label: 'Kiwify' },
   { value: 'lastlink',  label: 'Lastlink' },
+  { value: 'liveflow',  label: 'LiveFlow' },
   { value: 'monetizze', label: 'Monetizze' },
   { value: 'pagtrust',  label: 'PagTrust' },
   { value: 'pepper',    label: 'Pepper' },

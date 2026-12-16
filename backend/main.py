@@ -484,6 +484,13 @@ async def startup_event():
     async def start_all_background_tasks():
         await asyncio.sleep(2)
         logger.info("🔧 Iniciando tarefas de background (Scheduler, Monitor, Listener)...")
+
+        # Junção única (por cliente) das etiquetas de contato com as de conversa
+        try:
+            from services.unified_labels import unify_all_pending_clients
+            asyncio.get_event_loop().run_in_executor(None, unify_all_pending_clients)  # não bloqueia o boot
+        except Exception as e_labels:
+            logger.error(f"❌ Erro na junção automática de etiquetas: {e_labels}")
         
         # Scheduler condicional
         if os.getenv("ENABLE_SCHEDULER", "true").lower() == "true":

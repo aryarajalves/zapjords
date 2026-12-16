@@ -237,3 +237,78 @@ def test_delete_funnels_bulk_empty(app_client, auth_headers):
     resp = app_client.request("DELETE", "/api/funnels/bulk", json=payload, headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["deleted_count"] == 0
+
+
+# -- DELETE: motivos claros quando não pode excluir ---------------------------
+
+def test_delete_funnel_pinned_returns_reason(app_client, auth_headers, db, client_obj):
+    funnel = Funnel(name="Fixado", client_id=client_obj.id, steps=[], is_pinned=True)
+    db.add(funnel)
+    db.commit()
+    resp = app_client.delete(f"/api/funnels/{funnel.id}", headers=auth_headers)
+    assert resp.status_code == 400
+    assert "Desafixe" in resp.json()["detail"]
+    assert db.query(Funnel).filter_by(id=funnel.id).first() is not None
+
+
+def test_delete_funnel_linked_by_other_funnel(app_client, auth_headers, db, client_obj):
+    target = Funnel(name="Alvo", client_id=client_obj.id, steps=[])
+    db.add(target)
+    db.commit()
+    origin = Funnel(name="Origem", client_id=client_obj.id,
+                    steps={"nodes": [{"id": "1", "type": "linkFunnel", "data": {"funnelId": str(target.id)}}], "edges": []})
+    db.add(origin)
+    db.commit()
+    resp = app_client.delete(f"/api/funnels/{target.id}", headers=auth_headers)
+    assert resp.status_code == 409
+    assert '"Origem"' in resp.json()["detail"]
+
+
+def test_delete_funnel_used_by_instagram_automation(app_client, auth_headers, db, client_obj):
+    from models import InstagramAutomation
+    funnel = Funnel(name="Insta", client_id=client_obj.id, steps=[])
+    db.add(funnel)
+    db.commit()
+    db.add(InstagramAutomation(client_id=client_obj.id, name="Comentou QUERO", funnel_id=funnel.id))
+    db.commit()
+    resp = app_client.delete(f"/api/funnels/{funnel.id}", headers=auth_headers)
+    assert resp.status_code == 409
+    assert "Instagram" in resp.json()["detail"]
+    assert "Comentou QUERO" in resp.json()["detail"]
+
+
+def test_delete_funnel_with_active_dispatch(app_client, auth_headers, db, client_obj):
+    from models import ScheduledTrigger
+    funnel = Funnel(name="Em uso", client_id=client_obj.id, steps=[])
+    db.add(funnel)
+    db.commit()
+    db.add(ScheduledTrigger(client_id=client_obj.id, interaction_funnel_id=funnel.id, status="queued"))
+    db.commit()
+    resp = app_client.delete(f"/api/funnels/{funnel.id}", headers=auth_headers)
+    assert resp.status_code == 409
+    assert "disparo" in resp.json()["detail"]
+
+
+def test_delete_funnel_detaches_history_button_funnels(app_client, auth_headers, db, client_obj):
+    from models import ScheduledTrigger
+    funnel = Funnel(name="Botao", client_id=client_obj.id, steps=[])
+    db.add(funnel)
+    db.commit()
+    trig = ScheduledTrigger(client_id=client_obj.id, interaction_funnel_id=funnel.id,
+                            block_funnel_id=funnel.id, status="completed")
+    db.add(trig)
+    db.commit()
+    resp = app_client.delete(f"/api/funnels/{funnel.id}", headers=auth_headers)
+    assert resp.status_code == 200
+    db.refresh(trig)
+    assert trig.interaction_funnel_id is None and trig.block_funnel_id is None
+
+
+def test_delete_funnels_bulk_pinned_lists_names(app_client, auth_headers, db, client_obj):
+    f1 = Funnel(name="Livre", client_id=client_obj.id, steps=[])
+    f2 = Funnel(name="Preso", client_id=client_obj.id, steps=[], is_pinned=True)
+    db.add_all([f1, f2])
+    db.commit()
+    resp = app_client.request("DELETE", "/api/funnels/bulk", json={"funnel_ids": [f1.id, f2.id]}, headers=auth_headers)
+    assert resp.status_code == 400
+    assert '"Preso"' in resp.json()["detail"]

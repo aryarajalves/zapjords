@@ -343,6 +343,18 @@ def get_lead_filters(
         except Exception as e:
             logger.error(f"Erro ao buscar tags mapeadas em get_lead_filters: {e}")
 
+        # Cadastro único de etiquetas: as etiquetas criadas em Configurações > Etiquetas
+        # valem para contato e conversa, então também aparecem aqui
+        try:
+            registry_names = db.query(models.ChatLabel.name)\
+                .filter(models.ChatLabel.client_id == client_id).all()
+            for (name,) in registry_names:
+                clean = (name or "").strip()
+                if clean and clean.lower() not in unique_tags_map:
+                    unique_tags_map[clean.lower()] = clean
+        except Exception as e:
+            logger.error(f"Erro ao buscar cadastro de etiquetas em get_lead_filters (cliente {client_id}): {e}")
+
     # Buscar a lista de clientes únicos que importaram ou criaram esses leads para preencher o filtro do frontend
     imported_by_clients = []
     try:
@@ -393,11 +405,11 @@ def get_lead_custom_variables(
         if dialect == "postgresql":
             rows = db.execute(
                 text("""
-                    SELECT DISTINCT json_object_keys(variables)
+                    SELECT DISTINCT jsonb_object_keys(variables::jsonb)
                     FROM webhook_leads
                     WHERE client_id = :cid
                       AND variables IS NOT NULL
-                      AND json_typeof(variables) = 'object'
+                      AND jsonb_typeof(variables::jsonb) = 'object'
                 """),
                 {"cid": client_id}
             ).fetchall()

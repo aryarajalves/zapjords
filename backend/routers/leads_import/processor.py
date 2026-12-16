@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import models
 from core.logger import setup_logger
+from services.unified_labels import sync_bulk_lead_tag_changes
 from .parsers import (
     read_csv_smart,
     normalize_name,
@@ -189,6 +190,7 @@ def process_import_in_bg(
 
         to_insert = []
         to_update = []
+        tag_changes = []  # (telefone, tags_antes, tags_depois) para o cadastro único de etiquetas
         to_results = []
 
         for idx, (_, row) in enumerate(df.iterrows()):
@@ -247,6 +249,7 @@ def process_import_in_bg(
                         update_dict['created_at'] = parsed_created_at
 
                     to_update.append(update_dict)
+                    tag_changes.append((clean_phone, ex['tags'], update_dict['tags']))
                     existing_map[last_8] = {**ex, 'tags': ", ".join(current_tags), 'total_events': (ex['total_events'] or 0) + 1}
                     to_results.append({
                         'import_id': import_id,
@@ -272,6 +275,7 @@ def process_import_in_bg(
                         'updated_at': now,
                     }
                     to_insert.append(insert_dict)
+                    tag_changes.append((clean_phone, None, insert_dict['tags']))
                     existing_map[last_8] = {
                         'id': None,
                         'tags': ", ".join(row_tags_add) if row_tags_add else None,
@@ -307,6 +311,9 @@ def process_import_in_bg(
                 if to_update:
                     db.bulk_update_mappings(models.WebhookLead, to_update)
                     to_update.clear()
+                # Cadastro único: espelha as etiquetas do lote nas conversas
+                sync_bulk_lead_tag_changes(db, client_id, tag_changes)
+                tag_changes.clear()
                 if to_results:
                     db.bulk_insert_mappings(models.ImportRowResult, to_results)
                     to_results.clear()
@@ -319,6 +326,7 @@ def process_import_in_bg(
             db.bulk_insert_mappings(models.WebhookLead, to_insert)
         if to_update:
             db.bulk_update_mappings(models.WebhookLead, to_update)
+        sync_bulk_lead_tag_changes(db, client_id, tag_changes)
         if to_results:
             db.bulk_insert_mappings(models.ImportRowResult, to_results)
 

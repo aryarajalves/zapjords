@@ -51,11 +51,18 @@ export function useAppNavigationModals(user, onResetFunnelState) {
         handleViewChange(event.detail);
       }
     };
+    // Fecha Configurações (ex.: ao abrir o lugar onde uma etiqueta é usada)
+    const handleCloseSettings = () => {
+      setIsSettingsModalOpen(false);
+      setIsLabelsModalOpen(false);
+    };
     window.addEventListener('open-settings', handleOpenSettings);
     window.addEventListener('navigate-view', handleNavigateView);
+    window.addEventListener('close-settings', handleCloseSettings);
     return () => {
       window.removeEventListener('open-settings', handleOpenSettings);
       window.removeEventListener('navigate-view', handleNavigateView);
+      window.removeEventListener('close-settings', handleCloseSettings);
     };
   }, []);
 

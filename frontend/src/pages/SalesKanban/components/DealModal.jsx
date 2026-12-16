@@ -12,6 +12,7 @@ const CHANNEL_OPTIONS = [
     { id: 'checkout_jords', label: '⚡ Checkout Jords' },
     { id: 'bussola_quiz', label: '🧭 Bússola Quiz' },
     { id: 'yayforms', label: '📝 Formulário / YayForms' },
+    { id: 'liveflow', label: '🎥 LiveFlow (Webinário)' },
     { id: 'elementor', label: '🌐 Site / Elementor' },
     { id: 'instagram', label: '📸 Instagram Direct' },
     { id: 'facebook_ads', label: '📢 Facebook Ads' },

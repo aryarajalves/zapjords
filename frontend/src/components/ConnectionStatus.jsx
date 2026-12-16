@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { API_URL } from '../config';
 import { fetchWithAuth, useAuth } from '../AuthContext';
 import { useClient } from '../contexts/ClientContext';
-import { FiCheckCircle, FiXCircle, FiLoader, FiServer, FiMessageSquare, FiDatabase, FiCloud, FiInstagram } from 'react-icons/fi';
+import { FiCheckCircle, FiXCircle, FiLoader, FiServer, FiMessageSquare, FiDatabase, FiCloud } from 'react-icons/fi';
 
 const ConnectionStatus = ({ refreshKey }) => {
     const { activeClient } = useClient();
@@ -63,9 +63,6 @@ const ConnectionStatus = ({ refreshKey }) => {
             {error && <span className="text-xs text-red-400 bg-red-500/10 px-2 py-1 rounded border border-red-500/20 mr-2">{error}</span>}
             <ServiceItem icon={FiMessageSquare} label="WhatsApp" state={status?.whatsapp || (error ? 'offline' : null)} />
             <ServiceItem icon={FiDatabase} label="RabbitMQ" state={status?.rabbitmq || (error ? 'offline' : null)} />
-            {(window._env_?.ENABLE_INSTAGRAM !== 'false' && window._env_?.ENABLE_INSTAGRAM !== false) && (
-                <ServiceItem icon={FiInstagram} label="Instagram" state={status?.instagram || (error ? 'offline' : null)} />
-            )}
 
 
             <button

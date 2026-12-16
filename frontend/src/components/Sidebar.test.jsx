@@ -91,6 +91,7 @@ describe('Sidebar', () => {
     expect(screen.queryByText('Backup Banco')).not.toBeInTheDocument();
     expect(screen.queryByText('Visualizador de Logs')).not.toBeInTheDocument();
     expect(screen.queryByText('Teste de Escala')).not.toBeInTheDocument();
+    expect(screen.queryByText('Automação Instagram')).not.toBeInTheDocument();
     expect(screen.queryByText('Monitoramento')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Servidor e Logs'));

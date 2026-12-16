@@ -20,7 +20,6 @@ import RecurringSchedules from '../RecurringSchedules';
 
 
 import HotLeads from '../../pages/HotLeads/HotLeads';
-import InstagramAutomation from '../../pages/InstagramAutomation';
 import TutorialPage from '../../pages/TutorialPage';
 
 import HumanAgents from '../../pages/HumanAgents';
@@ -154,12 +153,6 @@ export default function AppContentViewRouter({ logic }) {
         </PageGuard>
       )}
 
-      {logic.currentView === 'instagram_automation' && (
-        <PageGuard pageKey="instagram_automation" pagesStatus={pagesStatus}>
-          <InstagramAutomation />
-        </PageGuard>
-      )}
-
       {logic.currentView === 'tutorial' && <TutorialPage />}
 
 
@@ -176,7 +169,7 @@ export default function AppContentViewRouter({ logic }) {
           />
         ) : (
           <div className="p-8 text-center text-red-500 font-semibold bg-red-500/10 rounded-2xl border border-red-500/20">
-            Acesso nÃ£o autorizado. Esta pÃ¡gina Ã© restrita a administradores.
+            Acesso nÃƒÂ£o autorizado. Esta pÃƒÂ¡gina ÃƒÂ© restrita a administradores.
           </div>
         )
       )}

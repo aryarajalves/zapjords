@@ -14,6 +14,7 @@ import models
 from core.deps import get_db, get_validated_client_id
 from core.permissions import require_premium
 from services.leads import upsert_webhook_lead
+from services.unified_labels import sync_bulk_lead_tag_changes
 from core.logger import setup_logger
 
 from .parsers import (
@@ -115,6 +116,7 @@ def bulk_create_leads(
     global_tags = [t.strip() for t in request.tags.split(",") if t.strip()] if request.tags else []
 
     to_insert = []
+    tag_changes = []
     to_update = []
     seen_in_request = set()
     success_count = 0
@@ -157,6 +159,7 @@ def bulk_create_leads(
             if email: update_dict['email'] = email
 
             to_update.append(update_dict)
+            tag_changes.append((ex.get('phone') or clean_phone, ex['tags'], update_dict['tags']))
             success_count += 1
         else:
             insert_dict = {
@@ -175,6 +178,7 @@ def bulk_create_leads(
                 'updated_at': now,
             }
             to_insert.append(insert_dict)
+            tag_changes.append((clean_phone, None, insert_dict['tags']))
             success_count += 1
 
     if to_insert:
@@ -182,6 +186,8 @@ def bulk_create_leads(
     if to_update:
         db.bulk_update_mappings(models.WebhookLead, to_update)
 
+    # Cadastro único: gravação em massa não passa pela sincronia automática
+    sync_bulk_lead_tag_changes(db, client_id, tag_changes)
     db.commit()
     return {"status": "success", "imported": success_count}
 

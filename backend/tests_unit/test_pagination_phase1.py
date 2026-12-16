@@ -252,7 +252,8 @@ def test_chat_labels_aggregation_and_legacy(db_session):
     )
     by_name = {d["name"].lower(): d for d in details}
     assert by_name["vip"]["usage_count"] == 2
-    assert by_name["legada"]["is_legacy"] is True
+    # Cadastro único: etiqueta usada na conversa entra sozinha no cadastro (deixa de ser legada)
+    assert by_name["legada"]["is_legacy"] is False
     assert by_name["legada"]["usage_count"] == 1
 
 

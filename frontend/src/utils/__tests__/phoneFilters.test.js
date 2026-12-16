@@ -145,3 +145,15 @@ describe('Phone Filters Logic', () => {
         });
     });
 });
+
+describe('isPhoneExcluded - desempenho com listas grandes', () => {
+    it('filtra 5 mil contatos contra 5 mil exclusões rapidamente e sem perder correspondências', () => {
+        const contacts = Array.from({ length: 5000 }, (_, i) => ({ phone: '5511' + String(900000000 + i) }));
+        const exclusionList = Array.from({ length: 5000 }, (_, i) => '5521' + String(800000000 + i));
+        exclusionList.push('11900000010', '00000020'); // com DDD sem 55 e só os últimos 8 dígitos
+        const start = Date.now();
+        const result = applyFilters(contacts, { exclusionList });
+        expect(Date.now() - start).toBeLessThan(1000);
+        expect(result.length).toBe(4998);
+    });
+});

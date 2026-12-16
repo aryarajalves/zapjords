@@ -48,6 +48,11 @@ export const CHANNEL_BADGES = {
         icon: FiGlobe,
         className: 'bg-violet-500/15 text-violet-300 border-violet-500/30'
     },
+    liveflow: {
+        label: 'LiveFlow',
+        icon: FiGlobe,
+        className: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+    },
     elementor: {
         label: 'Elementor',
         icon: FiGlobe,

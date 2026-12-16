@@ -5,6 +5,41 @@
  * and enable decoupled logic testing.
  */
 
+// Cache de índices por array de exclusão: evita varrer a lista inteira para cada contato
+// (antes era O(contatos x exclusões), o que travava a tela em listas grandes).
+const exclusionIndexCache = new WeakMap();
+
+const buildExclusionIndex = (exclusionList) => {
+    const raw = new Set(exclusionList);
+    const clean = new Set();
+    const byLast8 = new Map(); // últimos 8 dígitos -> { anyDdd, ddds }
+    for (const ex of exclusionList) {
+        const cleanEx = String(ex).replace(/\D/g, '');
+        if (!cleanEx) continue;
+        clean.add(cleanEx);
+        if (cleanEx.length >= 8) {
+            const key = cleanEx.slice(-8);
+            let entry = byLast8.get(key);
+            if (!entry) {
+                entry = { anyDdd: false, ddds: new Set() };
+                byLast8.set(key, entry);
+            }
+            const dddEx = cleanEx.length >= 10 ? cleanEx.slice(-10, -8) : '';
+            if (dddEx) entry.ddds.add(dddEx);
+            else entry.anyDdd = true;
+        }
+    }
+    return { raw, clean, byLast8, size: exclusionList.length };
+};
+
+const getExclusionIndex = (exclusionList) => {
+    const cached = exclusionIndexCache.get(exclusionList);
+    if (cached && cached.size === exclusionList.length) return cached;
+    const index = buildExclusionIndex(exclusionList);
+    exclusionIndexCache.set(exclusionList, index);
+    return index;
+};
+
 /**
  * Checks if a phone number matches any entry in the exclusion list.
  * Normalizes digits and matches direct phone, phone with/without 55, and last 8 digits.
@@ -17,27 +52,21 @@ export const isPhoneExcluded = (phone, exclusionList = []) => {
     const cleanPhone = String(phone).replace(/\D/g, '');
     if (!cleanPhone) return false;
 
+    const index = getExclusionIndex(exclusionList);
+
     // Direct match
-    if (exclusionList.includes(phone) || exclusionList.includes(cleanPhone)) return true;
+    if (index.raw.has(phone) || index.raw.has(cleanPhone)) return true;
 
     const phoneWithout55 = cleanPhone.startsWith('55') ? cleanPhone.slice(2) : cleanPhone;
     const phoneWith55 = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
+    if (index.clean.has(cleanPhone) || index.clean.has(phoneWithout55) || index.clean.has(phoneWith55)) return true;
 
-    for (const ex of exclusionList) {
-        const cleanEx = String(ex).replace(/\D/g, '');
-        if (!cleanEx) continue;
-        if (cleanPhone === cleanEx || phoneWithout55 === cleanEx || phoneWith55 === cleanEx) {
-            return true;
-        }
-        // Match last 8 digits if DDD matches or is omitted
-        if (cleanPhone.length >= 8 && cleanEx.length >= 8) {
-            if (cleanPhone.slice(-8) === cleanEx.slice(-8)) {
-                const dddPhone = cleanPhone.length >= 10 ? cleanPhone.slice(-10, -8) : '';
-                const dddEx = cleanEx.length >= 10 ? cleanEx.slice(-10, -8) : '';
-                if (!dddPhone || !dddEx || dddPhone === dddEx) {
-                    return true;
-                }
-            }
+    // Match last 8 digits if DDD matches or is omitted
+    if (cleanPhone.length >= 8) {
+        const entry = index.byLast8.get(cleanPhone.slice(-8));
+        if (entry) {
+            const dddPhone = cleanPhone.length >= 10 ? cleanPhone.slice(-10, -8) : '';
+            if (!dddPhone || entry.anyDdd || entry.ddds.has(dddPhone)) return true;
         }
     }
     return false;

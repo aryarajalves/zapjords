@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FiHome, FiLayers, FiClock, FiSettings, FiLogOut, FiSlash, FiUsers, FiGitMerge, FiPlus, FiCalendar, FiZap, FiDollarSign, FiInstagram, FiHelpCircle, FiMessageSquare, FiTrello, FiX, FiServer, FiMail, FiTrendingUp, FiCheckSquare } from 'react-icons/fi';
+import { FiHome, FiLayers, FiClock, FiSettings, FiLogOut, FiSlash, FiUsers, FiGitMerge, FiPlus, FiCalendar, FiZap, FiDollarSign, FiHelpCircle, FiMessageSquare, FiTrello, FiX, FiServer, FiMail, FiTrendingUp, FiCheckSquare } from 'react-icons/fi';
 import ClientSelector from './ClientSelector';
 import ConfirmModal from './ConfirmModal';
 import { useClient } from '../contexts/ClientContext';
@@ -72,7 +72,6 @@ export default function Sidebar({
         { id: 'templates', label: 'Criar Template', icon: FiPlus, roles: ['super_admin', 'admin', 'premium', 'vendedor'], category: 'automacao' },
         { id: 'funnels', label: 'Meus Funis', icon: FiLayers, roles: ['super_admin', 'admin', 'premium'], category: 'automacao' },
         { id: 'integrations', label: 'Integrações Webhook', icon: FiZap, roles: ['super_admin', 'admin', 'premium'], category: 'automacao' },
-        { id: 'instagram_automation', label: 'Automação Instagram', icon: FiInstagram, roles: ['super_admin', 'admin', 'premium'], category: 'automacao' },
 
         // Contatos
         { id: 'chat_conversations', label: 'Atendimento', icon: FiMessageSquare, roles: ['super_admin', 'admin', 'premium', 'vendedor'], category: 'contatos' },
@@ -192,12 +191,6 @@ export default function Sidebar({
                         if (item.id === 'appointments') {
                             const isAppointmentsEnabled = appBranding?.APPOINTMENTS_ENABLED === true || appBranding?.APPOINTMENTS_ENABLED === 'true';
                             if (!isAppointmentsEnabled) return false;
-                        }
-
-                        // Se for a automação do Instagram e a env estiver desativada, oculta
-                        if (item.id === 'instagram_automation') {
-                            const isInstagramEnabled = window._env_?.ENABLE_INSTAGRAM !== 'false' && window._env_?.ENABLE_INSTAGRAM !== false;
-                            if (!isInstagramEnabled) return false;
                         }
 
                         const meetsRole = item.roles.includes(user?.role);

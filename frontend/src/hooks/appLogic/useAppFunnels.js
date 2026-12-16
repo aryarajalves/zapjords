@@ -109,12 +109,13 @@ export function useAppFunnels(activeClient) {
         toast.dismiss(loadingToast);
         toast.success("Funil excluído.");
       } else {
-        throw new Error("Erro ao excluir");
+        const data = await res.json().catch(() => ({}));
+        throw new Error(typeof data?.detail === 'string' ? data.detail : "Erro ao excluir funil.");
       }
     } catch (err) {
       console.error("Erro ao excluir funil:", err);
       toast.dismiss(loadingToast);
-      toast.error("Erro ao excluir funil.");
+      toast.error(err?.message || "Erro ao excluir funil.");
     }
   };
 
@@ -150,12 +151,13 @@ export function useAppFunnels(activeClient) {
         toast.dismiss(loadingToast);
         toast.success("Funis excluídos com sucesso.");
       } else {
-        throw new Error("Erro ao excluir funis");
+        const data = await res.json().catch(() => ({}));
+        throw new Error(typeof data?.detail === 'string' ? data.detail : "Erro ao excluir funis.");
       }
     } catch (err) {
       console.error("Erro ao excluir funis:", err);
       toast.dismiss(loadingToast);
-      toast.error("Erro ao excluir funis.");
+      toast.error(err?.message || "Erro ao excluir funis.");
     }
   };
 

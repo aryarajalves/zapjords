@@ -1,10 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
 from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 import models, schemas
 from database import SessionLocal
 from core.deps import get_current_user, get_validated_client_id
 from core.permissions import require_premium, require_user, require_feature
+from services.funnel_delete_guard import check_funnels_deletable, detach_funnel_history, integrity_error_detail
 
 router = APIRouter()
 
@@ -152,48 +156,17 @@ def delete_funnels_bulk(
     if count == 0:
         return {"message": "Nenhum funil encontrado para excluir", "deleted_count": 0}
         
-    for f in funnels_to_delete:
-        if f.is_pinned:
-            raise HTTPException(status_code=400, detail="Não é possível excluir um ou mais funis que estão fixados no topo.")
-    
     funnel_ids = [f.id for f in funnels_to_delete]
-
-    # 1. Update Triggers (History)
-    db.query(models.ScheduledTrigger).filter(
-        models.ScheduledTrigger.funnel_id.in_(funnel_ids)
-    ).update({models.ScheduledTrigger.funnel_id: None}, synchronize_session=False)
-
-    # 1.1 Update Webhook Event Mappings
-    db.query(models.WebhookEventMapping).filter(
-        models.WebhookEventMapping.funnel_id.in_(funnel_ids)
-    ).update({models.WebhookEventMapping.funnel_id: None}, synchronize_session=False)
-
-    # 1.2 Update Recurring Triggers
-    db.query(models.RecurringTrigger).filter(
-        models.RecurringTrigger.funnel_id.in_(funnel_ids)
-    ).update({models.RecurringTrigger.funnel_id: None}, synchronize_session=False)
-
-
-    # 2. Delete Webhooks
-    # First delete events to avoid Foreign Key violation
-    webhook_ids_query = db.query(models.WebhookConfig.id).filter(
-        models.WebhookConfig.funnel_id.in_(funnel_ids)
-    ).all()
-    webhook_ids = [w[0] for w in webhook_ids_query]
-    
-    if webhook_ids:
-        db.query(models.WebhookEvent).filter(
-            models.WebhookEvent.webhook_id.in_(webhook_ids)
-        ).delete(synchronize_session=False)
-
-    db.query(models.WebhookConfig).filter(
-        models.WebhookConfig.funnel_id.in_(funnel_ids)
-    ).delete(synchronize_session=False)
+    check_funnels_deletable(db, funnels_to_delete, x_client_id)
+    detach_funnel_history(db, funnel_ids)
 
     for f in funnels_to_delete:
         db.delete(f)
-    
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=integrity_error_detail(e, funnel_ids))
     return {"message": f"{count} funis excluídos com sucesso", "deleted_count": count}
 
 @router.get("/funnels/{funnel_id}", response_model=schemas.Funnel, summary="Obter detalhes de um funil")
@@ -542,42 +515,13 @@ def delete_funnel(
     if not db_funnel:
         raise HTTPException(status_code=404, detail="Funnel not found")
         
-    if db_funnel.is_pinned:
-        raise HTTPException(status_code=400, detail="Não é possível excluir um funil que está fixado no topo.")
-    
-    # 1. Handle ScheduledTriggers (History)
-    # Set funnel_id to NULL to preserve history involved in this funnel
-    db.query(models.ScheduledTrigger).filter(
-        models.ScheduledTrigger.funnel_id == funnel_id
-    ).update({models.ScheduledTrigger.funnel_id: None}, synchronize_session=False)
-
-    # 1.1 Handle WebhookEventMappings
-    db.query(models.WebhookEventMapping).filter(
-        models.WebhookEventMapping.funnel_id == funnel_id
-    ).update({models.WebhookEventMapping.funnel_id: None}, synchronize_session=False)
-
-    # 1.2 Handle RecurringTriggers
-    db.query(models.RecurringTrigger).filter(
-        models.RecurringTrigger.funnel_id == funnel_id
-    ).update({models.RecurringTrigger.funnel_id: None}, synchronize_session=False)
-
-    # 2. Handle WebhookConfigs
-    # Delete webhooks associated with this funnel as they cannot exist without it
-    # First delete events to avoid Foreign Key violation
-    webhook_ids_query = db.query(models.WebhookConfig.id).filter(
-        models.WebhookConfig.funnel_id == funnel_id
-    ).all()
-    webhook_ids = [w[0] for w in webhook_ids_query]
-    
-    if webhook_ids:
-        db.query(models.WebhookEvent).filter(
-            models.WebhookEvent.webhook_id.in_(webhook_ids)
-        ).delete(synchronize_session=False)
-
-    db.query(models.WebhookConfig).filter(
-        models.WebhookConfig.funnel_id == funnel_id
-    ).delete(synchronize_session=False)
+    check_funnels_deletable(db, [db_funnel], x_client_id)
+    detach_funnel_history(db, [funnel_id])
 
     db.delete(db_funnel)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=integrity_error_detail(e, [funnel_id]))
     return {"message": "Funnel deleted successfully"}
