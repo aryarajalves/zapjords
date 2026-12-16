@@ -15,6 +15,10 @@ export default function MappingItemHeader({
 }) {
   const eventLabel = EVENT_TYPES.find(e => e.value === mapping.event_type)?.label || 'Evento';
   const selectedTemplate = templates.find(t => String(t.id) === String(mapping.template_id));
+  const abEnabled = Boolean(mapping.ab_test_config?.enabled);
+  const abVariantsCount = Array.isArray(mapping.ab_test_config?.variants)
+    ? mapping.ab_test_config.variants.length
+    : 0;
   const feedbackBadge = mapping.feedback_filter && mapping.feedback_filter !== 'all'
     ? formatFeedbackFilterDisplay(mapping.feedback_filter)
     : null;
@@ -33,15 +37,22 @@ export default function MappingItemHeader({
             <span className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-widest">
               Gatilho #{mIndex + 1}: {eventLabel}{parseProductFilterToArray(mapping.product_name).length > 0 ? ` (${formatProductFilterDisplay(mapping.product_name)})` : ''}
             </span>
+            {abEnabled && (
+              <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 normal-case tracking-normal">
+                🧪 A/B ({abVariantsCount || 2})
+              </span>
+            )}
             {feedbackBadge && (
               <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 normal-case tracking-normal">
                 {feedbackBadge}
               </span>
             )}
           </div>
-          {!isExpanded && mapping.template_id && (
+          {!isExpanded && (mapping.template_id || abEnabled) && (
             <div className="text-[9px] text-gray-500 font-bold mt-0.5">
-              Template: {selectedTemplate?.name || '...'}
+              {abEnabled
+                ? `Teste A/B ativo (${abVariantsCount || 2} templates com failover)`
+                : `Template: ${selectedTemplate?.name || '...'}`}
             </div>
           )}
         </div>

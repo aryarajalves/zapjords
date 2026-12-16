@@ -396,7 +396,7 @@ async def handle_whatsapp_statuses(db, statuses: list, value: dict):
                         try:
                             clean_p_fail = ''.join(filter(str.isdigit, str(message_record.phone_number)))
                             p_suffix_fail = clean_p_fail[-8:] if len(clean_p_fail) >= 8 else clean_p_fail
-                            target_cid_fail = trigger.client_id if trigger else (int(message_record.var1) if message_record.var1 else client_id)
+                            target_cid_fail = trigger.client_id if trigger else (int(message_record.var1) if message_record.var1 and str(message_record.var1).isdigit() else None)
 
                             chat_msg_fail = db.query(models.ChatMessage).filter(
                                 models.ChatMessage.wa_message_id == msg_id
@@ -534,6 +534,12 @@ async def handle_whatsapp_statuses(db, statuses: list, value: dict):
                                 price_brl = 0.0
                             message_record.meta_price_category = category
                             message_record.meta_price_brl = price_brl
+                            if trigger and str(category or "").strip().lower() == "marketing":
+                                try:
+                                    from services.bulk_utility_guard import handle_meta_pricing_marketing_detected
+                                    handle_meta_pricing_marketing_detected(db, trigger, message_record, category)
+                                except Exception as e_ug:
+                                    logger.warning(f"⚠️ [UTILITY_GUARD] Erro na verificação em tempo real de pricing: {e_ug}")
                         else:
                             if trigger and not trigger.is_free_message:
                                 price_brl = trigger.cost_per_unit or 0.35

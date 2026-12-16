@@ -1,6 +1,6 @@
 import React from 'react';
 import { FiSearch, FiRefreshCw, FiZap } from 'react-icons/fi';
-import { EVENT_TYPES } from '../../constants';
+import { getEventLabel } from '../../constants';
 
 const HistoryControls = ({
   webhookHistoryLength,
@@ -195,7 +195,7 @@ const HistoryControls = ({
                 ...(webhookHistoryStatusFilter ? [webhookHistoryStatusFilter] : []),
                 ...(eventTypes.length > 0 ? eventTypes : (webhookHistory || []).map(item => item?.event_type).filter(Boolean))
               ])].sort().map(eventType => {
-                const label = EVENT_TYPES.find(e => e.value === eventType)?.label || eventType;
+                const label = getEventLabel(eventType);
                 return <option key={eventType} value={eventType} className="bg-[#0f172a] text-gray-200">{label.toUpperCase()}</option>;
               })}
             </select>

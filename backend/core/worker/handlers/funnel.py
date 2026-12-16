@@ -105,12 +105,15 @@ async def handle_funnel_execution(data: dict):
                     trigger.total_delivered = sim_delivered
                     trigger.total_read = sim_read
                     trigger.total_interactions = sim_interaction
+                    sim_pdata = trigger.processed_data if isinstance(trigger.processed_data, dict) else {}
                     db.add(models.MessageStatus(
                         trigger_id=trigger.id,
                         message_id=f"stress_test_{trigger.id}",
                         phone_number=contact_phone,
                         status='simulated',
                         message_type='TEMPLATE',
+                        template_name=trigger.template_name,
+                        ab_variant=sim_pdata.get("_ab_variant"),
                         content=f"[SIMULADO] Template: {trigger.template_name}",
                         delivered_counted=bool(sim_delivered),
                         read_counted=bool(sim_read),
@@ -203,6 +206,7 @@ async def handle_funnel_execution(data: dict):
                             logger.error(f"⚠️ [DIRECT] Erro ao preparar nota privada: {e_note_prep}")
 
                     # Registrar no histórico de mensagens com o conteúdo real e pending_private_note
+                    ab_var_key = (trigger.processed_data or {}).get("_ab_variant") if isinstance(trigger.processed_data, dict) else None
                     db.add(models.MessageStatus(
                         trigger_id=trigger.id,
                         message_id=msg_id,
@@ -210,6 +214,7 @@ async def handle_funnel_execution(data: dict):
                         status='sent',
                         message_type='TEMPLATE',
                         template_name=trigger.template_name,
+                        ab_variant=ab_var_key,
                         content=real_content,
                         var5=tpl_media_url,
                         pending_private_note=final_note
@@ -225,24 +230,82 @@ async def handle_funnel_execution(data: dict):
 
                 else:
                     err_reason = str(res.get("detail") if res else "Erro desconhecido na Meta API")
-                    fail_msg = models.MessageStatus(
-                        trigger_id=trigger.id,
-                        phone_number=contact_phone,
-                        contact_name=trigger.contact_name,
-                        status='failed',
-                        failure_reason=err_reason,
-                        message_type='TEMPLATE',
-                        template_name=trigger.template_name
-                    )
-                    db.add(fail_msg)
-                    from services.meta_failure_policy import apply_meta_failure_policy
-                    policy_action = apply_meta_failure_policy(
-                        db, fail_msg, trigger, err_reason, client_id=trigger.client_id
-                    )
-                    if policy_action != "retrying":
-                        trigger.status = 'failed'
-                        trigger.failure_reason = fail_msg.failure_reason or err_reason
-                    logger.error(f"❌ Falha ao enviar template: {fail_msg.failure_reason or err_reason}")
+                    pdata_trig = trigger.processed_data if isinstance(trigger.processed_data, dict) else {}
+                    ab_var_key = pdata_trig.get("_ab_variant")
+                    wh_mapping_id = pdata_trig.get("webhook_mapping_id")
+
+                    # Failover imediato no mesmo lead para Webhooks com Teste A/B ativo (#132015/#132016/#132001)
+                    failover_succeeded = False
+                    if ab_var_key and wh_mapping_id:
+                        from services.bulk_ab_test import is_template_blocked_error
+                        if is_template_blocked_error(err_reason):
+                            from services.webhook_automation.ab_test import failover_webhook_ab_variant
+                            next_var = failover_webhook_ab_variant(
+                                db=db,
+                                mapping_id=int(wh_mapping_id),
+                                failed_variant_key=str(ab_var_key),
+                                reason=err_reason,
+                                client_id=client_id,
+                            )
+                            if next_var:
+                                retry_tpl = next_var["template_name"]
+                                retry_lang = next_var.get("language") or trigger.template_language or "pt_BR"
+                                # Cada variante tem as próprias variáveis (montadas no recebimento do webhook)
+                                comps_by_variant = pdata_trig.get("_ab_components_by_variant") or {}
+                                retry_components = comps_by_variant.get(str(next_var["key"]).upper())
+                                if retry_components is None:
+                                    retry_components = trigger.template_components or []
+                                retry_res = await chatwoot_cl.send_template(
+                                    contact_phone,
+                                    retry_tpl,
+                                    retry_lang,
+                                    retry_components,
+                                )
+                                if retry_res and not retry_res.get("error"):
+                                    retry_raw = retry_res.get("result") or retry_res
+                                    retry_msg_id = (retry_raw.get("messages", [{}])[0].get("id") or retry_raw.get("id", "")).replace("wamid.", "")
+                                    if retry_msg_id:
+                                        trigger.template_name = retry_tpl
+                                        trigger.template_components = retry_components
+                                        updated_pdata = dict(pdata_trig)
+                                        updated_pdata["_ab_variant"] = next_var["key"]
+                                        trigger.processed_data = updated_pdata
+                                        from sqlalchemy.orm.attributes import flag_modified
+                                        flag_modified(trigger, "processed_data")
+                                        db.add(models.MessageStatus(
+                                            trigger_id=trigger.id,
+                                            message_id=retry_msg_id,
+                                            phone_number=contact_phone,
+                                            status='sent',
+                                            message_type='TEMPLATE',
+                                            template_name=retry_tpl,
+                                            ab_variant=next_var["key"],
+                                            content=f"[Template: {retry_tpl}]",
+                                        ))
+                                        trigger.total_sent = (trigger.total_sent or 0) + 1
+                                        trigger.status = 'paused_waiting_delivery' if trigger.funnel_id else 'completed'
+                                        failover_succeeded = True
+
+                    if not failover_succeeded:
+                        fail_msg = models.MessageStatus(
+                            trigger_id=trigger.id,
+                            phone_number=contact_phone,
+                            contact_name=trigger.contact_name,
+                            status='failed',
+                            failure_reason=err_reason,
+                            message_type='TEMPLATE',
+                            template_name=trigger.template_name,
+                            ab_variant=ab_var_key,
+                        )
+                        db.add(fail_msg)
+                        from services.meta_failure_policy import apply_meta_failure_policy
+                        policy_action = apply_meta_failure_policy(
+                            db, fail_msg, trigger, err_reason, client_id=trigger.client_id
+                        )
+                        if policy_action != "retrying":
+                            trigger.status = 'failed'
+                            trigger.failure_reason = fail_msg.failure_reason or err_reason
+                        logger.error(f"❌ Falha ao enviar template: {fail_msg.failure_reason or err_reason}")
                 
                 db.commit()
 

@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import MappingItem from './MappingItem';
 import { EVENT_TYPES } from '../../constants';
 import { applyInviteAutoEnable } from './inviteAutoEnable';
+import { getTemplateVarsFromTpl } from './abVariablesUtils';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 20];
 
@@ -25,13 +26,15 @@ const MappingsConfig = ({ formData, setFormData, templates, funnels, chatwootLab
   const addMapping = () => {
     const defaultEventType = ['yayforms', 'formulario_personalizado'].includes(platform)
       ? 'formulario'
-      : (platform === 'elementor'
-          ? 'form_submission'
-          : (platform === 'zapgroup'
-              ? 'voto_enquete'
-              : (['bussola_quiz', 'quiz_bussola'].includes(platform)
-                  ? 'leitura_concluida'
-                  : 'compra_aprovada')));
+      : (platform === 'liveflow'
+          ? 'lead_registered'
+          : (platform === 'elementor'
+              ? 'form_submission'
+              : (platform === 'zapgroup'
+                  ? 'voto_enquete'
+                  : (['bussola_quiz', 'quiz_bussola'].includes(platform)
+                      ? 'leitura_concluida'
+                      : 'compra_aprovada'))));
 
     setFormData({
       ...formData,
@@ -171,29 +174,7 @@ const MappingsConfig = ({ formData, setFormData, templates, funnels, chatwootLab
 
   const getTemplateVars = (templateId) => {
     const tpl = templates.find(t => t.id === templateId || String(t.id) === String(templateId));
-    if (!tpl) return [];
-    
-    const vars = [];
-    
-    // Body Vars
-    if (tpl.body_text) {
-      const matches = tpl.body_text.match(/\{\{(\d+)\}\}/g);
-      if (matches) {
-        const unique = [...new Set(matches.map(m => m.replace(/\{\{|\}\}/g, '')))];
-        unique.forEach(v => vars.push({ key: v, type: 'body', label: `Corpo {{${v}}}` }));
-      }
-    }
-    
-    // Header Vars
-    if (tpl.header_text) {
-      const matches = tpl.header_text.match(/\{\{(\d+)\}\}/g);
-      if (matches) {
-        const unique = [...new Set(matches.map(m => m.replace(/\{\{|\}\}/g, '')))];
-        unique.forEach(v => vars.push({ key: v, type: 'header_text', label: `Cabeçalho {{${v}}}` }));
-      }
-    }
-
-    return vars.sort((a, b) => a.key - b.key);
+    return getTemplateVarsFromTpl(tpl);
   };
 
   // Filtro + índices reais para edição

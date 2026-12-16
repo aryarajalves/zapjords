@@ -122,18 +122,29 @@ describe('Integrations Modular Components', () => {
       expect(screen.getByText('1 gatilhos')).toBeDefined();
       expect(screen.getByText('42')).toBeDefined();
 
-      fireEvent.click(screen.getByText('Disparos'));
-      expect(onOpenDispatchHistory).toHaveBeenCalledWith(mockIntegrations[0]);
+      // Histórico fica visível na linha; o resto fica no menu "Ver mais configurações"
+      expect(screen.queryByText('Disparos')).toBeNull();
+      expect(screen.queryByText('Testar')).toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: /Histórico/i }));
       expect(onOpenHistory).toHaveBeenCalledWith(mockIntegrations[0]);
 
+      const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Ver mais configurações' }));
+
+      openMenu();
+      fireEvent.click(screen.getByText('Disparos'));
+      expect(onOpenDispatchHistory).toHaveBeenCalledWith(mockIntegrations[0]);
+      expect(screen.queryByRole('menu')).toBeNull();
+
+      openMenu();
       fireEvent.click(screen.getByText('Testar'));
       expect(onOpenTestModal).toHaveBeenCalledWith(mockIntegrations[0]);
 
+      openMenu();
       fireEvent.click(screen.getByTitle('Editar'));
       expect(onOpenEditModal).toHaveBeenCalledWith(mockIntegrations[0]);
 
+      openMenu();
       fireEvent.click(screen.getByTitle('Excluir'));
       expect(onOpenDeleteModal).toHaveBeenCalledWith(mockIntegrations[0]);
     });

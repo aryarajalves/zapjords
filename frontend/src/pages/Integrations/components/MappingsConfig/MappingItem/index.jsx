@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { FiZap, FiUser, FiCode, FiSliders, FiMessageSquare, FiServer } from 'react-icons/fi';
 import { EVENT_TYPES, PLATFORM_EVENT_TYPES } from '../../../constants';
 import VariablesSection from '../VariablesSection';
+import AbVariablesSection from '../AbVariablesSection';
+import { countAbTemplateVars, isAbEnabled } from '../abVariablesUtils';
 import McpActionsSection from '../McpActionsSection';
 import MappingItemHeader from './MappingItemHeader';
 import MappingItemTabs from './MappingItemTabs';
@@ -45,6 +47,12 @@ export default function MappingItem({
   const buttonsComponent = selectedTpl?.components?.find(c => c.type === 'BUTTONS');
   const templateButtons = buttonsComponent?.buttons?.map(b => b.text) || [];
 
+  const abActive = isAbEnabled(mapping);
+  // Com o A/B ligado, o contador soma as variáveis dos templates de todas as variantes
+  const variablesCount = abActive
+    ? countAbTemplateVars(mapping, templates)
+    : (templateVars || []).length;
+
   const tabs = [
     { id: 'disparo',   label: 'Disparo',   icon: FiZap },
     { 
@@ -57,7 +65,7 @@ export default function MappingItem({
       id: 'variaveis', 
       label: 'Variáveis', 
       icon: FiCode, 
-      badge: (templateVars || []).length > 0 ? (templateVars || []).length : null 
+      badge: variablesCount > 0 ? variablesCount : null 
     },
     { id: 'contato',   label: 'Contato & Tags', icon: FiUser },
     {
@@ -122,6 +130,18 @@ export default function MappingItem({
 
           {activeTab === 'variaveis' && (
             <div className="p-5">
+              {abActive ? (
+                <AbVariablesSection
+                  mapping={mapping}
+                  mIndex={mIndex}
+                  updateMapping={updateMapping}
+                  updateVariable={updateVariable}
+                  addVariable={addVariable}
+                  removeVariable={removeVariable}
+                  customFieldsMapping={customFieldsMapping}
+                  templates={templates}
+                />
+              ) : (
               <VariablesSection
                 mapping={mapping}
                 mIndex={mIndex}
@@ -133,6 +153,7 @@ export default function MappingItem({
                 customFieldsMapping={customFieldsMapping}
                 templates={templates}
               />
+              )}
             </div>
           )}
 

@@ -96,6 +96,11 @@ def normalize_event_type(ev: Optional[str]) -> str:
         "charge_back": "chargeback",
         "switch_plan": "troca_de_plano",
         "update_subscription_charge_date": "alteracao_vencimento",
+        "viu_a_oferta": "saw_offer",
+        "clicou_na_oferta": "clicked_offer",
+        "clicou_no_whatsapp": "clicked_whatsapp",
+        "assistiu_ate_o_final": "watched_end",
+        "enviou_mensagem_chat": "sent_chat_message",
     }
     return synonyms.get(clean, clean)
 

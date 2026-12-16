@@ -14,6 +14,7 @@ export const PLATFORM_OPTIONS = [
   { value: 'hotmart',  label: 'Hotmart' },
   { value: 'hubla',    label: 'Hubla' },
   { value: 'lastlink', label: 'Lastlink' },
+  { value: 'liveflow', label: 'LiveFlow' },
   { value: 'kirvano',  label: 'Kirvano' },
   { value: 'kiwify',   label: 'Kiwify' },
   { value: 'monetizze',label: 'Monetizze' },

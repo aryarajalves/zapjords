@@ -31,6 +31,11 @@ from services.webhook_automation import (
     build_and_schedule_whatsapp_trigger,
     schedule_followup_trigger,
 )
+from services.webhook_automation.ab_variables import (
+    build_ab_components_by_variant,
+    get_template_header_format,
+    get_variant_variables_mapping,
+)
 
 
 async def process_webhook_automation(client_id: int, mapping: any, variables: dict, history_id: int):
@@ -89,7 +94,13 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
         process_crm_kanban(db, client_id, mapping, phone, variables, integration, history_id)
 
         # 7. Validação de ações ativas (WhatsApp e E-mail Marketing)
-        has_whatsapp_action = bool(template_name or funnel_id)
+        mapping_ab_cfg = getattr(mapping, "ab_test_config", None)
+        has_ab_templates = bool(
+            isinstance(mapping_ab_cfg, dict)
+            and mapping_ab_cfg.get("enabled")
+            and len(mapping_ab_cfg.get("variants") or []) >= 2
+        )
+        has_whatsapp_action = bool(template_name or funnel_id or has_ab_templates)
         email_template_id = getattr(mapping, "email_template_id", None)
         email_funnel_id = getattr(mapping, "email_funnel_id", None)
         has_email_action = bool(email_template_id or email_funnel_id)
@@ -97,6 +108,33 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
         if not has_whatsapp_action and not has_email_action:
             handle_auto_skip(db, client_id, mapping, history, phone, variables, integration)
             return
+
+        # 7.1. Seleção de Variante A/B (se Teste A/B estiver ativo no gatilho)
+        selected_ab_variant = None
+        if has_ab_templates:
+            from services.webhook_automation.ab_test import select_webhook_ab_variant
+            selected_ab_variant = select_webhook_ab_variant(db, mapping, client_id)
+            if not selected_ab_variant:
+                logger.error(
+                    f"🛑 [WEBHOOK_AB] Todas as variantes do gatilho #{mapping.id} estão bloqueadas/reclassificadas."
+                )
+                history.status = "failed"
+                history.error_message = (
+                    "🛡️ Todos os templates do Teste A/B deste gatilho estão bloqueados ou foram reclassificados para Marketing."
+                )
+                db.commit()
+                return
+            template_name = selected_ab_variant["template_name"]
+            variables["_ab_variant"] = selected_ab_variant["key"]
+            variables["webhook_mapping_id"] = mapping.id
+            if isinstance(history.processed_data, dict):
+                hp = dict(history.processed_data)
+                hp["ab_variant"] = selected_ab_variant["key"]
+                hp["ab_template_name"] = template_name
+                history.processed_data = hp
+                from sqlalchemy.orm.attributes import flag_modified
+                flag_modified(history, "processed_data")
+                db.flush()
 
         # 8. Execução de E-mail Marketing (Template ou Funil)
         is_email_only = await process_webhook_email_actions(
@@ -116,7 +154,11 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
 
         # 9. Extração de variáveis e Formato de Header do WhatsApp
         header_format = None
-        if mapping.template_id:
+        # No A/B, cada variante tem o próprio template e o próprio mapeamento de variáveis
+        active_variables_mapping = get_variant_variables_mapping(mapping, selected_ab_variant)
+        if selected_ab_variant:
+            header_format = get_template_header_format(db, client_id, template_name)
+        elif mapping.template_id:
             try:
                 tpl = db.query(models.WhatsAppTemplateCache).filter(
                     models.WhatsAppTemplateCache.id == mapping.template_id
@@ -133,7 +175,7 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
         # Geração automática de PDF para a Bússola Quiz se aplicável
         integration_platform = getattr(integration, "platform", "").lower() if integration else ""
         has_bussola_pdf = False
-        v_map = mapping.variables_mapping or []
+        v_map = active_variables_mapping or []
         if isinstance(v_map, list):
             for v in v_map:
                 if v.get("value") in ["bussola_pdf_auto", "bussola_pdf_url"] or v.get("custom_value") == "bussola_pdf_auto":
@@ -164,7 +206,16 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
                 except Exception as pdf_err:
                     logger.error(f"❌ [WEBHOOK_AUTO_PDF] Erro ao gerar PDF da Bússola: {pdf_err}")
 
-        components = extract_mapped_variables(payload, variables, mapping.variables_mapping or {}, header_format)
+        components = extract_mapped_variables(payload, variables, active_variables_mapping or {}, header_format)
+        if selected_ab_variant:
+            # Guarda os parâmetros de todas as variantes para o failover imediato usar os da variante de resgate
+            variables["_ab_components_by_variant"] = build_ab_components_by_variant(
+                db, client_id, mapping, payload, variables
+            )
+            logger.info(
+                f"🧪 [WEBHOOK_AB_VARS] Gatilho #{mapping.id}: variante {selected_ab_variant['key']} "
+                f"({template_name}) com {len(components)} componente(s) de variáveis."
+            )
 
         private_msg_text = "true"
         mapping_note = getattr(mapping, "private_note", None)

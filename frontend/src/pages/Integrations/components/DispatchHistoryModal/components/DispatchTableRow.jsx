@@ -1,6 +1,7 @@
 import React from 'react';
 import { FiPlay, FiTrash2, FiCheck, FiInbox, FiEye, FiMousePointer, FiActivity, FiRefreshCw, FiMessageSquare, FiAlertTriangle, FiSlash, FiUnlock } from 'react-icons/fi';
 import { getStatusBadge } from '../../../helpers';
+import { getEventLabel } from '../../../constants';
 import { toast } from 'react-hot-toast';
 
 const getFollowupConfig = (status, scheduledTime) => {
@@ -182,7 +183,7 @@ const DispatchTableRow = ({
       <td className="px-6 py-5 border-y border-white/5">
         <div className="flex flex-col">
           <div className="flex items-center gap-2">
-            <span className="text-white font-bold text-sm tracking-tight">{(item.event_type || 'disparo')?.toUpperCase().replace('_', ' ')}</span>
+            <span className="text-white font-bold text-sm tracking-tight">{getEventLabel(item.event_type, 'Disparo').toUpperCase()}</span>
             {item.status === 'cancelled' ? (
               <span className="text-[10px] bg-gray-600 text-gray-300 px-2 py-0.5 rounded-full font-black uppercase tracking-widest">Cancelado</span>
             ) : item.sent_as === 'EMAIL' ? (

@@ -3,6 +3,7 @@ import { API_URL, WS_URL } from '../../../config';
 import { fetchWithAuth } from '../../../AuthContext';
 import { toast } from 'react-hot-toast';
 import { normalizeChatwootLabel } from '../constants';
+import { findUnmappedAbVariants } from '../components/MappingsConfig/abVariablesUtils';
 
 export function useIntegrations(activeClient) {
   const [integrations, setIntegrations] = useState([]);
@@ -168,6 +169,17 @@ export function useIntegrations(activeClient) {
     });
     if (hasMissingFollowupTemplate) {
       return toast.error('Você deve selecionar um Template para o Follow-up.');
+    }
+
+    // Teste A/B: avisa (sem bloquear) se alguma variante ficou com variável sem mapear
+    const unmappedAb = (formData.mappings || []).flatMap((mapping, idx) =>
+      findUnmappedAbVariants(mapping, templates).map((u) => `Gatilho #${idx + 1} · Var. ${u.key} (${u.missing})`)
+    );
+    if (unmappedAb.length > 0) {
+      toast(
+        `Teste A/B com variáveis sem mapear: ${unmappedAb.join(', ')}. Elas serão enviadas como "-". Confira na aba Variáveis.`,
+        { icon: '⚠️', duration: 8000 }
+      );
     }
 
     setIsSaving(true);

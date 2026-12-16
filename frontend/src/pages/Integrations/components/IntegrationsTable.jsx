@@ -4,6 +4,7 @@ import { BsPinAngle, BsPinAngleFill } from 'react-icons/bs';
 import { toast } from 'react-hot-toast';
 import { WEBHOOK_BASE_URL } from '../../../config';
 import { useHorizontalDragScroll } from '../hooks/useHorizontalDragScroll';
+import IntegrationActionsMenu from './IntegrationActionsMenu';
 
 export default function IntegrationsTable({
   loading,
@@ -72,7 +73,7 @@ export default function IntegrationsTable({
         data-testid="integrations-table-scroll-container"
         className={`overflow-x-auto w-full ${isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
       >
-        <table className="w-full text-left min-w-[720px]">
+        <table className="w-full text-left min-w-[640px]">
         <thead>
           <tr className="border-b border-gray-100 dark:border-gray-800/50">
             <th className="px-4 py-3 text-[9px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-[0.2em]">Nome</th>
@@ -191,12 +192,6 @@ export default function IntegrationsTable({
               <td className="px-4 py-4">
                 <div className="flex items-center justify-end gap-1.5 flex-nowrap">
                   <button
-                    onClick={() => onOpenDispatchHistory(item)}
-                    className="shrink-0 text-[9px] font-black bg-indigo-500/10 text-indigo-500 px-2 py-1 rounded-md hover:bg-indigo-500 hover:text-white transition-all flex items-center gap-1 uppercase tracking-tighter whitespace-nowrap cursor-pointer"
-                  >
-                    <FiPlay size={10} /> Disparos
-                  </button>
-                  <button
                     onClick={() => onOpenHistory(item)}
                     title={isRecentlyUpdated ? 'Novo dado recebido no histórico via WebSocket!' : 'Ver Histórico'}
                     className={`shrink-0 text-[9px] font-black px-2 py-1 rounded-md transition-all flex items-center gap-1 uppercase tracking-tighter whitespace-nowrap cursor-pointer ${
@@ -211,43 +206,15 @@ export default function IntegrationsTable({
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping ml-0.5" />
                     )}
                   </button>
-                  <button
-                    onClick={() => onOpenTestModal(item)}
-                    className="shrink-0 text-[9px] font-black bg-emerald-500/10 text-emerald-500 px-2 py-1 rounded-md hover:bg-emerald-500 hover:text-white transition-all flex items-center gap-1 uppercase tracking-tighter whitespace-nowrap cursor-pointer"
-                  >
-                    <FiZap size={10} fill="currentColor" /> Testar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onTogglePin?.(item);
-                    }}
-                    disabled={isPinningThis}
-                    className={`shrink-0 p-1 transition-all active:scale-90 cursor-pointer ${
-                      isPinned
-                        ? 'text-amber-400 hover:text-amber-300'
-                        : 'text-gray-400 hover:text-amber-400'
-                    }`}
-                    title={isPinned ? "Desafixar do topo" : "Fixar no topo (máximo 5)"}
-                    aria-label={isPinned ? "Desafixar do topo" : "Fixar no topo"}
-                  >
-                    {isPinned ? <BsPinAngleFill size={13} /> : <BsPinAngle size={13} />}
-                  </button>
-                  <button
-                    onClick={() => onOpenEditModal(item)}
-                    className="shrink-0 p-1 text-gray-400 hover:text-blue-500 transition-all active:scale-90 cursor-pointer"
-                    title="Editar"
-                  >
-                    <FiEdit2 size={13} />
-                  </button>
-                  <button
-                    onClick={() => onOpenDeleteModal(item)}
-                    className="shrink-0 p-1 text-gray-400 hover:text-red-500 transition-all active:scale-90 cursor-pointer"
-                    title="Excluir"
-                  >
-                    <FiTrash2 size={13} />
-                  </button>
+                  <IntegrationActionsMenu
+                    items={[
+                      { key: 'dispatches', label: 'Disparos', icon: <FiPlay size={12} />, onClick: () => onOpenDispatchHistory(item), className: 'text-indigo-500 hover:bg-indigo-500/10' },
+                      { key: 'test', label: 'Testar', icon: <FiZap size={12} fill="currentColor" />, onClick: () => onOpenTestModal(item), className: 'text-emerald-500 hover:bg-emerald-500/10' },
+                      { key: 'pin', label: isPinned ? 'Desafixar do topo' : 'Fixar no topo', title: isPinned ? 'Desafixar do topo' : 'Fixar no topo (máximo 5)', icon: isPinned ? <BsPinAngleFill size={12} /> : <BsPinAngle size={12} />, onClick: () => { if (!isPinningThis) onTogglePin?.(item); }, className: 'text-amber-400 hover:bg-amber-400/10' },
+                      { key: 'edit', label: 'Editar', icon: <FiEdit2 size={12} />, onClick: () => onOpenEditModal(item), className: 'text-blue-500 hover:bg-blue-500/10' },
+                      { key: 'delete', label: 'Excluir', icon: <FiTrash2 size={12} />, onClick: () => onOpenDeleteModal(item), className: 'text-red-500 hover:bg-red-500/10' },
+                    ]}
+                  />
                 </div>
               </td>
             </tr>

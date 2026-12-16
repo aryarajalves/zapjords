@@ -199,9 +199,11 @@ async def handle_external_webhook(
         # 2.1. Extração rápida do telefone e produto para verificação de duplicidade
         phone = extracted_data.get("phone")
         dedup_product = str(extracted_data.get("product_name") or "").strip().lower()
+        is_test_webhook = bool(extracted_data.get("is_test") is True)
         
         # Deduplicação inteligente de webhooks concorrentes (janela de 60 segundos para qualquer plataforma)
-        if phone:
+        # Webhooks de teste (ex: LiveFlow test=true) não entram na trava de deduplicação para permitir testes repetidos
+        if phone and not is_test_webhook:
             dedup_lock_key = f"webhook_dedup_{integration.id}_{phone}_{event_type}_{dedup_product}"
             is_duplicate = False
             orig_history_id = None
@@ -277,7 +279,7 @@ async def handle_external_webhook(
         db.refresh(history)
 
         # Registra o histórico recém-criado na trava global de memória
-        if phone:
+        if phone and not is_test_webhook:
             GLOBAL_DEDUPLICATION_LOCKS[dedup_lock_key] = {"timestamp": now, "history_id": history.id}
 
         # 4. Find Matching Mapping
@@ -428,6 +430,30 @@ async def handle_external_webhook(
         except Exception as ws_err:
             logger.warning(f" Erro ao emitir evento WS de webhook: {ws_err}")
         
+        if is_test_webhook:
+            logger.info(
+                f"🧪 [WEBHOOK_TEST_IGNORED] Webhook de teste (test=true) recebido em {integration.name} "
+                f"({integration.platform}) | Evento: {event_type} | Histórico #{history.id} registrado sem disparar automações."
+            )
+            history.status = "ignored"
+            history.error_message = "Webhook de teste recebido (test=true) — registrado no histórico sem disparar automações."
+            db.commit()
+            try:
+                asyncio.create_task(rabbitmq.publish_event("webhook_history_update", {
+                    "history_id": int(history.id) if history.id else None,
+                    "integration_id": str(integration.id) if integration.id else None,
+                    "client_id": int(integration.client_id) if integration.client_id else None,
+                    "event_type": event_type,
+                    "status": "ignored",
+                    "error_message": history.error_message,
+                    "processed_data": processed_dict,
+                    "duplicate_count": history.duplicate_count or 0,
+                    "is_new": False
+                }))
+            except Exception as ws_err:
+                logger.warning(f"Erro ao emitir evento WS de webhook de teste ignorado: {ws_err}")
+            return {"status": "ignored", "reason": "test_webhook_ignored", "history_id": history.id}
+
         if not mapping:
             logger.info(f"⏭️ [SKIP] Nenhum mapeamento configurado para {event_type} na integração {integration.name}")
             history.status = "skipped"

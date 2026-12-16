@@ -14,4 +14,10 @@ export const EVENT_HINTS = {
   inscricao: '📝 Disparado quando ocorre uma nova inscrição (captura de lead, formulário de inscrição, evento ou webinário).',
   booking_reminder_morning: '🌅 Disparado na manhã do dia agendado para a reunião (ex: 09:00). Extrai {{formatted_datetime}}, {{scheduled_for}}, {{reminder_label}}, nome e WhatsApp do contato para lembrete matinal.',
   booking_reminder_before_meeting: '⏰ Disparado minutos antes da reunião agendada (ex: 30 minutos antes). Extrai {{minutes_before}}, {{formatted_datetime}}, {{reminder_label}}, nome e WhatsApp do contato para aviso final.',
+  lead_registered: '🎥 Disparado pela LiveFlow quando um novo lead se inscreve no webinário. Extrai {{webinar_title}}, {{webinar_slug}}, {{utm_source}} e dados do contato.',
+  saw_offer: '👀 Disparado pela LiveFlow quando o lead visualiza a oferta durante o webinário. Extrai {{webinar_title}}, {{watch_time_formatted}} e status do lead.',
+  clicked_offer: '🔥 Disparado pela LiveFlow quando o lead clica no botão da oferta no webinário. Extrai {{webinar_title}}, {{watch_time_formatted}} e dados do contato.',
+  clicked_whatsapp: '💬 Disparado pela LiveFlow quando o lead clica no botão do WhatsApp durante o webinário. Extrai {{webinar_title}} e {{watch_time_formatted}}.',
+  watched_end: '🏁 Disparado pela LiveFlow quando o lead assiste o webinário até o final. Extrai {{webinar_title}} e {{watch_time_formatted}}.',
+  sent_chat_message: '💭 Disparado pela LiveFlow quando o lead envia uma mensagem no chat do webinário. Extrai {{chat_message}}, {{webinar_title}} e {{watch_time_formatted}}.',
 };

@@ -7,7 +7,7 @@ from core.logger import logger
 from services.utils.phone_utils import normalize_phone
 
 
-def _classify_delivery(trigger: models.ScheduledTrigger, messages: List[models.MessageStatus]) -> dict:
+def _classify_real_delivery(trigger: models.ScheduledTrigger, messages: List[models.MessageStatus]) -> dict:
     """
     Classifica o status real de entrega no privado do contato a partir do ScheduledTrigger
     e dos registros de MessageStatus associados.
@@ -87,6 +87,41 @@ def _classify_delivery(trigger: models.ScheduledTrigger, messages: List[models.M
         return {**base, "status": "queued", "delivered": False, "label": "Na fila / Agendado"}
 
     return {**base, "status": trig_status or "pending", "delivered": False, "label": "Aguardando disparo"}
+
+
+SIMULATED_OUTCOME_LABELS = {
+    "interaction": "entregue, lido e com interação",
+    "read": "entregue e lido",
+    "delivered": "entregue",
+    "sent": "enviado",
+    "failed": "falha",
+    "cancelled": "cancelado",
+    "queued": "na fila",
+    "retrying": "aguardando reenvio",
+}
+
+
+def _classify_delivery(trigger: models.ScheduledTrigger, messages: List[models.MessageStatus]) -> dict:
+    """
+    Classifica a entrega no privado. Disparos do Teste de Escala (is_stress_test) são dry-run:
+    nada vai para a Meta, então recebem status 'simulated' (nunca contam como entregues).
+    """
+    result = _classify_real_delivery(trigger, messages)
+    if not getattr(trigger, "is_stress_test", False):
+        return result
+
+    outcome = result.get("status")
+    outcome_label = SIMULATED_OUTCOME_LABELS.get(outcome, outcome or "pendente")
+    pdata = trigger.processed_data if isinstance(trigger.processed_data, dict) else {}
+    return {
+        **result,
+        "status": "simulated",
+        "delivered": False,
+        "simulated": True,
+        "simulated_outcome": outcome,
+        "ab_variant": pdata.get("_ab_variant"),
+        "label": f"Envio simulado pelo Teste de Escala (resultado fictício: {outcome_label})",
+    }
 
 
 def _to_naive_utc(dt):

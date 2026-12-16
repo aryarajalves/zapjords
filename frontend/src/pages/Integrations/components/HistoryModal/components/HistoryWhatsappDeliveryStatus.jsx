@@ -1,7 +1,14 @@
 import React from 'react';
-import { FiCheckCircle, FiClock, FiXCircle, FiAlertCircle, FiSend } from 'react-icons/fi';
+import { FiCheckCircle, FiClock, FiXCircle, FiAlertCircle, FiSend, FiZap } from 'react-icons/fi';
 
 const STATUS_STYLES = {
+  simulated: {
+    container: 'bg-violet-500/10 border-violet-500/30',
+    badge: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
+    icon: FiZap,
+    iconColor: 'text-violet-400',
+    title: 'Simulado · não enviado à Meta'
+  },
   interaction: {
     container: 'bg-emerald-500/10 border-emerald-500/30',
     badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
@@ -81,6 +88,11 @@ export default function HistoryWhatsappDeliveryStatus({ delivery }) {
                 {delivery.template_name}
               </span>
             )}
+            {delivery.simulated && delivery.ab_variant && (
+              <span className="text-[10px] font-bold text-violet-300 bg-violet-500/15 border border-violet-500/25 px-1.5 py-0.5 rounded">
+                Variante {delivery.ab_variant}
+              </span>
+            )}
             {(delivery.retry_count || 0) > 0 && (
               <span
                 data-testid="webhook-retry-badge"
@@ -90,6 +102,11 @@ export default function HistoryWhatsappDeliveryStatus({ delivery }) {
               </span>
             )}
           </div>
+          {delivery.simulated && (
+            <div data-testid="webhook-simulated-note" className="text-[11px] text-violet-300 mt-0.5">
+              Teste de Escala: nenhuma mensagem foi enviada ao WhatsApp. Entrega e leitura são valores fictícios.
+            </div>
+          )}
           {delivery.reason && (
             <div className="text-[11px] text-red-400 mt-0.5">{delivery.reason}</div>
           )}
@@ -97,7 +114,7 @@ export default function HistoryWhatsappDeliveryStatus({ delivery }) {
       </div>
 
       <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border shrink-0 self-start sm:self-center ${style.badge}`}>
-        {delivery.delivered ? 'Chegou no Privado ✓✓' : style.title}
+        {delivery.simulated ? style.title : delivery.delivered ? 'Chegou no Privado ✓✓' : style.title}
       </span>
     </div>
   );

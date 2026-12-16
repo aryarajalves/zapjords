@@ -43,7 +43,7 @@ describe('PipelineModal Component', () => {
     render(<PipelineModal {...defaultProps} />);
     expect(screen.getByText('Monitor de Pipeline')).toBeInTheDocument();
     expect(screen.getByText(/Aryaraj Fernandes/i)).toBeInTheDocument();
-    expect(screen.getByText(/compra_aprovada/i)).toBeInTheDocument();
+    expect(screen.getByText(/Compra Aprovada/)).toBeInTheDocument();
   });
 
   it('exibe metadados de account_id e conversation_id mas oculta contact_id', () => {

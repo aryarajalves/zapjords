@@ -6,6 +6,7 @@ import { EVENT_HINTS } from './eventHints';
 import { BUSSOLA_FEEDBACK_OPTIONS } from '../../../constants';
 import BussolaPdfPreviewModal from '../../BussolaPdfPreviewModal';
 import EmailMarketingTriggerSection from './EmailMarketingTriggerSection';
+import WebhookAbTestSection from './WebhookAbTestSection';
 import FeedbackFilterMultiSelect, { formatFeedbackFilterDisplay } from '../FeedbackFilterMultiSelect';
 import ProductFilterMultiSelect from '../ProductFilterMultiSelect';
 
@@ -26,6 +27,8 @@ export default function TriggerTabContent({
   emailFunnels = [],
 }) {
   const [isBussolaPdfModalOpen, setIsBussolaPdfModalOpen] = useState(false);
+  // Com o A/B ligado, o template principal é definido pelas variantes (Var. A)
+  const abTestActive = Boolean(mapping.ab_test_config?.enabled);
 
   const isBussolaPlatform = ['bussola_quiz', 'quiz_bussola', 'landing_page_bussola_quiz'].includes(platform);
   const isBussolaPdfActive = (mapping.variables_mapping || []).some(
@@ -146,6 +149,7 @@ export default function TriggerTabContent({
                   Template do WhatsApp
                 </label>
                 <SearchableSelect
+                  disabled={abTestActive}
                   options={templates.map(t => ({ value: t.id, label: t.name, tags: t.tags, is_pinned: t.is_pinned }))}
                   value={mapping.template_id}
                   onChange={(val) => {
@@ -179,6 +183,12 @@ export default function TriggerTabContent({
                   placeholder="Selecione um Template..."
                   allowNone
                 />
+                {abTestActive && (
+                  <p data-testid="main-template-ab-lock-hint" className="flex items-start gap-1.5 text-[10px] font-semibold text-indigo-300 leading-snug">
+                    <FiInfo size={12} className="shrink-0 mt-px" />
+                    Com o Teste A/B ativo, escolha os templates nas variantes abaixo.
+                  </p>
+                )}
               </div>
 
               {/* Funil */}
@@ -195,6 +205,14 @@ export default function TriggerTabContent({
                 />
               </div>
             </div>
+
+            {/* Teste A/B de Templates com Failover e Proteção Utilidade */}
+            <WebhookAbTestSection
+              mapping={mapping}
+              mIndex={mIndex}
+              updateMapping={updateMapping}
+              templates={templates}
+            />
 
             {/* Atraso */}
             <div className="space-y-1.5 pt-1">

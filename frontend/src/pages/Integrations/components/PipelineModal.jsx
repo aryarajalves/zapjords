@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { FiX, FiActivity, FiZap, FiCheck, FiSettings, FiClock, FiCpu } from 'react-icons/fi';
 import PipelineCountdown from './PipelineCountdown';
+import { getEventLabel } from '../constants';
 
 const PipelineModal = ({ isOpen, onClose, dispatch }) => {
   if (!isOpen || !dispatch) return null;
@@ -28,7 +29,7 @@ const PipelineModal = ({ isOpen, onClose, dispatch }) => {
             <div>
               <h3 className="text-2xl font-black text-white tracking-tight uppercase">Monitor de Pipeline</h3>
               <p className="text-gray-500 text-xs mt-1 font-bold tracking-widest uppercase">
-                {dispatch.contact_name || dispatch.contact_phone} • {dispatch.event_type}
+                {dispatch.contact_name || dispatch.contact_phone} • {getEventLabel(dispatch.event_type)}
               </p>
             </div>
           </div>

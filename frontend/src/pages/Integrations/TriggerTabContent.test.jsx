@@ -199,3 +199,43 @@ describe('TriggerTabContent - Prévia do Template restrita ao WhatsApp', () => {
     });
   });
 });
+
+describe('TriggerTabContent - Template principal bloqueado com Teste A/B', () => {
+  const renderWith = (mapping) => render(
+    <TriggerTabContent
+      mapping={mapping}
+      mIndex={0}
+      updateMapping={vi.fn()}
+      templates={[{ id: 1, name: 'tpl_principal', components: [] }]}
+      funnels={[]}
+      discoveredProducts={[]}
+      platform="kiwify"
+      allowedEvents={['compra_aprovada']}
+      selectedTpl={null}
+      templateButtons={[]}
+      integrationId="kiwify_1"
+      onGoToButtonsTab={vi.fn()}
+    />
+  );
+
+  it('desabilita o select de Template do WhatsApp e mostra aviso quando o A/B está ativo', () => {
+    renderWith({
+      id: 1,
+      event_type: 'compra_aprovada',
+      template_id: 1,
+      template_name: 'tpl_principal',
+      ab_test_config: { enabled: true, variants: [] },
+    });
+    expect(screen.getByTestId('main-template-ab-lock-hint')).toBeInTheDocument();
+    const trigger = screen.getAllByText('tpl_principal')[0].closest('[aria-disabled]');
+    expect(trigger).not.toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.queryByPlaceholderText(/buscar/i)).not.toBeInTheDocument();
+  });
+
+  it('mantém o select liberado quando o A/B está desligado', () => {
+    renderWith({ id: 1, event_type: 'compra_aprovada', template_id: 1, template_name: 'tpl_principal' });
+    expect(screen.queryByTestId('main-template-ab-lock-hint')).not.toBeInTheDocument();
+    expect(document.querySelector('[aria-disabled]')).toBeNull();
+  });
+});

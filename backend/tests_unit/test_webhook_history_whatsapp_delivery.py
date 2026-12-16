@@ -214,3 +214,33 @@ def test_list_webhook_history_filters_by_date_and_delivery_status(db_session):
     )
     assert [h.id for h in res_delivered_day15] == [41]
 
+
+
+def test_enrich_delivery_teste_de_escala_marcado_como_simulado(db_session):
+    """Disparo do Teste de Escala (dry-run) nunca aparece como 'chegou no privado'."""
+    integ_id = _seed_client_and_integration(db_session)
+    trig = models.ScheduledTrigger(
+        id=901, client_id=1, integration_id=integ_id, contact_phone="5511990000001",
+        template_name="compra_aprovada_bussola02", status="completed", is_bulk=False,
+        is_stress_test=True, processed_data={"_ab_variant": "B"},
+    )
+    ms = models.MessageStatus(
+        trigger_id=901, message_id="stress_test_901", phone_number="5511990000001",
+        status="simulated", delivered_counted=True,
+    )
+    hist = models.WebhookHistory(
+        id=90, integration_id=integ_id, event_type="compra_aprovada", status="processed",
+        payload={"_zapvoice_stress_test": True},
+        processed_data={"phone": "5511990000001", "trigger_id": 901, "is_stress_test": True},
+    )
+    db_session.add_all([trig, ms, hist])
+    db_session.commit()
+
+    enrich_webhook_history_whatsapp_delivery(db_session, integ_id, [hist])
+    wd = hist.whatsapp_delivery
+    assert wd["status"] == "simulated"
+    assert wd["simulated"] is True
+    assert wd["delivered"] is False
+    assert wd["simulated_outcome"] == "delivered"
+    assert wd["ab_variant"] == "B"
+    assert "simulado" in wd["label"].lower()

@@ -119,10 +119,16 @@ def parse_webhook_payload(platform: str, payload: dict) -> dict:
     elif platform_lower in ['formulario_personalizado', 'formulario', 'custom_form', 'formulariopersonalizado']:
         from services.utils.webhook_platform_parsers import parse_formulario_personalizado
         parse_formulario_personalizado(payload, result)
+    elif platform_lower in ['liveflow', 'live_flow', 'webinario_liveflow']:
+        from services.utils.webhook_platform_parsers import parse_liveflow
+        parse_liveflow(payload, result)
     elif platform_lower in ['elementor', 'generic', 'outra', 'outros']:
         if isinstance(payload.get("order"), dict) and (payload.get("order", {}).get("order_code") or payload.get("order", {}).get("crypto_currency") or payload.get("order", {}).get("gateway_name")):
             from services.utils.webhook_platform_parsers import parse_checkout_jords
             parse_checkout_jords(payload, result)
+        elif isinstance(payload.get("lead"), dict) and isinstance(payload.get("webinar"), dict):
+            from services.utils.webhook_platform_parsers import parse_liveflow
+            parse_liveflow(payload, result)
         elif isinstance(payload.get("answers"), (list, dict)):
             from services.utils.webhook_platform_parsers import parse_formulario_personalizado
             parse_formulario_personalizado(payload, result)
@@ -359,7 +365,24 @@ def parse_webhook_payload(platform: str, payload: dict) -> dict:
         "SALE_CHARGEBACK": "Chargeback",
         "SALE_REFUNDED": "Reembolso",
         "SWITCH_PLAN": "Troca de Plano",
-        "UPDATE_SUBSCRIPTION_CHARGE_DATE": "Alteração de Vencimento"
+        "UPDATE_SUBSCRIPTION_CHARGE_DATE": "Alteração de Vencimento",
+        "LEAD_REGISTERED": "Novo inscrito",
+        "NOVO INSCRITO": "Novo inscrito",
+        "SAW_OFFER": "Viu a oferta",
+        "VIU A OFERTA": "Viu a oferta",
+        "VIU_A_OFERTA": "Viu a oferta",
+        "CLICKED_OFFER": "Clicou na oferta",
+        "CLICOU NA OFERTA": "Clicou na oferta",
+        "CLICOU_NA_OFERTA": "Clicou na oferta",
+        "CLICKED_WHATSAPP": "Clicou no WhatsApp",
+        "CLICOU NO WHATSAPP": "Clicou no WhatsApp",
+        "CLICOU_NO_WHATSAPP": "Clicou no WhatsApp",
+        "WATCHED_END": "Chegou ao final do vídeo",
+        "CHEGOU AO FINAL DO VÍDEO": "Chegou ao final do vídeo",
+        "ASSISTIU_ATE_O_FINAL": "Chegou ao final do vídeo",
+        "SENT_CHAT_MESSAGE": "Enviou mensagem no chat",
+        "ENVIOU MENSAGEM NO CHAT": "Enviou mensagem no chat",
+        "ENVIOU_MENSAGEM_CHAT": "Enviou mensagem no chat",
     }
     result['raw_status'] = friendly_map.get(raw_val, raw_val.capitalize())
 

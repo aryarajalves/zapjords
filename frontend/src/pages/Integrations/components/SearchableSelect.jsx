@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { FiChevronDown, FiX, FiCheck } from 'react-icons/fi';
 
-const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, colorClass, isMulti, allowNone }) => {
+const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, colorClass, isMulti, allowNone, disabled = false }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const containerRef = useRef(null);
@@ -162,8 +162,9 @@ const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, c
   return (
     <div className="relative w-full" ref={containerRef}>
       <div
-        className={`flex items-center gap-2 w-full min-h-[38px] py-1.5 px-3 text-sm bg-white dark:bg-[#0b1120] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 rounded-lg outline-none focus-within:ring-2 ${colorClass || 'focus-within:ring-blue-500/20'} cursor-pointer group/sel flex-wrap shadow-inner`}
-        onClick={() => { if (!isOpen) updateCoords(); setIsOpen(!isOpen); }}
+        aria-disabled={disabled || undefined}
+        className={`flex items-center gap-2 w-full min-h-[38px] py-1.5 px-3 text-sm bg-white dark:bg-[#0b1120] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 rounded-lg outline-none focus-within:ring-2 ${colorClass || 'focus-within:ring-blue-500/20'} ${disabled ? 'opacity-50 cursor-not-allowed pointer-events-none select-none' : 'cursor-pointer'} group/sel flex-wrap shadow-inner`}
+        onClick={() => { if (disabled) return; if (!isOpen) updateCoords(); setIsOpen(!isOpen); }}
       >
         {Icon && <Icon className={colorClass?.includes('purple') ? 'text-purple-500' : 'text-blue-500'} size={14} />}
 
@@ -193,7 +194,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, c
         <FiChevronDown className={`ml-auto text-gray-400 group-hover/sel:text-gray-600 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </div>
 
-      {isOpen && createPortal(
+      {isOpen && !disabled && createPortal(
         <>
           <div className="fixed inset-0 z-[99999]" onClick={() => setIsOpen(false)}></div>
           <div

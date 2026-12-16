@@ -160,6 +160,13 @@ async def meta_webhook_handler(request: Request, db: Session = Depends(get_db), 
     if client_id:
         payload["client_id"] = client_id
 
+    # Camada 2 da Proteção Utilidade -> Marketing: webhook message_template_category_update da Meta
+    try:
+        from services.bulk_utility_guard import handle_meta_template_category_update
+        handle_meta_template_category_update(db, payload, client_id=client_id)
+    except Exception as e_cat_upd:
+        logger.warning(f"⚠️ [META_WEBHOOK] Falha ao processar message_template_category_update: {e_cat_upd}")
+
     # Log ultra-visível para o console
     try:
         entry = payload.get("entry", [{}])[0]

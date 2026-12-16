@@ -1,6 +1,7 @@
 import React from 'react';
 import { FiSliders, FiX } from 'react-icons/fi';
 import SearchableSelect from '../../SearchableSelect';
+import { getEventLabel } from '../../../constants';
 
 const AdvancedFiltersPanel = ({
   dispatchEventFilter,
@@ -26,7 +27,7 @@ const AdvancedFiltersPanel = ({
       .sort()
       .map(evt => ({
         value: evt,
-        label: evt.toUpperCase().replace(/_/g, ' ')
+        label: getEventLabel(evt).toUpperCase()
       }))
   ];
 

@@ -233,11 +233,23 @@ def create_webhook_integration(
                         except:
                             pass
 
+                from services.webhook_automation.ab_test import prepare_mapping_ab_config
+                try:
+                    safe_ab_config = prepare_mapping_ab_config(
+                        getattr(mapping, 'ab_test_config', None), db=db, client_id=x_client_id
+                    )
+                except ValueError as e_ab:
+                    raise HTTPException(status_code=400, detail=str(e_ab))
+                if safe_ab_config and not safe_template_name:
+                    safe_template_name = safe_ab_config["variants"][0]["template_name"]
+
                 db_mapping = models.WebhookEventMapping(
                     integration_id=db_integration.id,
                     event_type=mapping.event_type,
                     template_id=safe_template_id,
                     template_name=safe_template_name,
+                    ab_test_config=safe_ab_config,
+                    abort_on_utility_to_marketing=bool(getattr(mapping, 'abort_on_utility_to_marketing', True)),
                     template_language=getattr(mapping, 'template_language', 'pt_BR'),
                     template_components=getattr(mapping, 'template_components', None),
                     funnel_id=getattr(mapping, 'funnel_id', None),
@@ -422,11 +434,23 @@ def update_webhook_integration(
                         except:
                             pass
                 
+                from services.webhook_automation.ab_test import prepare_mapping_ab_config
+                try:
+                    safe_ab_config = prepare_mapping_ab_config(
+                        getattr(mapping, 'ab_test_config', None), db=db, client_id=x_client_id
+                    )
+                except ValueError as e_ab:
+                    raise HTTPException(status_code=400, detail=str(e_ab))
+                if safe_ab_config and not safe_template_name:
+                    safe_template_name = safe_ab_config["variants"][0]["template_name"]
+
                 db_mapping = models.WebhookEventMapping(
                     integration_id=uuid_obj,
                     event_type=mapping.event_type,
                     template_id=safe_template_id,
                     template_name=safe_template_name,
+                    ab_test_config=safe_ab_config,
+                    abort_on_utility_to_marketing=bool(getattr(mapping, 'abort_on_utility_to_marketing', True)),
                     template_language=getattr(mapping, 'template_language', 'pt_BR'),
                     template_components=getattr(mapping, 'template_components', []),
                     funnel_id=getattr(mapping, 'funnel_id', None),

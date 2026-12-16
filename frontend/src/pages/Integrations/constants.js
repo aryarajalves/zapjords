@@ -28,11 +28,27 @@ export const EVENT_TYPES = [
   { value: 'voto_enquete', label: 'Voto em Enquete (ZapGroup)' },
   { value: 'lead_extraido', label: 'Lead Extraído (ZapGroup)' },
   { value: 'leitura_concluida', label: 'Leitura Concluída (Quiz Bússola)' },
+  { value: 'lead_registered', label: 'Novo Inscrito (LiveFlow)' },
+  { value: 'saw_offer', label: 'Viu a Oferta (LiveFlow)' },
+  { value: 'clicked_offer', label: 'Clicou na Oferta (LiveFlow)' },
+  { value: 'clicked_whatsapp', label: 'Clicou no WhatsApp (LiveFlow)' },
+  { value: 'watched_end', label: 'Assistiu até o Final (LiveFlow)' },
+  { value: 'sent_chat_message', label: 'Enviou Mensagem no Chat (LiveFlow)' },
   { value: 'evento_aluno', label: 'Evento de Aluno' },
   { value: 'alteracao_vencimento', label: 'Alteração de Vencimento' },
   { value: 'troca_de_plano', label: 'Troca de Plano' },
   { value: 'outros', label: 'Qualquer / Outro' }
 ];
+
+// Rótulo em português de um event_type (ex.: 'saw_offer' -> 'Viu a Oferta (LiveFlow)').
+// Eventos desconhecidos viram texto legível ('evento_novo' -> 'Evento novo').
+export const getEventLabel = (eventType, fallback = '') => {
+  if (!eventType) return fallback;
+  const found = EVENT_TYPES.find(e => e.value === eventType);
+  if (found) return found.label;
+  const text = String(eventType).replace(/_/g, ' ').trim().toLowerCase();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : fallback;
+};
 
 
 export const PLATFORM_EVENT_TYPES = {
@@ -58,6 +74,7 @@ export const PLATFORM_EVENT_TYPES = {
   zapgroup:  ['voto_enquete','lead_extraido','compra_aprovada','carrinho_abandonado','checkout_pre_populado','inscricao','outros'],
   bussola_quiz: ['leitura_concluida','checkout_pre_populado','compra_aprovada','carrinho_abandonado','inscricao','outros'],
   quiz_bussola: ['leitura_concluida','checkout_pre_populado','compra_aprovada','carrinho_abandonado','inscricao','outros'],
+  liveflow:  ['lead_registered','saw_offer','clicked_offer','clicked_whatsapp','watched_end','sent_chat_message','outros'],
   outra:     ['compra_aprovada','cartao_recusado','reembolso','carrinho_abandonado','checkout_pre_populado','pix_gerado','boleto_impresso','inscricao','outros'],
 };
 
@@ -120,6 +137,17 @@ export const BODY_VAR_OPTIONS = [
   { value: 'order.crypto_network', label: '[Checkout Jords] Rede Cripto (Ex: Polygon)' },
   { value: 'order.crypto_wallet_address', label: '[Checkout Jords] Endereço da Carteira' },
   { value: 'order.gateway_name', label: '[Checkout Jords] Gateway de Pagamento' },
+  { value: 'webinar_title', label: '[LiveFlow] Título do Webinário' },
+  { value: 'webinar_slug', label: '[LiveFlow] Slug do Webinário' },
+  { value: 'webinar_id', label: '[LiveFlow] ID do Webinário' },
+  { value: 'watch_time_formatted', label: '[LiveFlow] Tempo Assistido (MM:SS)' },
+  { value: 'watch_time_seconds', label: '[LiveFlow] Tempo Assistido (Segundos)' },
+  { value: 'chat_message', label: '[LiveFlow] Mensagem no Chat' },
+  { value: 'status_label', label: '[LiveFlow] Descrição do Status' },
+  { value: 'utm_source', label: '[LiveFlow] Origem (UTM Source)' },
+  { value: 'saw_offer', label: '[LiveFlow] Viu a Oferta (Sim / Não)' },
+  { value: 'clicked_offer', label: '[LiveFlow] Clicou na Oferta (Sim / Não)' },
+  { value: 'clicked_whatsapp', label: '[LiveFlow] Clicou no WhatsApp (Sim / Não)' },
   { value: 'custom', label: 'Campo Personalizado / Fixo' },
 ];
 
