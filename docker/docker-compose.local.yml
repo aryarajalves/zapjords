@@ -61,7 +61,7 @@ services:
       - ../backend/.env
     environment:
       - DATABASE_URL=postgresql://postgres:5f90d6ef-f64a-44c7-9d68-b928d50ceb8f@zapvoice-postgres:5432/zapvoice
-      - SECRET_KEY=${SECRET_KEY:-zapvoice_long_secret_key_for_production_validation_min_32_chars}
+      # SECRET_KEY vem do env_file (backend/.env), igual ao zapvoice_app, para descriptografar tokens (ex.: MCP)
       - TZ=America/Sao_Paulo
 
       # === INFRA LOCAL CONFIG (FROM .env) ===

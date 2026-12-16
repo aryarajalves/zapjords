@@ -19,6 +19,7 @@ WS_URL="${WS_URL:-${VITE_WS_URL:-ws://localhost:8000}}"
 WEBHOOK_BASE_URL="${WEBHOOK_BASE_URL:-${VITE_WEBHOOK_BASE_URL}}"
 META_APP_ID="${META_APP_ID:-${VITE_META_APP_ID}}"
 META_CONFIG_ID="${META_CONFIG_ID:-${VITE_META_CONFIG_ID}}"
+ENABLE_INSTAGRAM="${ENABLE_INSTAGRAM:-false}"
 
 
 # Remove aspas se existirem (comum ao copiar do .env para o Portainer)
@@ -27,6 +28,7 @@ WS_URL=$(echo "$WS_URL" | sed 's/^"//;s/"$//' | sed "s/^'//;s/'$//" )
 WEBHOOK_BASE_URL=$(echo "$WEBHOOK_BASE_URL" | sed 's/^"//;s/"$//' | sed "s/^'//;s/'$//" )
 META_APP_ID=$(echo "$META_APP_ID" | sed 's/^"//;s/"$//' | sed "s/^'//;s/'$//" )
 META_CONFIG_ID=$(echo "$META_CONFIG_ID" | sed 's/^"//;s/"$//' | sed "s/^'//;s/'$//" )
+ENABLE_INSTAGRAM=$(echo "$ENABLE_INSTAGRAM" | sed 's/^"//;s/"$//' | sed "s/^'//;s/'$//" )
 
 
 echo "🔧 Gerando configuração dinâmica para o Frontend..."
@@ -44,7 +46,8 @@ window._env_ = {
   WS_URL: "$WS_URL",
   WEBHOOK_BASE_URL: "$WEBHOOK_BASE_URL",
   META_APP_ID: "$META_APP_ID",
-  META_CONFIG_ID: "$META_CONFIG_ID"
+  META_CONFIG_ID: "$META_CONFIG_ID",
+  ENABLE_INSTAGRAM: "$ENABLE_INSTAGRAM"
 };
 
 EOF
