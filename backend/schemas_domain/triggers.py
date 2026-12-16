@@ -87,6 +87,33 @@ class ScheduledTrigger(ScheduledTriggerBase):
     is_contact_blocked: Optional[bool] = Field(False, description="Indica se o telefone do contato está na lista de bloqueados")
     ab_test_config: Optional[Dict[str, Any]] = Field(None, description="Configuração e estado do Teste A/B com failover")
 
+    @field_validator('*', mode='before')
+    @classmethod
+    def null_para_default(cls, v, info):
+        """Registros legados de produção podem ter NULL em contadores/flags (int, float, bool)
+        não-opcionais; nesse caso usa o default do campo em vez de quebrar a listagem com 500."""
+        if v is not None:
+            return v
+        field = cls.model_fields.get(info.field_name)
+        if field is None or field.is_required():
+            return v
+        if field.annotation in (int, float, bool):
+            return field.get_default(call_default_factory=True)
+        return v
+
+    @field_validator('ab_test_config', mode='before')
+    @classmethod
+    def parse_ab_test_config(cls, v):
+        if v is None or isinstance(v, dict):
+            return v
+        if isinstance(v, str) and v.strip():
+            try:
+                parsed = json.loads(v)
+                return parsed if isinstance(parsed, dict) else None
+            except ValueError:
+                return None
+        return None
+
     @field_validator('is_pinned', 'is_dynamic_label', mode='before')
     @classmethod
     def parse_boolean_fields(cls, v):
