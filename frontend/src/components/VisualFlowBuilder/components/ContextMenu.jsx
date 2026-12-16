@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
     FiMessageSquare, FiImage, FiMic, FiClock, FiCpu, 
     FiShuffle, FiLink, FiTag, FiUser, FiCalendar, 
-    FiGlobe, FiGift, FiTarget, FiSearch, FiSliders, FiZap, FiFileText, FiDatabase, FiGitBranch, FiFolder, FiTrello
+    FiGlobe, FiGift, FiTarget, FiSearch, FiSliders, FiZap, FiFileText, FiDatabase, FiGitBranch, FiFolder, FiTrello, FiUserPlus
 } from 'react-icons/fi';
 import { useAuth } from '../../../AuthContext';
 
@@ -163,6 +163,24 @@ const ContextMenu = ({ top, left, onClose, onAddNode }) => {
             keywords: ['requisicao http', 'webhook', 'api', 'url', 'post', 'get', 'integromat', 'make', 'n8n']
         },
 
+        {
+            type: 'communityAccountNode',
+            label: 'Criar conta na Comunidade',
+            category: 'Integrações',
+            icon: FiUserPlus,
+            colorClass: 'bg-violet-100 dark:bg-violet-900/50 text-violet-500 group-hover:bg-violet-200',
+            hoverBg: 'hover:bg-violet-50 dark:hover:bg-violet-900/30 hover:text-violet-600',
+            keywords: ['criar conta', 'comunidade', 'area de membros', 'aluno', 'mcp', 'acesso', 'senha', 'cadastro']
+        },
+        {
+            type: 'bussolaAccountNode',
+            label: 'Criar conta no App da Bússola',
+            category: 'Integrações',
+            icon: FiUserPlus,
+            colorClass: 'bg-violet-100 dark:bg-violet-900/50 text-violet-500 group-hover:bg-violet-200',
+            hoverBg: 'hover:bg-violet-50 dark:hover:bg-violet-900/30 hover:text-violet-600',
+            keywords: ['criar conta', 'bussola', 'app', 'usuario', 'mcp', 'acesso', 'senha', 'cadastro']
+        },
         {
             type: 'pixelNode',
             label: 'Pixel de Conversão (Meta CAPI)',

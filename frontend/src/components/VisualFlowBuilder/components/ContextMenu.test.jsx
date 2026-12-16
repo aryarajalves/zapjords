@@ -22,6 +22,7 @@ vi.mock('react-icons/fi', () => ({
   FiLink: () => <span data-testid="icon-link" />,
   FiTag: () => <span data-testid="icon-tag" />,
   FiUser: () => <span data-testid="icon-user" />,
+  FiUserPlus: () => <span data-testid="icon-user-plus" />,
   FiCalendar: () => <span data-testid="icon-calendar" />,
   FiGlobe: () => <span data-testid="icon-globe" />,
   FiGift: () => <span data-testid="icon-gift" />,

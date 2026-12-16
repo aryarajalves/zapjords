@@ -87,6 +87,15 @@ export const createNodeDefaultData = (type, callbacks = {}) => {
         defaultData.title = 'Nova Pasta / Seção';
         defaultData.description = '';
         defaultData.color = 'purple';
+    } else if (type === 'communityAccountNode' || type === 'bussolaAccountNode') {
+        defaultData.serverId = '';
+        defaultData.accessUrl = '';
+        defaultData.variablePrefix = type === 'communityAccountNode' ? 'comunidade' : 'bussola';
+        if (type === 'communityAccountNode') {
+            defaultData.courseAccess = [];
+        } else {
+            defaultData.accessDays = '';
+        }
     } else if (type === 'kanbanNode') {
         defaultData.pipeline_id = '';
         defaultData.stage_id = '';

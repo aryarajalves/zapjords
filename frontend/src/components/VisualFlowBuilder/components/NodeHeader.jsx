@@ -110,6 +110,24 @@ const HELP_CONTENT = {
         ],
         outputs: "Sucesso (Status 2xx) e Falha (Status 4xx/5xx)."
     },
+    "Criar conta na Comunidade": {
+        description: "Cria automaticamente a conta do lead na Comunidade (área de membros) pelo servidor MCP cadastrado, já com os cursos escolhidos.",
+        details: [
+            "A senha é gerada pelo ZapVoice e reaproveitada se o fluxo também criar a conta no App da Bússola.",
+            "Salva {{comunidade.email}}, {{comunidade.senha}}, {{comunidade.link}} e {{comunidade.ja_existia}} para as próximas mensagens.",
+            "Se o e-mail já tiver conta, não duplica: a senha fica vazia e é gerado {{comunidade.link_redefinicao}}."
+        ],
+        outputs: "Sucesso (conta criada), Já existe (e-mail já cadastrado; sem ligação, segue por Sucesso) e Falha (erro no MCP ou e-mail inválido)."
+    },
+    "Criar conta no App da Bússola": {
+        description: "Cria automaticamente a conta do lead no App da Bússola pelo servidor MCP cadastrado.",
+        details: [
+            "A senha é gerada pelo ZapVoice e reaproveitada se o fluxo também criar a conta na Comunidade.",
+            "Salva {{bussola.email}}, {{bussola.senha}}, {{bussola.link}} e {{bussola.ja_existia}} para as próximas mensagens.",
+            "Se o e-mail já tiver conta, não duplica: a senha fica vazia e é gerado {{bussola.link_redefinicao}}."
+        ],
+        outputs: "Sucesso (conta criada), Já existe (e-mail já cadastrado; sem ligação, segue por Sucesso) e Falha (erro no MCP ou e-mail inválido)."
+    },
     "Roleta / Sorteio": {
         description: "Sorteia prêmios ou distribui cupons dinâmicos baseando-se em probabilidade configurada.",
         details: [

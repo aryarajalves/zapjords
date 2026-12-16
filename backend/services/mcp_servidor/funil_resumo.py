@@ -26,6 +26,7 @@ NOMES_NOS = {
     "checkWindowNode": "Checar janela 24h", "waitEventNode": "Aguardar evento",
     "inputDataNode": "Coletar dado", "newConversationNode": "Nova conversa",
     "kanbanNode": "Kanban", "folderNode": "Pasta",
+    "communityAccountNode": "Criar conta na Comunidade", "bussolaAccountNode": "Criar conta no App da Bússola",
 }
 
 _MAX_TEXTO = 300

@@ -23,7 +23,9 @@ NODE_TYPE_LABELS = {
     "actionNode": "Ação",
     "updateContactNode": "Atualizar Contato no Chatwoot",
     "httpRequestNode": "Requisição HTTP",
-    "kanbanNode": "Kanban de Vendas"
+    "kanbanNode": "Kanban de Vendas",
+    "communityAccountNode": "Criar conta na Comunidade",
+    "bussolaAccountNode": "Criar conta no App da Bússola"
 }
 
 def normalize_text(text: str) -> str:

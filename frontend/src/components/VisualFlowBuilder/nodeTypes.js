@@ -23,6 +23,7 @@ import InputDataNode from './nodes/InputDataNode';
 import NewConversationNode from './nodes/NewConversationNode';
 import FolderNode from './nodes/FolderNode';
 import KanbanNode from './nodes/KanbanNode';
+import { CommunityAccountNode, BussolaAccountNode } from './nodes/McpAccount';
 
 const nodeTypes = {
     messageNode: MessageNode,
@@ -49,7 +50,9 @@ const nodeTypes = {
     inputDataNode: InputDataNode,
     newConversationNode: NewConversationNode,
     folderNode: FolderNode,
-    kanbanNode: KanbanNode
+    kanbanNode: KanbanNode,
+    communityAccountNode: CommunityAccountNode,
+    bussolaAccountNode: BussolaAccountNode
 };
 
 export default nodeTypes;

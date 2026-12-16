@@ -15,6 +15,8 @@ const FUNNEL_NODES = [
   { id: 'randomizerNode', name: 'Teste A/B (Randomizer)' },
   { id: 'linkFunnelNode', name: 'Conectar Outro Funil' },
   { id: 'httpRequestNode', name: 'Requisição HTTP (Webhook)' },
+  { id: 'communityAccountNode', name: 'Criar conta na Comunidade' },
+  { id: 'bussolaAccountNode', name: 'Criar conta no App da Bússola' },
   { id: 'localSegmentNode', name: 'Segmentação Local (Tag)' },
   { id: 'pixelNode', name: 'Pixel de Conversão (CAPI)' },
   { id: 'crmActionsNode', name: 'Ações de CRM' },
