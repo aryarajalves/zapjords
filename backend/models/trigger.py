@@ -94,6 +94,7 @@ class ScheduledTrigger(Base):
     is_recurring = Column(Boolean, default=False)
     is_stress_test = Column(Boolean, default=False)
     recurring_trigger_id = Column(Integer, ForeignKey("recurring_triggers.id", ondelete="SET NULL"), nullable=True, index=True)
+    ab_test_config = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     
     funnel_snapshot = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
 
@@ -154,6 +155,8 @@ class MessageStatus(Base):
         Index("ix_message_status_trigger_time_id", "trigger_id", "timestamp", "id"),
         # Índice para fila de retentativas automáticas da Meta (3 min)
         Index("ix_message_status_retry_queue", "status", "next_retry_at"),
+        # Índice composto para métricas de Teste A/B por variante
+        Index("ix_message_status_trigger_variant", "trigger_id", "ab_variant"),
     )
     
     id = Column(Integer, primary_key=True, index=True)
@@ -188,6 +191,7 @@ class MessageStatus(Base):
     var5 = Column(String, nullable=True)
     
     template_name = Column(String, nullable=True)
+    ab_variant = Column(String(16), nullable=True, index=True)
     
     memory_webhook_status = Column(String, nullable=True)
     memory_webhook_error = Column(String, nullable=True)
@@ -319,6 +323,10 @@ class WebhookEventMapping(Base):
     # Disparo por E-mail Marketing Integrado ao Webhook
     email_active = Column(Boolean, default=False)
     email_template_id = Column(Integer, ForeignKey("email_templates.id", ondelete="SET NULL"), nullable=True)
+
+    # Teste A/B de Templates com Failover e Proteção Utilidade -> Marketing
+    ab_test_config = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+    abort_on_utility_to_marketing = Column(Boolean, default=True, nullable=False, server_default="true")
     email_funnel_id = Column(Integer, ForeignKey("email_funnels.id", ondelete="SET NULL"), nullable=True)
     email_subject = Column(String, nullable=True)
 
@@ -488,6 +496,8 @@ class RecurringTrigger(Base):
     interaction_filter_days = Column(Integer, nullable=True)
     contact_labels = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     created_filter_days = Column(Integer, nullable=True)
+    ab_test_config = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+    abort_on_utility_to_marketing = Column(Boolean, default=True, nullable=False, server_default="true")
 
     # Configurações de convite automático ({{link_cadastro}} e {{link_bussola}})
     invite_role = Column(String, default="aluno")

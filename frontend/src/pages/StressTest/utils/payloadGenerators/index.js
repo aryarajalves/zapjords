@@ -20,6 +20,12 @@ import {
     generatePagTrustPayload,
     generateZapGroupPayload,
 } from './advancedGenerators';
+import { generateLiveflowPayload } from './liveflowGenerator';
+import {
+    generateBussolaQuizPayload,
+    generateYayFormsPayload,
+    generateFormularioPersonalizadoPayload,
+} from './formsGenerators';
 
 export function generateWebhookPayload(platform, eventType, index) {
     const { name, email, phone } = getFakeContactData(index);
@@ -59,9 +65,26 @@ export function generateWebhookPayload(platform, eventType, index) {
             return generatePagTrustPayload(eventType, index);
         case 'zapgroup':
             return generateZapGroupPayload(index);
+        case 'liveflow':
+        case 'live_flow':
+        case 'webinario_liveflow':
+            return generateLiveflowPayload(eventType, index);
+        case 'bussola_quiz':
+        case 'quiz_bussola':
+        case 'landing_page_bussola_quiz':
+            return generateBussolaQuizPayload(eventType, index);
+        case 'yayforms':
+            return generateYayFormsPayload(eventType, index);
+        case 'formulario_personalizado':
+            return generateFormularioPersonalizadoPayload(eventType, index);
         default:
+            // Campos planos (name/email/phone) são lidos pelos parsers genéricos,
+            // Bússola Quiz e Formulário Personalizado; "contact" mantém compatibilidade.
             return {
                 event: eventType,
+                name,
+                email,
+                phone,
                 contact: { name, email, phone },
                 product: { name: 'Produto Scale Test' },
                 timestamp: new Date().toISOString()

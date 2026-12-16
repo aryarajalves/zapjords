@@ -53,6 +53,8 @@ export const useTriggerHistory = (refreshKey, initialTriggerType = 'bulk') => {
         totalPages, setTotalPages,
         totalItems, setTotalItems,
         showOnlyPinned, setShowOnlyPinned,
+        showOnlyAbTest, setShowOnlyAbTest,
+        showOnlyTemplateAborted, setShowOnlyTemplateAborted,
         selectedFolderId, setSelectedFolderId,
         sortBy, setSortBy,
         selectedIds, setSelectedIds
@@ -74,6 +76,8 @@ export const useTriggerHistory = (refreshKey, initialTriggerType = 'bulk') => {
             if (filterStatus && filterStatus !== 'all') url += `&status=${filterStatus}`;
             if (showTechnical) url += `&show_technical=true`;
             if (showOnlyPinned) url += `&pinned_only=true`;
+            if (showOnlyAbTest) url += `&ab_test_only=true`;
+            if (showOnlyTemplateAborted) url += `&template_aborted_only=true`;
             if (selectedFolderId) url += `&folder_id=${selectedFolderId}`;
             if (sortBy && sortBy !== 'recent') url += `&sort_by=${sortBy}`;
 
@@ -138,6 +142,8 @@ export const useTriggerHistory = (refreshKey, initialTriggerType = 'bulk') => {
         customEnd,
         showTechnical,
         showOnlyPinned,
+        showOnlyAbTest,
+        showOnlyTemplateAborted,
         selectedFolderId,
         sortBy,
         refreshKey
@@ -260,6 +266,8 @@ export const useTriggerHistory = (refreshKey, initialTriggerType = 'bulk') => {
         triggerType, setTriggerType, customStart, setCustomStart, customEnd, setCustomEnd,
         showTechnical, setShowTechnical, itemsPerPage, setItemsPerPage, page, setPage,
         showOnlyPinned, setShowOnlyPinned,
+        showOnlyAbTest, setShowOnlyAbTest,
+        showOnlyTemplateAborted, setShowOnlyTemplateAborted,
         selectedFolderId, setSelectedFolderId,
         folders, loadingFolders, fetchFolders, createFolder, updateFolder, deleteFolder,
         moveTriggerToFolder, bulkMoveToFolder,

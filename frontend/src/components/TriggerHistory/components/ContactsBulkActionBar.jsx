@@ -55,19 +55,8 @@ export default function ContactsBulkActionBar({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        {/* Linha 1: Etiqueta Chat + Etiquetar + Disparar */}
+        {/* Linha 1: Etiquetar (cadastro único: contato + conversa) + Disparar */}
         <div className="flex gap-2">
-          <button
-            onClick={() => setIsChatwootLabelModalOpen(true)}
-            disabled={chatwootLabeling || loadingAllTarget}
-            className="flex-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-black uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-1.5 shadow-md shadow-indigo-950/20 disabled:opacity-50 cursor-pointer"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
-              <line x1="7" y1="7" x2="7.01" y2="7"/>
-            </svg>
-            {selectedPhones.length > 0 ? `Etiqueta Chat (${selectedPhones.length})` : `Etiqueta Chat (${totalCount})`}
-          </button>
           <button
             onClick={handleOpenTagModal}
             disabled={taggingAll || loadingAllTarget}

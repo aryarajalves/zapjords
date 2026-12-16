@@ -40,6 +40,15 @@ export const useBulkSender = (onViewChange, onSuccess) => {
     const [isTemplateDropdownOpen, setIsTemplateDropdownOpen] = useState(false);
     const [templateParams, setTemplateParams] = useState({});
 
+    // Teste A/B com Failover Automático (2 a 4 variantes)
+    const [abTestEnabled, setAbTestEnabled] = useState(false);
+    const [abVariants, setAbVariants] = useState([
+        { key: 'A', template_name: '', language: 'pt_BR', weight: 50 },
+        { key: 'B', template_name: '', language: 'pt_BR', weight: 50 },
+    ]);
+    // Proteção Utilidade -> Marketing (ligado por padrão para templates UTILITY)
+    const [abortOnUtilityToMarketing, setAbortOnUtilityToMarketing] = useState(true);
+
     // Automation (Private Notes)
     const [sendPrivateMessage, setSendPrivateMessage] = useState(false);
     const [privateMessageText, setPrivateMessageText] = useState("");
@@ -127,6 +136,11 @@ export const useBulkSender = (onViewChange, onSuccess) => {
                 setSelectedTemplate("");
                 setTemplateSearch("");
                 setTemplateParams({});
+                setAbTestEnabled(false);
+                setAbVariants([
+                    { key: 'A', template_name: '', language: 'pt_BR', weight: 50 },
+                    { key: 'B', template_name: '', language: 'pt_BR', weight: 50 },
+                ]);
                 setSendPrivateMessage(false);
                 setPrivateMessageText("");
                 setSelectedChatwootLabels([]);
@@ -173,6 +187,11 @@ export const useBulkSender = (onViewChange, onSuccess) => {
         setStep(1);
         setSelectedTemplate("");
         setTemplateParams({});
+        setAbTestEnabled(false);
+        setAbVariants([
+            { key: 'A', template_name: '', language: 'pt_BR', weight: 50 },
+            { key: 'B', template_name: '', language: 'pt_BR', weight: 50 },
+        ]);
         setSendPrivateMessage(false);
         setPrivateMessageText("");
         setSelectedChatwootLabels([]);
@@ -197,6 +216,9 @@ export const useBulkSender = (onViewChange, onSuccess) => {
             templates,
             selectedTemplate,
             templateParams,
+            abTestEnabled,
+            abVariants,
+            abortOnUtilityToMarketing,
             selectionMetadata,
             exclusionList,
             configuredExclusionTags,
@@ -237,6 +259,8 @@ export const useBulkSender = (onViewChange, onSuccess) => {
         funnels, isLoadingFunnels,
         selectedTemplate, setSelectedTemplate, templateSearch, setTemplateSearch,
         isTemplateDropdownOpen, setIsTemplateDropdownOpen, templateParams, setTemplateParams,
+        abTestEnabled, setAbTestEnabled, abVariants, setAbVariants,
+        abortOnUtilityToMarketing, setAbortOnUtilityToMarketing,
         buttonActions, setButtonActions,
         isFollowupEnabled, setIsFollowupEnabled,
         followups, setFollowups,

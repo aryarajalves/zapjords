@@ -2,7 +2,7 @@ import {
     FiMessageSquare, FiMic, FiImage, FiClock, FiCpu, 
     FiShuffle, FiTag, FiCalendar, FiGlobe, FiUser,
     FiFileText, FiLink, FiGift, FiTarget, FiSliders,
-    FiZap, FiActivity, FiDatabase
+    FiZap, FiActivity, FiDatabase, FiUserPlus
 } from 'react-icons/fi';
 
 export const getNodeConfig = (type, data) => {
@@ -45,6 +45,10 @@ export const getNodeConfig = (type, data) => {
         case 'businessHoursNode':
         case 'business_hours':
             return { icon: FiClock, color: 'text-indigo-500', bgColor: 'bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200/50 dark:border-indigo-800/30', title: 'Horário Comercial' };
+        case 'communityAccountNode':
+            return { icon: FiUserPlus, color: 'text-violet-500', bgColor: 'bg-violet-50 dark:bg-violet-950/30 border-violet-200/50 dark:border-violet-800/30', title: 'Criar conta na Comunidade' };
+        case 'bussolaAccountNode':
+            return { icon: FiUserPlus, color: 'text-violet-500', bgColor: 'bg-violet-50 dark:bg-violet-950/30 border-violet-200/50 dark:border-violet-800/30', title: 'Criar conta no App da Bússola' };
         case 'httpRequestNode':
         case 'http_request':
             return { icon: FiGlobe, color: 'text-emerald-500', bgColor: 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200/50 dark:border-emerald-800/30', title: 'Requisição HTTP' };
@@ -124,6 +128,7 @@ const TYPE_DISPLAY_NAMES = {
     randomizer: 'Divisor A/B', randomizerNode: 'Divisor A/B',
     labelNode: 'Adicionar Etiqueta', chatwoot_label: 'Adicionar Etiqueta',
     httpRequestNode: 'Requisição HTTP', http_request: 'Requisição HTTP',
+    communityAccountNode: 'Criar conta na Comunidade', bussolaAccountNode: 'Criar conta no App da Bússola',
     businessHoursNode: 'Horário Comercial', business_hours: 'Horário Comercial',
     updateContactNode: 'Atualizar Contato', update_contact: 'Atualizar Contato',
     templateNode: 'Template WhatsApp', template: 'Template WhatsApp',

@@ -13,6 +13,8 @@ export function useTriggerHistoryFilters(initialTriggerType = 'bulk') {
     const [totalPages, setTotalPages] = useState(1);
     const [totalItems, setTotalItems] = useState(0);
     const [showOnlyPinned, setShowOnlyPinned] = useState(false);
+    const [showOnlyAbTest, setShowOnlyAbTest] = useState(false);
+    const [showOnlyTemplateAborted, setShowOnlyTemplateAborted] = useState(false);
     const [selectedFolderId, setSelectedFolderId] = useState(null);
     const [sortBy, setSortBy] = useState('recent'); // 'recent' ou 'largest'
     const [selectedIds, setSelectedIds] = useState([]);
@@ -30,6 +32,8 @@ export function useTriggerHistoryFilters(initialTriggerType = 'bulk') {
         totalPages, setTotalPages,
         totalItems, setTotalItems,
         showOnlyPinned, setShowOnlyPinned,
+        showOnlyAbTest, setShowOnlyAbTest,
+        showOnlyTemplateAborted, setShowOnlyTemplateAborted,
         selectedFolderId, setSelectedFolderId,
         sortBy, setSortBy,
         selectedIds, setSelectedIds

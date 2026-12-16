@@ -171,7 +171,7 @@ export default function SearchableFunnelSelect({
                     </div>
 
                     {/* Dropdown com Lista de Funis */}
-                    <div className="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-white/10 bg-slate-900 shadow-2xl z-50 p-1.5 space-y-1">
+                    <div className="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto overflow-x-hidden rounded-xl border border-white/10 bg-slate-900 shadow-2xl z-50 p-1.5 space-y-1">
                         {/* Opção Vazia / Limpar */}
                         <button
                             type="button"
@@ -180,7 +180,7 @@ export default function SearchableFunnelSelect({
                                 !value ? 'bg-violet-500/10 text-violet-300 font-bold border border-violet-500/20' : 'text-slate-400 hover:bg-white/5 hover:text-white italic'
                             }`}
                         >
-                            <span>-- {emptyLabel} --</span>
+                            <span className="truncate min-w-0">-- {emptyLabel} --</span>
                             {!value && <FiCheck className="text-violet-400" size={13} />}
                         </button>
 
@@ -199,15 +199,15 @@ export default function SearchableFunnelSelect({
                                                 key={f.id}
                                                 type="button"
                                                 onClick={() => handleSelect(f.id)}
-                                                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition ${
+                                                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 min-w-0 transition ${
                                                     isSelected
                                                         ? 'bg-amber-500/20 text-white font-black border border-amber-500/30'
                                                         : 'hover:bg-amber-500/10 text-slate-200'
                                                 }`}
                                             >
-                                                <div className="flex items-center gap-2 truncate min-w-0">
+                                                <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                                                     <span className="text-amber-400 shrink-0">📌</span>
-                                                    <span className="font-bold truncate">{f.name}</span>
+                                                    <span className="font-bold truncate" title={f.name}>{f.name}</span>
                                                     {f.tag && (
                                                         <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0 font-bold">
                                                             {f.tag}
@@ -237,15 +237,15 @@ export default function SearchableFunnelSelect({
                                             key={f.id}
                                             type="button"
                                             onClick={() => handleSelect(f.id)}
-                                            className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition ${
+                                            className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 min-w-0 transition ${
                                                 isSelected
                                                     ? 'bg-violet-500/20 text-white font-bold border border-violet-500/30'
                                                     : 'hover:bg-white/5 text-slate-300'
                                             }`}
                                         >
-                                            <div className="flex items-center gap-2 truncate min-w-0">
+                                            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                                                 <FiZap className="shrink-0 text-slate-500" size={12} />
-                                                <span className="truncate">{f.name}</span>
+                                                <span className="truncate" title={f.name}>{f.name}</span>
                                                 {f.tag && (
                                                     <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-slate-400 border border-white/10 shrink-0">
                                                         {f.tag}

@@ -2,7 +2,7 @@ import { toast } from 'react-hot-toast';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { API_URL } from '../../../../config';
 import { buildComponentsPayload, buildDeduplicatedPayloadContacts } from '../../utils/payloadBuilder';
-import { extractTemplateVariables } from './templateUtils';
+import { extractTemplateVariables, extractAbCombinedVariables } from './templateUtils';
 
 export const executeBulkSend = async ({
     activeClient,
@@ -11,6 +11,9 @@ export const executeBulkSend = async ({
     templates,
     selectedTemplate,
     templateParams,
+    abTestEnabled,
+    abVariants,
+    abortOnUtilityToMarketing,
     selectionMetadata,
     exclusionList,
     configuredExclusionTags,
@@ -65,8 +68,10 @@ export const executeBulkSend = async ({
     const selectedTemplateObj = templates.find(t => t.name === selectedTemplate);
     if (!selectedTemplateObj) return toast.error("Selecione um template");
 
-    // Validação de variáveis obrigatórias do template
-    const reqVars = extractTemplateVariables(selectedTemplateObj);
+    // Validação de variáveis obrigatórias do template (ou união de todas as variantes no Teste A/B)
+    const reqVars = abTestEnabled
+        ? extractAbCombinedVariables(abVariants, templates)
+        : extractTemplateVariables(selectedTemplateObj);
 
     // Adiciona variáveis de botões com URL dinâmica
     const buttonsComp = selectedTemplateObj.components?.find(c => c.type === 'BUTTONS');
@@ -153,6 +158,38 @@ export const executeBulkSend = async ({
     try {
         const vFilters = selectionMetadata?.variableFilters || {};
 
+        let abTestConfigPayload = null;
+        if (abTestEnabled) {
+            const validAbVariants = (abVariants || [])
+                .filter((v) => v && v.template_name)
+                .slice(0, 4)
+                .map((v, idx) => {
+                    const tplObj = templates.find((t) => t.name === v.template_name);
+                    const variantParams = { ...effectiveGlobalParams, ...(v.params || {}) };
+                    return {
+                        key: v.key || ['A', 'B', 'C', 'D'][idx],
+                        template_name: v.template_name,
+                        language: v.language || tplObj?.language || 'pt_BR',
+                        category: tplObj?.category || 'MARKETING',
+                        weight: Number(v.weight) || 0,
+                        components: tplObj ? buildComponentsPayload(tplObj, variantParams) : [],
+                    };
+                });
+            if (validAbVariants.length < 2) {
+                setIsSending(false);
+                return toast.error("O Teste A/B exige pelo menos 2 templates selecionados.");
+            }
+            const uniqueAbNames = new Set(validAbVariants.map((v) => v.template_name.toLowerCase()));
+            if (uniqueAbNames.size !== validAbVariants.length) {
+                setIsSending(false);
+                return toast.error("Não é permitido repetir o mesmo template em variantes diferentes do Teste A/B.");
+            }
+            abTestConfigPayload = {
+                enabled: true,
+                variants: validAbVariants,
+            };
+        }
+
         const payload = {
             contacts_list: buildDeduplicatedPayloadContacts(finalContacts, selectedTemplateObj, templateParams, vFilters),
             exclusion_list: [...new Set([...exclusionList, ...(selectionMetadata?.tagExclusions || [])])],
@@ -165,8 +202,11 @@ export const executeBulkSend = async ({
             chatwoot_label: selectedChatwootLabels,
             contact_labels: (selectedContactLabels || []).map(l => typeof l === 'object' ? l.value : l).filter(Boolean),
             template_name: selectedTemplate,
+            template_category: selectedTemplateObj.category || 'MARKETING',
             language: selectedTemplateObj.language || 'pt_BR',
             components: buildComponentsPayload(selectedTemplateObj, effectiveGlobalParams),
+            ab_test_config: abTestConfigPayload,
+            abort_on_utility_to_marketing: Boolean(abortOnUtilityToMarketing),
             private_message: sendPrivateMessage ? privateMessageText : null,
             private_message_delay: privateMessageDelayUnit === 'minutes' ? privateMessageDelay * 60 : privateMessageDelay,
             private_message_concurrency: privateMessageConcurrency,

@@ -18,6 +18,15 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
   const [blockFunnelId, setBlockFunnelId] = useState('');
   const [selectedErrors, setSelectedErrors] = useState(loadInitialSelectedErrors);
 
+  // Teste A/B com Failover no Teste de Escala
+  const [abTestEnabled, setAbTestEnabled] = useState(false);
+  const [abVariants, setAbVariants] = useState([
+    { key: 'A', template_name: 'template_a', weight: 50 },
+    { key: 'B', template_name: 'template_b', weight: 50 },
+  ]);
+  const [abSimulateBlockMode, setAbSimulateBlockMode] = useState('none');
+  const [abSimulateBlockAfter, setAbSimulateBlockAfter] = useState(5);
+
   // List of funnels
   const [funnels, setFunnels] = useState([]);
   const [loadingFunnels, setLoadingFunnels] = useState(false);
@@ -69,9 +78,50 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
       toast.error("Por favor, selecione um funil para testar.");
       return;
     }
-    if (testType === 'template' && !templateName.trim()) {
+    if (testType === 'template' && !abTestEnabled && !templateName.trim()) {
       toast.error("Por favor, informe o nome do template.");
       return;
+    }
+
+    let abTestConfigPayload = null;
+    let abSimulateBlockPayload = null;
+    let abSimulateUtilityPayload = null;
+    if (testType === 'template' && abTestEnabled) {
+      const cleaned = (abVariants || [])
+        .map((v, idx) => ({
+          key: v.key || ['A', 'B', 'C', 'D'][idx],
+          template_name: String(v.template_name || '').trim(),
+          language: 'pt_BR',
+          category: String(pricingCategory || 'UTILITY').toUpperCase(),
+          weight: Number(v.weight) || 0,
+        }))
+        .filter((v) => v.template_name);
+
+      if (cleaned.length < 2) {
+        toast.error("O Teste A/B exige pelo menos 2 templates preenchidos.");
+        return;
+      }
+      const uniqueNames = new Set(cleaned.map((v) => v.template_name.toLowerCase()));
+      if (uniqueNames.size !== cleaned.length) {
+        toast.error("Não é permitido repetir o mesmo template em variantes diferentes.");
+        return;
+      }
+      abTestConfigPayload = { enabled: true, variants: cleaned };
+
+      if (abSimulateBlockMode && abSimulateBlockMode !== 'none') {
+        const afterSent = parseInt(abSimulateBlockAfter) || 0;
+        if (abSimulateBlockMode === 'all') {
+          abSimulateBlockPayload = { mode: 'all', after_sent: afterSent };
+        } else if (abSimulateBlockMode === 'variant_A') {
+          abSimulateBlockPayload = { mode: 'variant', variant: 'A', after_sent: afterSent };
+        } else if (abSimulateBlockMode === 'variants_AB') {
+          abSimulateBlockPayload = { mode: 'variants', variants: ['A', 'B'], after_sent: afterSent };
+        } else if (abSimulateBlockMode === 'utility_to_marketing_A') {
+          abSimulateUtilityPayload = { mode: 'variant', variant: 'A', after_sent: afterSent };
+        } else if (abSimulateBlockMode === 'utility_to_marketing_all') {
+          abSimulateUtilityPayload = { mode: 'all', after_sent: afterSent };
+        }
+      }
     }
 
     monitoring.setIsSubmitting(true);
@@ -79,7 +129,7 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
     try {
       const payload = {
         funnel_id: testType === 'funnel' ? parseInt(funnelId) : null,
-        template_name: testType === 'template' ? templateName : null,
+        template_name: testType === 'template' ? (abTestConfigPayload ? abTestConfigPayload.variants[0].template_name : templateName) : null,
         number_of_contacts: parseInt(numberOfContacts),
         delay_seconds: parseInt(delaySeconds),
         concurrency_limit: parseInt(concurrencyLimit),
@@ -87,7 +137,11 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
         phone_region: phoneRegion,
         interaction_funnel_id: (testType === 'template' && interactionFunnelId) ? parseInt(interactionFunnelId) : null,
         block_funnel_id: (testType === 'template' && blockFunnelId) ? parseInt(blockFunnelId) : null,
-        simulated_error_reasons: selectedErrors
+        simulated_error_reasons: selectedErrors,
+        ab_test_config: abTestConfigPayload,
+        ab_simulate_block: abSimulateBlockPayload,
+        ab_simulate_utility_to_marketing: abSimulateUtilityPayload,
+        abort_on_utility_to_marketing: Boolean(abSimulateUtilityPayload || String(pricingCategory || '').toLowerCase() === 'utility'),
       };
 
       const res = await fetchWithAuth(`${API_URL}/stress-test`, {
@@ -139,6 +193,14 @@ export function useStressScaleForm(activeClient, monitoring, onStartSuccess) {
     ALL_ERRORS,
     funnels,
     loadingFunnels,
+    abTestEnabled,
+    setAbTestEnabled,
+    abVariants,
+    setAbVariants,
+    abSimulateBlockMode,
+    setAbSimulateBlockMode,
+    abSimulateBlockAfter,
+    setAbSimulateBlockAfter,
     handleStartTest
   };
 }

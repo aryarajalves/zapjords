@@ -94,7 +94,7 @@ export const useContactsModalLogic = ({
                 const params = new URLSearchParams();
                 if (contactsFilter !== 'all') params.append('status_filter', contactsFilter);
                 if (contactsTypeFilter !== 'all') params.append('message_type', contactsTypeFilter);
-                if ((contactsFilter === 'failed' || contactsFilter === 'blocked') && contactsErrorFilter !== 'all') {
+                if (['failed', 'blocked', 'retrying', 'remaining'].includes(contactsFilter) && contactsErrorFilter !== 'all') {
                     params.append('failure_reason', contactsErrorFilter);
                 }
                 if (contactsSearchPhone) params.append('search_phone', contactsSearchPhone);

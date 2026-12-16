@@ -80,9 +80,14 @@ export function useStressWebhookTest(activeClient, testType) {
         );
 
     const total = eventQueue.length;
+    // Offset por execução: cada rodada usa telefones novos, evitando que a trava de
+    // duplicidade/24h descarte os leads de uma rodada anterior.
+    const runOffset = Math.floor(Math.random() * 900) * 10000;
+    // Marco de início (com margem de relógio) para o relatório A/B buscar só os disparos desta rodada
+    const startedAt = new Date(Date.now() - 5000).toISOString();
     webhookAbortRef.current = false;
     setIsWebhookRunning(true);
-    setWebhookTestResults({ sent: 0, success: 0, failed: 0, total, log: [] });
+    setWebhookTestResults({ sent: 0, success: 0, failed: 0, total, log: [], startedAt, integrationId: integration.id });
 
     let sent = 0;
     let success = 0;
@@ -96,7 +101,7 @@ export function useStressWebhookTest(activeClient, testType) {
       const batchPromises = [];
       for (let j = i; j < Math.min(i + BATCH, total); j++) {
         const chosenEvent = eventQueue[j];
-        const payload = generateWebhookPayload(platform, chosenEvent, j);
+        const payload = generateWebhookPayload(platform, chosenEvent, runOffset + j);
         payload._zapvoice_stress_test = true;
         batchPromises.push(
           fetch(webhookUrl, {
@@ -123,7 +128,7 @@ export function useStressWebhookTest(activeClient, testType) {
       }
 
       await Promise.all(batchPromises);
-      setWebhookTestResults({ sent, success, failed, total, log: [...log] });
+      setWebhookTestResults({ sent, success, failed, total, log: [...log], startedAt, integrationId: integration.id });
 
       if (webhookDelayMs > 0 && i + BATCH < total) {
         await new Promise(r => setTimeout(r, webhookDelayMs));

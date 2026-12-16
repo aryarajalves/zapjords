@@ -3,6 +3,7 @@ from .management import router as management_router
 from .actions import router as actions_router
 from .bulk import router as bulk_router
 from .details import router as details_router
+from .ab_stats import router as ab_stats_router
 from .stress_test import router as stress_test_router
 from .folders import router as folders_router
 
@@ -21,6 +22,7 @@ router.include_router(actions_router, prefix="/triggers", tags=["Triggers Action
 
 # Detalhes e Mensagens (/triggers/{id}/...)
 router.include_router(details_router, prefix="/triggers", tags=["Triggers Details"])
+router.include_router(ab_stats_router, prefix="/triggers", tags=["Triggers A/B Stats"])
 
 # Disparos em Massa (Rotas variadas: /trigger-bulk, /bulk-send, /funnels)
 # Estas rotas mantêm seus caminhos originais para compatibilidade com o frontend

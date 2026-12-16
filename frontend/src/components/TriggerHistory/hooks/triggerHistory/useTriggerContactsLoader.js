@@ -83,7 +83,7 @@ export function useTriggerContactsLoader({
 
             if (contactsFilter !== 'all') params.append('status_filter', contactsFilter);
             if (contactsTypeFilter !== 'all') params.append('message_type', contactsTypeFilter);
-            if ((contactsFilter === 'failed' || contactsFilter === 'blocked') && contactsErrorFilter !== 'all') {
+            if (['failed', 'blocked', 'retrying', 'remaining'].includes(contactsFilter) && contactsErrorFilter !== 'all') {
                 params.append('failure_reason', contactsErrorFilter);
             }
             if (contactsSearchPhone) params.append('search_phone', contactsSearchPhone);
@@ -103,7 +103,8 @@ export function useTriggerContactsLoader({
                     ...prev,
                     contacts: data.items || [],
                     counts: data.counts || {},
-                    failureReasons: data.failure_reasons || []
+                    failureReasons: data.failure_reasons || [],
+                    failureReasonCounts: data.failure_reason_counts || {}
                 }));
 
                 const phones = (data.items || []).map(i => i.phone_number || i.phone).filter(Boolean);

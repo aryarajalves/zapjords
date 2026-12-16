@@ -6,6 +6,8 @@ import random
 import models
 from core.deps import get_current_user, get_db, get_validated_client_id
 from rabbitmq_client import rabbitmq
+from services.bulk_ab_test import normalize_ab_test_config
+from services.bulk_utility_guard import build_utility_guard_config
 
 # ─── Dados para geração aleatória de contatos ────────────────────────────────
 _FIRST_NAMES = [
@@ -79,6 +81,14 @@ async def start_stress_test(
     interaction_funnel_id = payload.get("interaction_funnel_id")
     block_funnel_id = payload.get("block_funnel_id")
 
+    try:
+        ab_test_config = normalize_ab_test_config(payload.get("ab_test_config"))
+    except ValueError as e_ab:
+        raise HTTPException(status_code=400, detail=str(e_ab))
+
+    if ab_test_config and not template_name:
+        template_name = ab_test_config["variants"][0]["template_name"]
+
     cost_per_unit = 0.35 if pricing_category == "marketing" else 0.07
 
     if not funnel_id and not template_name:
@@ -131,6 +141,36 @@ async def start_stress_test(
     processed_data = {}
     if simulated_error_reasons and isinstance(simulated_error_reasons, list):
         processed_data["simulated_error_reasons"] = simulated_error_reasons
+    ab_simulate_block = payload.get("ab_simulate_block")
+    if isinstance(ab_simulate_block, dict) and ab_simulate_block.get("mode") not in (None, "", "none"):
+        processed_data["ab_simulate_block"] = ab_simulate_block
+
+    utility_guard = build_utility_guard_config(
+        enabled=bool(payload.get("abort_on_utility_to_marketing")),
+        template_name=template_name,
+        template_category=pricing_category,
+        ab_config=ab_test_config,
+        db=db,
+        client_id=x_client_id,
+    )
+    if utility_guard:
+        processed_data["utility_guard"] = utility_guard
+
+    ab_sim_utility = payload.get("ab_simulate_utility_to_marketing")
+    if isinstance(ab_sim_utility, dict) and ab_sim_utility.get("mode") not in (None, "", "none"):
+        processed_data["ab_simulate_utility_to_marketing"] = ab_sim_utility
+        if "utility_guard" not in processed_data:
+            # Garante guarda ativa no simulador mesmo que o template fictício não esteja no cache
+            sim_guarded = (
+                [v["template_name"] for v in ab_test_config["variants"]]
+                if ab_test_config
+                else ([template_name] if template_name else [])
+            )
+            processed_data["utility_guard"] = {
+                "enabled": True,
+                "guarded_templates": sim_guarded,
+                "tripped_templates": {},
+            }
 
     # Criar trigger no banco
     trigger = models.ScheduledTrigger(
@@ -149,6 +189,7 @@ async def start_stress_test(
         product_name="SCALE_TEST",
         cost_per_unit=cost_per_unit,
         processed_data=processed_data,
+        ab_test_config=ab_test_config,
         interaction_funnel_id=interaction_funnel_id,
         block_funnel_id=block_funnel_id
     )

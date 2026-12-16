@@ -3,6 +3,7 @@ import {
   FiActivity, FiClock, FiSettings, FiSlash, FiCheckCircle, FiXCircle, FiAlertCircle, FiZap
 } from 'react-icons/fi';
 import CountdownBadge from './CountdownBadge';
+import StressAbReportPanel from './StressAbReportPanel';
 
 export default function StressTestMonitorPanel({
   testType,
@@ -174,6 +175,12 @@ export default function StressTestMonitorPanel({
                   />
                 </div>
               </div>
+
+              <StressAbReportPanel
+                integrationId={webhookTestResults.integrationId}
+                startedAt={webhookTestResults.startedAt}
+                isRunning={isWebhookRunning}
+              />
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between">

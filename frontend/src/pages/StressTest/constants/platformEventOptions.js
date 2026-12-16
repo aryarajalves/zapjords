@@ -231,5 +231,15 @@ export const PLATFORM_EVENT_OPTIONS = {
     formulario_personalizado: [
         { value: 'formulario', label: 'Formulário (Envio)' },
         { value: 'form_submission', label: 'Envio de Formulário' },
+        { value: 'booking_reminder_morning', label: 'Lembrete Reunião (Manhã)' },
+        { value: 'booking_reminder_before_meeting', label: 'Lembrete Reunião (Antes)' },
+    ],
+    liveflow: [
+        { value: 'lead_registered', label: 'Novo Inscrito (LiveFlow)' },
+        { value: 'saw_offer', label: 'Viu a Oferta (LiveFlow)' },
+        { value: 'clicked_offer', label: 'Clicou na Oferta (LiveFlow)' },
+        { value: 'clicked_whatsapp', label: 'Clicou no WhatsApp (LiveFlow)' },
+        { value: 'watched_end', label: 'Assistiu até o Final (LiveFlow)' },
+        { value: 'sent_chat_message', label: 'Enviou Mensagem no Chat (LiveFlow)' },
     ],
 };

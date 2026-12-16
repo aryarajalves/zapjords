@@ -52,6 +52,8 @@ class WebhookEventMappingBase(BaseModel):
     contact_save_fields: Optional[List[str]] = Field(None, description="Campos a salvar no contato (None = padrão)")
     button_actions: Optional[Dict[str, Any]] = Field(None, description="Ações de botões do template")
     feedback_filter: Optional[str] = Field(None, description="Filtro de avaliação/estrelas (ex: 5, 4, 3, 2, 1, skipped, all)")
+    ab_test_config: Optional[Dict[str, Any]] = Field(None, description="Configuração de Teste A/B de templates com failover automático")
+    abort_on_utility_to_marketing: Optional[bool] = Field(True, description="Proteção Utilidade -> Marketing")
     
     # Criação Automática de Acesso / Convite na Plataforma
     auto_create_invite: Optional[bool] = Field(False, description="Ativar geração automática de convite na plataforma")

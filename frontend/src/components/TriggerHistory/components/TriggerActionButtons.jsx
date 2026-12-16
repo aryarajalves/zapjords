@@ -37,7 +37,8 @@ export default function TriggerActionButtons({
     hasRemainingContacts;
 
   return (
-    <td className="py-4 pl-2 pr-6 text-right flex items-center justify-end gap-1.5">
+    <td className="py-4 pl-2 pr-4 text-right align-middle">
+      <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-[110px]">
       {/* 0. VISUALIZAR FLUXO */}
       {isPipelineSupported && (
         <button 
@@ -187,6 +188,7 @@ export default function TriggerActionButtons({
           </button>
         </TriggerTableTip>
       )}
+      </div>
     </td>
   );
 }

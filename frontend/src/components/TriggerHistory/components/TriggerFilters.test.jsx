@@ -50,4 +50,24 @@ describe('TriggerFilters Component', () => {
     fireEvent.click(funnelsBtn);
     expect(onNavigateToFunnels).toHaveBeenCalledTimes(1);
   });
+
+  it('deve renderizar e acionar os filtros de Teste A/B e Template Abortado', () => {
+    const setShowOnlyAbTest = vi.fn();
+    const setShowOnlyTemplateAborted = vi.fn();
+    render(
+      <TriggerFilters
+        {...defaultProps}
+        showOnlyAbTest={false}
+        setShowOnlyAbTest={setShowOnlyAbTest}
+        showOnlyTemplateAborted={false}
+        setShowOnlyTemplateAborted={setShowOnlyTemplateAborted}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('filter-ab-test-only-btn'));
+    expect(setShowOnlyAbTest).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('filter-template-aborted-only-btn'));
+    expect(setShowOnlyTemplateAborted).toHaveBeenCalledTimes(1);
+  });
 });

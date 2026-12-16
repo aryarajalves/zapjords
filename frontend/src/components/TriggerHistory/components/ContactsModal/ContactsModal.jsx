@@ -111,6 +111,7 @@ const ContactsModal = ({
           setContactsTypeFilter={setContactsTypeFilter}
           contactsFilter={contactsFilter}
           failureReasons={contactsModal.failureReasons || []}
+          failureReasonCounts={contactsModal.failureReasonCounts || {}}
           contactsErrorFilter={contactsErrorFilter}
           setContactsErrorFilter={setContactsErrorFilter}
           onClose={handleClose}

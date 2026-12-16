@@ -403,6 +403,32 @@ describe('ContactsModal', () => {
     expect(document.getElementById('contacts-error-filter')).not.toBeInTheDocument();
   });
 
+  it('exibe o dropdown de tipo de erro no painel Em Retentativa com a contagem de cada erro', () => {
+    const props = {
+      ...defaultProps,
+      contactsFilter: 'retrying',
+      contactsModal: {
+        ...defaultProps.contactsModal,
+        failureReasons: ['(#131000) Algo deu errado', '(#131016) Serviço indisponível'],
+        failureReasonCounts: { '(#131000) Algo deu errado': 20, '(#131016) Serviço indisponível': 2 }
+      },
+      contactsErrorFilter: 'all',
+      setContactsErrorFilter: vi.fn(),
+    };
+    render(<ContactsModal {...props} />);
+    const select = document.getElementById('contacts-error-filter');
+    expect(select).toBeInTheDocument();
+    const labels = Array.from(select.options).map(o => o.textContent.trim());
+    expect(labels).toEqual([
+      '🔁 Todos os Erros',
+      '(#131000) Algo deu errado (20)',
+      '(#131016) Serviço indisponível (2)'
+    ]);
+
+    fireEvent.change(select, { target: { value: '(#131000) Algo deu errado' } });
+    expect(props.setContactsErrorFilter).toHaveBeenCalledWith('(#131000) Algo deu errado');
+  });
+
   it('exibe o botão Bloquear apenas na listagem de falhas', async () => {
     const propsComFalhas = {
       ...defaultProps,

@@ -36,6 +36,14 @@ export default function StressTestConfigForm({
   setInteractionFunnelId,
   blockFunnelId,
   setBlockFunnelId,
+  abTestEnabled,
+  setAbTestEnabled,
+  abVariants,
+  setAbVariants,
+  abSimulateBlockMode,
+  setAbSimulateBlockMode,
+  abSimulateBlockAfter,
+  setAbSimulateBlockAfter,
   funnels,
   loadingFunnels,
   isRunning,
@@ -128,6 +136,14 @@ export default function StressTestConfigForm({
             setInteractionFunnelId={setInteractionFunnelId}
             blockFunnelId={blockFunnelId}
             setBlockFunnelId={setBlockFunnelId}
+            abTestEnabled={abTestEnabled}
+            setAbTestEnabled={setAbTestEnabled}
+            abVariants={abVariants}
+            setAbVariants={setAbVariants}
+            abSimulateBlockMode={abSimulateBlockMode}
+            setAbSimulateBlockMode={setAbSimulateBlockMode}
+            abSimulateBlockAfter={abSimulateBlockAfter}
+            setAbSimulateBlockAfter={setAbSimulateBlockAfter}
             funnels={funnels}
             loadingFunnels={loadingFunnels}
           />

@@ -108,4 +108,41 @@ describe('TemplateSelectionSection', () => {
       expect(setIsTemplateDropdownOpen).toHaveBeenCalled();
     }
   });
+  it('mostra o botão de detalhes no template selecionado e abre o pop-up com variáveis', () => {
+    const setOpen = vi.fn();
+    render(<TemplateSelectionSection {...defaultProps} setIsTemplateDropdownOpen={setOpen} />);
+
+    const btn = screen.getByTestId('template-details-btn');
+    expect(btn.textContent).toBe('1 detalhe');
+    fireEvent.click(btn);
+
+    // Não deve abrir o dropdown ao clicar no botão de detalhes
+    expect(setOpen).not.toHaveBeenCalled();
+    const modal = screen.getByTestId('template-details-modal');
+    expect(modal.textContent).toContain('Template selecionado');
+    expect(screen.getByTestId('template-details-vars').textContent).toBe('{{1}}');
+  });
+
+  it('mostra selo resumido de variáveis e ícone de mídia nas opções da lista', () => {
+    const templates = [
+      ...mockTemplates,
+      {
+        name: 'promo_imagem',
+        category: 'MARKETING',
+        status: 'APPROVED',
+        components: [
+          { type: 'HEADER', format: 'IMAGE' },
+          { type: 'BODY', text: 'Oi {{1}}, veja {{2}}' },
+          { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Quero' }, { type: 'URL', text: 'Site', url: 'https://x' }] },
+        ],
+      },
+    ];
+    render(<TemplateSelectionSection {...defaultProps} templates={templates} isTemplateDropdownOpen />);
+
+    expect(screen.getByTestId('template-option-var-badge-promo_imagem').textContent).toBe('2 var.');
+    expect(screen.getByTitle('Cabeçalho: IMAGE')).toBeDefined();
+    expect(screen.queryByTestId('template-option-var-badge-lembrete_consulta')).toBeNull();
+    expect(screen.getByTestId('template-option-btn-badge-promo_imagem').textContent).toBe('🔘 2 botões');
+    expect(screen.queryByTestId('template-option-btn-badge-lembrete_consulta')).toBeNull();
+  });
 });

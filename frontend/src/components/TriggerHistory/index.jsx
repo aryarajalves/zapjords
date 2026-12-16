@@ -27,6 +27,8 @@ const TriggerHistoryOrchestrator = ({ refreshKey, onNavigateToBulk, onNavigateTo
         handleRetry, handleSyncStats, handleTogglePin, fetchErrors, fetchChildren, handleViewPipeline, handleSelectAll, handleSelectOne,
         handleViewContacts, handleEditParams,
         showOnlyPinned, setShowOnlyPinned,
+        showOnlyAbTest, setShowOnlyAbTest,
+        showOnlyTemplateAborted, setShowOnlyTemplateAborted,
         selectedFolderId, setSelectedFolderId,
         folders, loadingFolders, createFolder, updateFolder, deleteFolder,
         moveTriggerToFolder, bulkMoveToFolder,
@@ -43,6 +45,16 @@ const TriggerHistoryOrchestrator = ({ refreshKey, onNavigateToBulk, onNavigateTo
 
     const handleToggleShowOnlyPinned = () => {
         setShowOnlyPinned(v => !v);
+        setPage(1);
+    };
+
+    const handleToggleShowOnlyAbTest = () => {
+        setShowOnlyAbTest(v => !v);
+        setPage(1);
+    };
+
+    const handleToggleShowOnlyTemplateAborted = () => {
+        setShowOnlyTemplateAborted(v => !v);
         setPage(1);
     };
 
@@ -176,6 +188,8 @@ const TriggerHistoryOrchestrator = ({ refreshKey, onNavigateToBulk, onNavigateTo
                 onNavigateToChat={onNavigateToChat}
                 setPage={setPage}
                 showOnlyPinned={showOnlyPinned} setShowOnlyPinned={handleToggleShowOnlyPinned}
+                showOnlyAbTest={showOnlyAbTest} setShowOnlyAbTest={handleToggleShowOnlyAbTest}
+                showOnlyTemplateAborted={showOnlyTemplateAborted} setShowOnlyTemplateAborted={handleToggleShowOnlyTemplateAborted}
                 folders={folders} loadingFolders={loadingFolders}
                 selectedFolderId={selectedFolderId} onSelectFolder={handleSelectFolder}
                 createFolder={createFolder} updateFolder={updateFolder} deleteFolder={deleteFolder}

@@ -318,7 +318,13 @@ const PipelineNode = ({ id, data }) => {
                     <Handle type="source" position={Position.Right} id="aberto" className="w-3 h-3 bg-green-500 border-2 border-white dark:border-gray-900" style={{ right: -6, top: '35%' }} title="Aberto" />
                     <Handle type="source" position={Position.Right} id="fechado" className="w-3 h-3 bg-red-500 border-2 border-white dark:border-gray-900" style={{ right: -6, top: '65%' }} title="Fechado" />
                 </>
-            ) : type === 'httpRequestNode' || type === 'http_request' ? (
+            ) : ['communityAccountNode', 'bussolaAccountNode'].includes(type) ? (
+                <>
+                    <Handle type="source" position={Position.Right} id="success" className="w-3 h-3 bg-green-500 border-2 border-white dark:border-gray-900" style={{ right: -6, top: '25%' }} title="Sucesso" />
+                    <Handle type="source" position={Position.Right} id="exists" className="w-3 h-3 bg-amber-500 border-2 border-white dark:border-gray-900" style={{ right: -6, top: '50%' }} title="Já existe" />
+                    <Handle type="source" position={Position.Right} id="fail" className="w-3 h-3 bg-red-500 border-2 border-white dark:border-gray-900" style={{ right: -6, top: '75%' }} title="Falha" />
+                </>
+            ) : ['httpRequestNode', 'http_request'].includes(type) ? (
                 <>
                     <Handle type="source" position={Position.Right} id="success" className="w-3 h-3 bg-green-500 border-2 border-white dark:border-gray-900" style={{ right: -6, top: '35%' }} title="Sucesso" />
                     <Handle type="source" position={Position.Right} id="fail" className="w-3 h-3 bg-red-500 border-2 border-white dark:border-gray-900" style={{ right: -6, top: '65%' }} title="Falha" />

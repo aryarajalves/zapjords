@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import TriggerBulkMetrics from '../../TriggerBulkMetrics';
 import TriggerCostSummary from '../../TriggerCostSummary';
 import TriggerButtonsActions from '../../TriggerButtonsActions';
 import TriggerChildFunnels from './TriggerChildFunnels';
+import AbTestStatsModal from '../../AbTestStatsModal';
 
 export default function TriggerBulkInfo({
   triggerWithActions,
@@ -11,11 +12,15 @@ export default function TriggerBulkInfo({
   handleSyncStats,
   fetchChildren
 }) {
+  const [abModalOpen, setAbModalOpen] = useState(false);
   const cat = String(triggerWithActions.template_category || '').toUpperCase();
+  const abConfig = triggerWithActions.ab_test_config;
+  const isAbTest = Boolean(abConfig?.enabled && Array.isArray(abConfig?.variants) && abConfig.variants.length >= 2);
+  const abFailoverCount = Array.isArray(abConfig?.failover_events) ? abConfig.failover_events.length : 0;
 
   return (
-    <div>
-      <div className="flex items-center gap-2">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-blue-600 dark:text-blue-400 font-bold">
           {triggerWithActions.product_name === 'SCALE_TEST' ? '⚡ Teste de Escala: ' : '📤 '}
           {triggerWithActions.template_name?.split('|').pop() || triggerWithActions.funnel?.name || 'Disparo em Massa'}
@@ -52,6 +57,18 @@ export default function TriggerBulkInfo({
           >
             🧪 Mock (Teste)
           </span>
+        )}
+        {isAbTest && (
+          <button
+            type="button"
+            onClick={() => setAbModalOpen(true)}
+            data-testid="trigger-ab-test-badge"
+            title="Clique para abrir o placar comparativo e o relatório de failover do Teste A/B"
+            className="text-[10px] bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-500 dark:text-indigo-300 border border-indigo-500/30 px-2.5 py-0.5 rounded-full font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer"
+          >
+            🧪 Teste A/B ({abConfig.variants.length})
+            {abFailoverCount > 0 && <span className="text-amber-400 ml-0.5">• ♻️ Failover</span>}
+          </button>
         )}
         {triggerWithActions.product_name === 'SCALE_TEST' ? (
           <span className="text-xs bg-purple-100 dark:bg-purple-950/30 text-purple-700 dark:text-purple-400 px-2 py-0.5 rounded-full font-bold">⚡ Simulação</span>
@@ -116,6 +133,14 @@ export default function TriggerBulkInfo({
         triggerWithActions={triggerWithActions}
         hasInteractionTracking={hasInteractionTracking}
       />
+
+      {isAbTest && (
+        <AbTestStatsModal
+          isOpen={abModalOpen}
+          onClose={() => setAbModalOpen(false)}
+          triggerId={triggerWithActions.id}
+        />
+      )}
 
       {/* Botões e Ações */}
       <TriggerButtonsActions

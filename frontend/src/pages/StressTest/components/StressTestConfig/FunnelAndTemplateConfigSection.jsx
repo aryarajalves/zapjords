@@ -1,4 +1,5 @@
 import React from 'react';
+import StressAbTestSection from './StressAbTestSection';
 
 export default function FunnelAndTemplateConfigSection({
   testType,
@@ -12,6 +13,14 @@ export default function FunnelAndTemplateConfigSection({
   setInteractionFunnelId,
   blockFunnelId,
   setBlockFunnelId,
+  abTestEnabled = false,
+  setAbTestEnabled,
+  abVariants = [],
+  setAbVariants,
+  abSimulateBlockMode = 'none',
+  setAbSimulateBlockMode,
+  abSimulateBlockAfter = 5,
+  setAbSimulateBlockAfter,
   funnels,
   loadingFunnels
 }) {
@@ -37,16 +46,30 @@ export default function FunnelAndTemplateConfigSection({
 
   return (
     <div className="space-y-4">
-      <div>
-        <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Nome do Template</label>
-        <input
-          type="text"
-          value={templateName}
-          onChange={(e) => setTemplateName(e.target.value)}
-          placeholder="Ex: welcome_message"
-          className="w-full bg-gray-900/50 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/30 transition-all outline-none"
+      {setAbTestEnabled && (
+        <StressAbTestSection
+          abTestEnabled={abTestEnabled}
+          setAbTestEnabled={setAbTestEnabled}
+          abVariants={abVariants}
+          setAbVariants={setAbVariants}
+          abSimulateBlockMode={abSimulateBlockMode}
+          setAbSimulateBlockMode={setAbSimulateBlockMode}
+          abSimulateBlockAfter={abSimulateBlockAfter}
+          setAbSimulateBlockAfter={setAbSimulateBlockAfter}
         />
-      </div>
+      )}
+      {!abTestEnabled && (
+        <div>
+          <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Nome do Template</label>
+          <input
+            type="text"
+            value={templateName}
+            onChange={(e) => setTemplateName(e.target.value)}
+            placeholder="Ex: welcome_message"
+            className="w-full bg-gray-900/50 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/30 transition-all outline-none"
+          />
+        </div>
+      )}
       <div>
         <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Categoria do Template (Custo)</label>
         <div className="flex gap-2 bg-gray-100 dark:bg-gray-800/50 p-1 rounded-xl">

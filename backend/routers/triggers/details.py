@@ -4,11 +4,18 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_, func, case
 from typing import List, Optional
 import models, schemas
-import csv, io, math
+import csv, io, math, re
 from core.deps import get_current_user, get_db, get_validated_client_id
 from config_loader import get_setting
 
 router = APIRouter()
+
+_RETRY_SUFFIX_RE = re.compile(r"\s*\(Tentativa \d+/\d+ agendada em \d+ min\)\s*$")
+
+
+def strip_retry_suffix(reason: str) -> str:
+    """Remove o sufixo de agendamento da retentativa, mantendo só o erro que a originou."""
+    return _RETRY_SUFFIX_RE.sub("", reason or "").strip()
 
 @router.get("/{trigger_id}/messages", summary="Listar Mensagens de um Disparo")
 async def get_trigger_messages(
@@ -179,10 +186,21 @@ async def get_trigger_messages(
                 models.MessageStatus.failure_reason != 'BLOCKED_VIA_BUTTON'
             )
         )
- 
-    reasons_query = db.query(models.MessageStatus.failure_reason).\
-        filter(models.MessageStatus.trigger_id.in_(all_trigger_ids), reasons_filter_cond, models.MessageStatus.failure_reason != None, models.MessageStatus.failure_reason != '')
-    unique_reasons = sorted(list(set([r[0] for r in reasons_query.distinct().all() if r[0]])))
+    elif status_filter == 'retrying':
+        # Painel "Em Retentativa": motivos vêm do erro que levou o contato à fila de retentativa
+        reasons_filter_cond = models.MessageStatus.status == 'retrying'
+
+    reasons_rows = db.query(models.MessageStatus.failure_reason, func.count(models.MessageStatus.id)).\
+        filter(models.MessageStatus.trigger_id.in_(all_trigger_ids), reasons_filter_cond, models.MessageStatus.failure_reason != None, models.MessageStatus.failure_reason != '').\
+        group_by(models.MessageStatus.failure_reason).all()
+    failure_reason_counts = {}
+    for reason_text, reason_count in reasons_rows:
+        if not reason_text:
+            continue
+        # Em retentativa, agrupa pelo erro base (ignora o sufixo "Tentativa N/M agendada em X min")
+        key = strip_retry_suffix(reason_text) if status_filter == 'retrying' else reason_text
+        failure_reason_counts[key] = failure_reason_counts.get(key, 0) + reason_count
+    unique_reasons = sorted(failure_reason_counts.keys())
  
     if status_filter:
         if status_filter == 'delivered':
@@ -233,7 +251,13 @@ async def get_trigger_messages(
             base_query = base_query.filter(models.MessageStatus.private_note_posted == True)
 
     if failure_reason and failure_reason != 'all':
-        base_query = base_query.filter(models.MessageStatus.failure_reason == failure_reason)
+        if status_filter == 'retrying':
+            base_query = base_query.filter(or_(
+                models.MessageStatus.failure_reason == failure_reason,
+                models.MessageStatus.failure_reason.startswith(f"{failure_reason} (Tentativa ", autoescape=True)
+            ))
+        else:
+            base_query = base_query.filter(models.MessageStatus.failure_reason == failure_reason)
 
     if message_type:
         if message_type == 'template': 
@@ -252,7 +276,6 @@ async def get_trigger_messages(
         clean_ddi = "".join(filter(str.isdigit, filter_ddi))
         if clean_ddi:
             if clean_ddi == '55':
-                from sqlalchemy import func
                 base_query = base_query.filter(or_(
                     models.MessageStatus.phone_number.like("55%"),
                     func.length(models.MessageStatus.phone_number) == 10,
@@ -287,7 +310,6 @@ async def get_trigger_messages(
                 ))
 
     if trigger.is_bulk:
-        from sqlalchemy import func
         subquery = base_query.with_entities(func.max(models.MessageStatus.id)).group_by(models.MessageStatus.phone_number)
         base_query = db.query(models.MessageStatus).filter(models.MessageStatus.id.in_(subquery))
 
@@ -585,7 +607,7 @@ async def get_trigger_messages(
                 "remaining": 0,
             }
 
-    return {"items": serialized_items, "counts": counts, "total": total, "failure_reasons": unique_reasons}
+    return {"items": serialized_items, "counts": counts, "total": total, "failure_reasons": unique_reasons, "failure_reason_counts": failure_reason_counts}
 
 @router.get("/{trigger_id}/failures-csv", summary="Exportar Falhas CSV")
 def export_failures_csv(

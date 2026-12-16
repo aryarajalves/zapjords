@@ -28,6 +28,12 @@ export function ViewMessageModal({
     setTemplateParams,
     buttonActions,
     setButtonActions,
+    abTestEnabled,
+    setAbTestEnabled,
+    abVariants,
+    setAbVariants,
+    abortOnUtilityToMarketing,
+    setAbortOnUtilityToMarketing,
     handleParamChange,
     handleSaveClick
   } = useViewMessageModal({
@@ -55,6 +61,12 @@ export function ViewMessageModal({
               handleParamChange={handleParamChange}
               buttonActions={buttonActions}
               setButtonActions={setButtonActions}
+              abTestEnabled={abTestEnabled}
+              setAbTestEnabled={setAbTestEnabled}
+              abVariants={abVariants}
+              setAbVariants={setAbVariants}
+              abortOnUtilityToMarketing={abortOnUtilityToMarketing}
+              setAbortOnUtilityToMarketing={setAbortOnUtilityToMarketing}
               funnels={funnels}
             />
           ) : (

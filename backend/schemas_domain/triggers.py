@@ -85,6 +85,7 @@ class ScheduledTrigger(ScheduledTriggerBase):
     is_dynamic_label: Optional[bool] = Field(False, description="Indica se o agendamento re-consulta contatos da etiqueta no momento do disparo")
     dynamic_label_name: Optional[str] = Field(None, description="Nome da etiqueta a ser re-consultada no disparo")
     is_contact_blocked: Optional[bool] = Field(False, description="Indica se o telefone do contato está na lista de bloqueados")
+    ab_test_config: Optional[Dict[str, Any]] = Field(None, description="Configuração e estado do Teste A/B com failover")
 
     @field_validator('is_pinned', 'is_dynamic_label', mode='before')
     @classmethod
@@ -191,6 +192,8 @@ class MessageStatus(BaseModel):
     meta_price_category: Optional[str] = None
     meta_price_brl: Optional[float] = None
     content: Optional[str] = None
+    template_name: Optional[str] = None
+    ab_variant: Optional[str] = None
     timestamp: datetime
     updated_at: Optional[datetime] = None
 

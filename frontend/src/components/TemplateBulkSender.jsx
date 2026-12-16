@@ -12,6 +12,7 @@ import ExecutionStep from './BulkSender/steps/ExecutionStep';
 
 // Hooks
 import { useBulkSender } from './BulkSender/hooks/useBulkSender';
+import { extractAbCombinedVariables } from './BulkSender/hooks/bulkSender/templateUtils';
 
 const TemplateBulkSender = ({ onViewChange, onSuccess }) => {
     const bulk = useBulkSender(onViewChange, onSuccess);
@@ -31,7 +32,9 @@ const TemplateBulkSender = ({ onViewChange, onSuccess }) => {
     }, [bulk.step]);
 
     const selectedTemplateObj = bulk.templates.find(t => t.name === bulk.selectedTemplate);
-    let templateVariables = bulk.extractTemplateVariables(selectedTemplateObj);
+    let templateVariables = bulk.abTestEnabled
+        ? extractAbCombinedVariables(bulk.abVariants, bulk.templates)
+        : bulk.extractTemplateVariables(selectedTemplateObj);
     
     // Se o cabeçalho de mídia já foi configurado estaticamente no Step 1,
     // não precisamos exibi-lo como variável que necessita de mapeamento dinâmico no Step 2.

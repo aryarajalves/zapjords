@@ -67,8 +67,9 @@ export const useRecipientSelector = ({
                     const data = await res.json();
                     const blockedSet = new Set(data.blocked_phones || []);
                     
+                    const checkedSet = new Set(phonesToCheck);
                     setContacts(prev => prev.map(c => {
-                        if (phonesToCheck.includes(c.phone)) {
+                        if (checkedSet.has(c.phone)) {
                             return {
                                 ...c,
                                 is_blocked: blockedSet.has(c.phone)
@@ -202,49 +203,54 @@ export const useRecipientSelector = ({
     const parseContacts = async () => {
         setWorkingMessage('Processando e validando lista de números...');
         setIsWorking(true);
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        // Pequena pausa só para o overlay aparecer antes do processamento
+        await new Promise(resolve => setTimeout(resolve, 50));
+        try {
+            const lines = inputText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+            const incoming = lines.map(l => {
+                const parts = l.split('|').map(p => p.trim());
+                const phone = normalizePhone(parts[0]);
+                const variables = {};
+                parts.slice(1).forEach((val, pos) => {
+                    const varKey = templateVariables[pos]?.key || `BODY_${pos}`;
+                    variables[varKey] = val;
+                });
+                return { phone, vars: variables, status: 'pending', window_open: false };
+            }).filter(c => c.phone && c.phone.length >= 8);
 
-        const lines = inputText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-        const incoming = lines.map(l => {
-            const parts = l.split('|').map(p => p.trim());
-            const phone = normalizePhone(parts[0]);
-            const variables = {};
-            parts.slice(1).forEach((val, pos) => {
-                const varKey = templateVariables[pos]?.key || `BODY_${pos}`;
-                variables[varKey] = val;
-            });
-            return { phone, vars: variables, status: 'pending', window_open: false };
-        }).filter(c => c.phone && c.phone.length >= 8);
-
-        if (incoming.length === 0) {
-            setIsWorking(false);
-            return toast.error("Nenhum número válido encontrado");
-        }
-
-        setContacts(prev => {
-            const existingPhones = new Set(prev.map(c => normalizePhone(c.phone)));
-            const seenInBatch = new Set();
-            const uniqueIncoming = incoming.filter(c => {
-                if (existingPhones.has(c.phone) || seenInBatch.has(c.phone)) return false;
-                seenInBatch.add(c.phone);
-                return true;
-            });
-            const duplicatesCount = incoming.length - uniqueIncoming.length;
-            if (duplicatesCount > 0) {
-                toast.success(
-                    `Lista processada: ${incoming.length} linhas (${uniqueIncoming.length} contatos únicos, ${duplicatesCount} duplicados descartados)`,
-                    { icon: 'ℹ️', id: 'duplicates-ignored', duration: 5000 }
-                );
-            } else {
-                toast.success(`Lista processada: ${uniqueIncoming.length} contatos únicos carregados com sucesso!`);
+            if (incoming.length === 0) {
+                return toast.error("Nenhum número válido encontrado");
             }
-            return [...prev, ...uniqueIncoming];
-        });
 
-        setInputText('');
-        setShowList(true);
-        setIsWorking(false);
-        setIsValidated(false);
+            setContacts(prev => {
+                const existingPhones = new Set(prev.map(c => normalizePhone(c.phone)));
+                const seenInBatch = new Set();
+                const uniqueIncoming = incoming.filter(c => {
+                    if (existingPhones.has(c.phone) || seenInBatch.has(c.phone)) return false;
+                    seenInBatch.add(c.phone);
+                    return true;
+                });
+                const duplicatesCount = incoming.length - uniqueIncoming.length;
+                if (duplicatesCount > 0) {
+                    toast.success(
+                        `Lista processada: ${incoming.length} linhas (${uniqueIncoming.length} contatos únicos, ${duplicatesCount} duplicados descartados)`,
+                        { icon: 'ℹ️', id: 'duplicates-ignored', duration: 5000 }
+                    );
+                } else {
+                    toast.success(`Lista processada: ${uniqueIncoming.length} contatos únicos carregados com sucesso!`);
+                }
+                return [...prev, ...uniqueIncoming];
+            });
+
+            setInputText('');
+            setShowList(true);
+            setIsValidated(false);
+        } catch (err) {
+            console.error('Erro ao processar lista de números:', err);
+            toast.error('Erro ao processar a lista de números.');
+        } finally {
+            setIsWorking(false);
+        }
     };
 
     const addBrazilCode = async () => {

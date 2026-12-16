@@ -48,3 +48,43 @@ export const extractTemplateVariables = (templateObj) => {
     
     return vars;
 };
+
+/**
+ * Unifica todas as variáveis necessárias de todas as variantes ativas do Teste A/B.
+ * Ignora HEADER_0 de uma variante caso ela já possua mídia configurada em params.HEADER_0.
+ */
+export const extractAbCombinedVariables = (abVariants = [], templates = []) => {
+    const byKey = new Map();
+
+    (abVariants || []).forEach((variant, idx) => {
+        if (!variant?.template_name) return;
+        const tplObj = (templates || []).find((t) => t.name === variant.template_name);
+        if (!tplObj) return;
+
+        const varKeyLabel = variant.key || ['A', 'B', 'C', 'D'][idx] || String(idx + 1);
+        const variantVars = extractTemplateVariables(tplObj);
+
+        variantVars.forEach((v) => {
+            if (v.key === 'HEADER_0' && variant.params?.HEADER_0) {
+                return;
+            }
+            if (!byKey.has(v.key)) {
+                byKey.set(v.key, {
+                    key: v.key,
+                    baseLabel: v.label,
+                    variants: [varKeyLabel],
+                });
+            } else {
+                const entry = byKey.get(v.key);
+                if (!entry.variants.includes(varKeyLabel)) {
+                    entry.variants.push(varKeyLabel);
+                }
+            }
+        });
+    });
+
+    return Array.from(byKey.values()).map((entry) => ({
+        key: entry.key,
+        label: `${entry.baseLabel} (Var. ${entry.variants.join(', ')})`,
+    }));
+};

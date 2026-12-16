@@ -1,7 +1,11 @@
 import asyncio
+import copy
 import os
+import random
 import zoneinfo
 from datetime import datetime, timezone, timedelta
+
+from sqlalchemy.orm.attributes import flag_modified
 
 import models
 import database
@@ -32,6 +36,17 @@ from services.bulk_funnel import process_bulk_funnel
 from services.bulk_simulation import simulate_lifecycle, notify_progress
 from services.bulk_errors import translate_meta_error
 from services.bulk_dynamic_labels import refresh_dynamic_label_contacts, sync_queued_dynamic_triggers
+from services.bulk_ab_test import (
+    SmoothWeightedSelector,
+    is_template_blocked_error,
+    mark_ab_variant_blocked,
+    normalize_ab_test_config,
+    record_ab_rescue,
+)
+from services.bulk_utility_guard import (
+    enforce_utility_guard_before_batch,
+    format_utility_reclassified_reason,
+)
 from services.bulk_dispatch_helpers import (
     sanitize_and_deduplicate_contacts,
     check_initial_deadline_expiration,
@@ -108,11 +123,37 @@ async def process_bulk_send(
             return
 
         total = len(contacts)
-        all_phones = [normalize_phone(c if isinstance(c, str) else (c.get('phone') or c.get('telefone') or '')) for c in contacts]
-
         existing_status_count = db_init.query(models.MessageStatus).filter(
             models.MessageStatus.trigger_id == trigger_id
         ).count()
+
+        # Configuração de Teste A/B com failover automático (2 a 4 variantes)
+        ab_config = None
+        ab_selector = None
+        try:
+            ab_config = normalize_ab_test_config(getattr(init_trig, "ab_test_config", None))
+        except ValueError as e_ab_init:
+            logger.warning(f"⚠️ [BULK_AB] Configuração A/B inválida no trigger #{trigger_id}: {e_ab_init}")
+            ab_config = None
+
+        if ab_config:
+            ab_selector = SmoothWeightedSelector(ab_config)
+            if existing_status_count == 0 and len(contacts) > 1:
+                random.shuffle(contacts)
+
+        # Configuração opcional de simulação de bloqueio #132015 ou troca Utilidade->Marketing no Teste de Escala
+        ab_sim_block_cfg = None
+        ab_sim_utility_cfg = None
+        ab_sim_variant_counts = {}
+        if is_stress_test_flag:
+            raw_sim_block = (init_trig.processed_data or {}).get("ab_simulate_block")
+            if ab_config and isinstance(raw_sim_block, dict) and raw_sim_block.get("mode") not in (None, "", "none"):
+                ab_sim_block_cfg = raw_sim_block
+            raw_sim_util = (init_trig.processed_data or {}).get("ab_simulate_utility_to_marketing")
+            if isinstance(raw_sim_util, dict) and raw_sim_util.get("mode") not in (None, "", "none"):
+                ab_sim_utility_cfg = raw_sim_util
+
+        all_phones = [normalize_phone(c if isinstance(c, str) else (c.get('phone') or c.get('telefone') or '')) for c in contacts]
 
         if existing_status_count > 0:
             # Retomada de disparo parcial ou retry: preserva contatos originais e contadores já processados
@@ -161,13 +202,21 @@ async def process_bulk_send(
         if should_close_init:
             db_init.close()
 
-    # 2. Pré-carregamento do cache do template
+    # 2. Pré-carregamento do cache do template (e variantes A/B se ativo)
     template_body_cache = None
     template_btn_info = {"quick_replies": [], "has_special_buttons": False}
-    if template_name and c_id:
+    ab_variant_caches = {}
+    if c_id and (template_name or ab_config):
         db_tmpl = SessionLocal()
         try:
-            template_body_cache, template_btn_info = await resolve_template_body_with_sync(db_tmpl, c_id, template_name)
+            if template_name:
+                template_body_cache, template_btn_info = await resolve_template_body_with_sync(db_tmpl, c_id, template_name)
+            if ab_config:
+                for v_item in ab_config.get("variants", []):
+                    v_tpl = v_item.get("template_name")
+                    if v_tpl:
+                        v_body, v_btn = await resolve_template_body_with_sync(db_tmpl, c_id, v_tpl)
+                        ab_variant_caches[v_item["key"]] = (v_body, v_btn)
         finally:
             db_tmpl.close()
 
@@ -178,11 +227,23 @@ async def process_bulk_send(
     finally:
         db_check_init.close()
 
-    # 4. Pré-aquecimento do Media ID da Meta para headers multimídia
+    # 4. Pré-aquecimento do Media ID da Meta para headers multimídia (template único e variantes A/B)
+    warmup_component_lists = []
     if components:
-        header_media = _extract_header_media(components)
+        warmup_component_lists.append(components)
+    if ab_config:
+        for v_item in ab_config.get("variants", []):
+            if v_item.get("components"):
+                warmup_component_lists.append(v_item["components"])
+
+    warmed_media_urls = set()
+    for comp_list in warmup_component_lists:
+        header_media = _extract_header_media(comp_list)
         if header_media:
             m_type, m_url = header_media
+            if m_url in warmed_media_urls:
+                continue
+            warmed_media_urls.add(m_url)
             try:
                 logger.info(f"🚀 [BULK WARMUP] Pré-carregando mídia do header ({m_type}) para obter Media ID único na Meta: {m_url}")
                 wa_client = getattr(chatwoot, "_wa", chatwoot)
@@ -224,6 +285,11 @@ async def process_bulk_send(
                     db_batch.refresh(current_trig)
                     if not current_trig or current_trig.status == 'cancelled':
                         return
+
+                # Checagem de Proteção Utilidade -> Marketing antes do lote (Camadas 1, 2 e 3)
+                if enforce_utility_guard_before_batch(db_batch, current_trig, ab_config, template_name, c_id):
+                    await rabbitmq.publish_event("trigger_updated", {"trigger_id": trigger_id, "status": "aborted", "client_id": c_id})
+                    return
 
                 # Checagem de expiração de prazo do lote
                 if await check_batch_deadline_expiration(current_trig, contacts, i, sent_phones_set, template_name, c_id, db_batch, trigger_id, rabbitmq):
@@ -304,7 +370,29 @@ async def process_bulk_send(
                     cvars = extract_contact_vars(c, name)
                     contact_vars = c.get('vars') if isinstance(c, dict) else None
                     raw_contact_comps = c.get('components') if isinstance(c, dict) else None
-                    per_contact_components = raw_contact_comps if raw_contact_comps else components
+                    rescued_from_key = c.get('_ab_rescued_from') if isinstance(c, dict) else None
+
+                    # Seleção dinâmica de variante A/B ativa (com rebalanceamento automático)
+                    contact_ab_variant = None
+                    contact_template_name = template_name
+                    contact_language = language
+                    contact_body_cache = template_body_cache
+                    contact_btn_info = template_btn_info
+                    base_components = components
+
+                    if ab_selector is not None:
+                        chosen_var = ab_selector.pick_next()
+                        if chosen_var:
+                            contact_ab_variant = chosen_var["key"]
+                            contact_template_name = chosen_var["template_name"]
+                            contact_language = chosen_var.get("language") or language
+                            contact_body_cache, contact_btn_info = ab_variant_caches.get(
+                                contact_ab_variant, (template_body_cache, template_btn_info)
+                            )
+                            if chosen_var.get("components"):
+                                base_components = chosen_var["components"]
+
+                    per_contact_components = raw_contact_comps if raw_contact_comps else base_components
                     contact_vars = await ensure_bulk_invite_vars(
                         client_id=c_id,
                         components=per_contact_components or [],
@@ -316,15 +404,27 @@ async def process_bulk_send(
                         contact_name=name,
                         contact_phone=phone,
                         contact_vars=contact_vars,
-                        template_body=template_body_cache
+                        template_body=contact_body_cache
                     )
 
-                    batch_meta.append({"phone": phone, "name": name, "blocked": False, "vars": cvars, "contact_vars": contact_vars, "components": resolved_components, "contact_obj": c})
+                    batch_meta.append({
+                        "phone": phone,
+                        "name": name,
+                        "blocked": False,
+                        "vars": cvars,
+                        "contact_vars": contact_vars,
+                        "components": resolved_components,
+                        "contact_obj": c,
+                        "ab_variant": contact_ab_variant,
+                        "template_name": contact_template_name,
+                        "body_cache": contact_body_cache,
+                        "rescued_from": rescued_from_key,
+                    })
                     tasks.append(send_smart_message(
-                        chatwoot, phone, trigger_id, template_name.split('|')[0], language,
+                        chatwoot, phone, trigger_id, (contact_template_name or "").split('|')[0], contact_language,
                         components=resolved_components, direct_message=direct_message, direct_message_params=direct_message_params,
-                        last_interaction=batch_interaction_map.get(phone), template_body_cache=template_body_cache,
-                        template_btn_info=template_btn_info, contact_name=name,
+                        last_interaction=batch_interaction_map.get(phone), template_body_cache=contact_body_cache,
+                        template_btn_info=contact_btn_info, contact_name=name,
                         chatwoot_label=c_label,
                         contact_labels=c_contact_labels,
                         conversation_id=c.get('conversation_id') or c.get('id') if isinstance(c, dict) else None,
@@ -370,6 +470,8 @@ async def process_bulk_send(
                     ))
                 abort_disparo = False
                 abort_reason = None
+                ab_config_dirty = False
+                rescued_batch_contacts = []
 
                 for idx, res in enumerate(results):
                     meta = batch_meta[idx]
@@ -378,6 +480,48 @@ async def process_bulk_send(
                         continue
 
                     vars_dict = dict(meta.get("vars", {}))
+                    meta_tpl_name = meta.get("template_name") or template_name
+                    meta_ab_variant = meta.get("ab_variant")
+                    meta_body_cache = meta.get("body_cache") if meta.get("body_cache") is not None else template_body_cache
+
+                    # Simulação controlada de bloqueio #132015 ou troca Utilidade->Marketing no Teste de Escala
+                    sim_key = meta_ab_variant or "SINGLE"
+                    cur_count = ab_sim_variant_counts.get(sim_key, 0)
+                    if ab_sim_block_cfg and meta_ab_variant:
+                        sim_mode = str(ab_sim_block_cfg.get("mode") or "none").lower()
+                        sim_after = max(0, int(ab_sim_block_cfg.get("after_sent") or 0))
+                        sim_targets = ab_sim_block_cfg.get("variants") or (
+                            [ab_sim_block_cfg.get("variant")] if ab_sim_block_cfg.get("variant") else []
+                        )
+                        sim_targets_upper = {str(v).upper() for v in sim_targets if v}
+                        should_sim_block = (
+                            (sim_mode == "all" and cur_count >= sim_after)
+                            or (sim_mode in ("variant", "variants") and meta_ab_variant.upper() in sim_targets_upper and cur_count >= sim_after)
+                        )
+                        if should_sim_block:
+                            res = {
+                                "error": True,
+                                "detail": "(#132015) O template está temporariamente indisponível para uso porque foi pausado devido à baixa qualidade."
+                            }
+                    if ab_sim_utility_cfg:
+                        u_mode = str(ab_sim_utility_cfg.get("mode") or "none").lower()
+                        u_after = max(0, int(ab_sim_utility_cfg.get("after_sent") or 0))
+                        u_targets = ab_sim_utility_cfg.get("variants") or (
+                            [ab_sim_utility_cfg.get("variant")] if ab_sim_utility_cfg.get("variant") else []
+                        )
+                        u_targets_upper = {str(v).upper() for v in u_targets if v}
+                        should_sim_util = (
+                            (u_mode == "all" and cur_count >= u_after)
+                            or (u_mode in ("variant", "variants") and meta_ab_variant and meta_ab_variant.upper() in u_targets_upper and cur_count >= u_after)
+                            or (u_mode == "single" and not meta_ab_variant and cur_count >= u_after)
+                        )
+                        if should_sim_util:
+                            res = {
+                                "error": True,
+                                "detail": format_utility_reclassified_reason(meta_tpl_name or template_name or "template", source="simulacao_escala"),
+                                "_utility_reclassified": True,
+                            }
+                    ab_sim_variant_counts[sim_key] = cur_count + 1
 
                     try:
                         with db_batch.begin_nested():
@@ -388,8 +532,9 @@ async def process_bulk_send(
                                     contact_name=meta.get("name") or "",
                                     status='failed',
                                     failure_reason=str(res),
-                                    template_name=template_name,
-                                    content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}",
+                                    template_name=meta_tpl_name,
+                                    ab_variant=meta_ab_variant,
+                                    content=f"[Falha no Envio] {meta_tpl_name or 'Mensagem Direta'}",
                                     **vars_dict
                                 )
                                 db_batch.add(fail_msg)
@@ -409,12 +554,12 @@ async def process_bulk_send(
                             if is_success:
                                 if direct_message:
                                     content = direct_message
-                                elif template_body_cache:
-                                    content = render_template_body(template_body_cache, meta["components"] or [], contact_name=meta["name"])
+                                elif meta_body_cache:
+                                    content = render_template_body(meta_body_cache, meta["components"] or [], contact_name=meta["name"])
                                 else:
                                     content = extract_body_from_components(meta["components"] or [])
                                     if not content:
-                                        content = f"[Template: {template_name}]"
+                                        content = f"[Template: {meta_tpl_name}]"
 
                                 tpl_media_url = None
                                 if meta.get("components"):
@@ -456,7 +601,8 @@ async def process_bulk_send(
                                         existing_ms.contact_name = meta.get("name") or ""
                                         existing_ms.message_type = msg_type
                                         existing_ms.content = content
-                                        existing_ms.template_name = template_name
+                                        existing_ms.template_name = meta_tpl_name
+                                        existing_ms.ab_variant = meta_ab_variant
                                         for k_v, v_v in vars_dict.items():
                                             setattr(existing_ms, k_v, v_v)
 
@@ -466,13 +612,17 @@ async def process_bulk_send(
                                         contact_name=meta.get("name") or "",
                                         status=early_status, delivered_counted=early_deliv_counted, read_counted=early_read_counted,
                                         meta_price_brl=early_price_brl, meta_price_category=early_price_cat,
-                                        message_type=msg_type, content=content, template_name=template_name,
+                                        message_type=msg_type, content=content, template_name=meta_tpl_name,
+                                        ab_variant=meta_ab_variant,
                                         **vars_dict
                                     )
                                     db_batch.add(msg_status)
                                 batch_sent += 1
                                 sent_phones_set.add(meta["phone"])
                                 sent_message_ids.append(message_id)
+                                if ab_config and meta.get("rescued_from") and meta_ab_variant:
+                                    record_ab_rescue(ab_config, meta["rescued_from"], meta_ab_variant, 1)
+                                    ab_config_dirty = True
                             else:
                                 is_skipped_24h = isinstance(res, dict) and res.get("skipped_24h") is True
                                 if is_skipped_24h:
@@ -488,15 +638,39 @@ async def process_bulk_send(
                                             reason = res.get("detail") or "Erro na API da Meta ou dados inválidos" if isinstance(err_val, bool) else str(err_val)
                                     reason = translate_meta_error(reason)
 
+                                    # Failover Automático de Teste A/B quando template for bloqueado/pausado (#132015, #132016, #132001) ou reclassificado de Utilidade -> Marketing
+                                    is_util_reclass = isinstance(res, dict) and res.get("_utility_reclassified") is True
+                                    if ab_config and meta_ab_variant and (is_template_blocked_error(reason) or is_util_reclass):
+                                        has_remaining = mark_ab_variant_blocked(ab_config, meta_ab_variant, reason)
+                                        ab_config_dirty = True
+                                        if has_remaining:
+                                            raw_c = meta.get("contact_obj")
+                                            rescue_obj = dict(raw_c) if isinstance(raw_c, dict) else {"phone": meta["phone"]}
+                                            rescue_obj["phone"] = meta["phone"]
+                                            rescue_obj["_ab_rescued_from"] = meta_ab_variant
+                                            rescued_batch_contacts.append(rescue_obj)
+                                            continue
+                                        else:
+                                            abort_disparo = True
+                                            abort_reason = (
+                                                "🛡️ Disparo abortado automaticamente pela Proteção Utilidade: "
+                                                "todos os templates do Teste A/B foram pausados/bloqueados ou reclassificados para Marketing pela Meta."
+                                                if is_util_reclass
+                                                else "Todos os templates do Teste A/B foram pausados/bloqueados pela Meta."
+                                            )
+                                    elif not ab_config and is_util_reclass:
+                                        abort_disparo = True
+                                        abort_reason = reason
+
                                     fail_msg = models.MessageStatus(
                                         trigger_id=trigger_id,
                                         phone_number=meta["phone"],
                                         contact_name=meta.get("name") or "",
                                         status='failed',
                                         failure_reason=reason,
-                                        template_name=template_name,
-                                        message_type=msg_type,
-                                        content=f"[Falha no Envio] {template_name or 'Mensagem Direta'}",
+                                        template_name=meta_tpl_name,
+                                        ab_variant=meta_ab_variant,
+                                        content=f"[Falha no Envio] {meta_tpl_name or 'Mensagem Direta'}",
                                         **vars_dict
                                     )
                                     db_batch.add(fail_msg)
@@ -507,7 +681,7 @@ async def process_bulk_send(
                                     if policy_action != "retrying":
                                         batch_failed += 1
 
-                                    if "132015" in reason or "paused due to low quality" in reason:
+                                    if not ab_config and ("132015" in reason or "paused due to low quality" in reason):
                                         abort_disparo = True
                                         abort_reason = "(#132015) O template está temporariamente indisponível para uso porque foi pausado devido à baixa qualidade."
                     except Exception as e_contact_item:
@@ -517,6 +691,14 @@ async def process_bulk_send(
                         batch_failed += 1
 
                 update_trigger_stats(db_batch, trigger_id, sent=batch_sent, failed=batch_failed, blocked=batch_blocked, skipped=batch_skipped, commit=False)
+
+                if ab_config_dirty and ab_config is not None:
+                    current_trig.ab_test_config = copy.deepcopy(ab_config)
+                    flag_modified(current_trig, "ab_test_config")
+
+                if rescued_batch_contacts and not abort_disparo:
+                    insert_pos = i + concurrency
+                    contacts[insert_pos:insert_pos] = rescued_batch_contacts
 
                 if abort_disparo:
                     current_trig.status = 'aborted'

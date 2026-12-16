@@ -279,9 +279,19 @@ def create_recurring_schedule(
             raise HTTPException(status_code=400, detail="Horário inválido. Use formato HH:mm.")
 
     # Create new RT
+    rt_dump = rt_data.model_dump()
+    if rt_dump.get("ab_test_config") is not None:
+        from services.bulk_ab_test import normalize_ab_test_config
+        try:
+            rt_dump["ab_test_config"] = normalize_ab_test_config(rt_dump["ab_test_config"])
+        except ValueError as e_ab:
+            raise HTTPException(status_code=400, detail=str(e_ab))
+        if rt_dump["ab_test_config"] and not rt_dump.get("template_name"):
+            rt_dump["template_name"] = rt_dump["ab_test_config"]["variants"][0]["template_name"]
+
     db_rt = RecurringTrigger(
         client_id=client_id,
-        **rt_data.model_dump()
+        **rt_dump
     )
     
     # Calculate initial next_run_at
@@ -355,6 +365,18 @@ def update_recurring_schedule(
     
     # Update fields
     update_data = rt_data.model_dump(exclude_unset=True)
+    if "ab_test_config" in update_data:
+        from services.bulk_ab_test import normalize_ab_test_config
+        raw_ab = update_data["ab_test_config"]
+        if raw_ab is None or (isinstance(raw_ab, dict) and not raw_ab.get("enabled")):
+            update_data["ab_test_config"] = None
+        else:
+            try:
+                update_data["ab_test_config"] = normalize_ab_test_config(raw_ab)
+            except ValueError as e_ab:
+                raise HTTPException(status_code=400, detail=str(e_ab))
+            if update_data["ab_test_config"] and not update_data.get("template_name"):
+                update_data["template_name"] = update_data["ab_test_config"]["variants"][0]["template_name"]
     
     schedule_changed = False
     for key, value in update_data.items():
@@ -443,6 +465,30 @@ async def trigger_recurring_manual(
     if not final_contacts:
         raise HTTPException(status_code=400, detail="Nenhum contato encontrado para esta recorrência (filtros de público/etiqueta retornaram vazio).")
 
+    # Prepara Teste A/B limpo e Proteção Utilidade para esta execução manual
+    from services.bulk_ab_test import normalize_ab_test_config
+    from services.bulk_utility_guard import build_utility_guard_config
+    fresh_ab = None
+    if getattr(rt, "ab_test_config", None):
+        try:
+            raw_ab = dict(rt.ab_test_config)
+            raw_ab["failover_events"] = []
+            raw_ab["variants"] = [
+                {**v, "status": "active", "blocked_reason": None, "blocked_at": None, "rescued_from": 0, "rescued_to": 0}
+                for v in (raw_ab.get("variants") or [])
+            ]
+            fresh_ab = normalize_ab_test_config(raw_ab)
+        except ValueError:
+            fresh_ab = None
+    u_guard = build_utility_guard_config(
+        enabled=bool(getattr(rt, "abort_on_utility_to_marketing", True)),
+        template_name=rt.template_name,
+        ab_config=fresh_ab,
+        db=db,
+        client_id=client_id,
+    )
+    init_pdata = {"utility_guard": u_guard} if u_guard else {}
+
     # Create ScheduledTrigger
     new_st = ScheduledTrigger(
         client_id=client_id,
@@ -463,6 +509,8 @@ async def trigger_recurring_manual(
         is_recurring=True,
         recurring_trigger_id=rt.id,
         button_actions=rt.button_actions,
+        ab_test_config=fresh_ab,
+        processed_data=init_pdata,
         scheduled_time=datetime.now(timezone.utc)
     )
     db.add(new_st)

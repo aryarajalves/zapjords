@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from core.deps import get_current_user, get_db, get_validated_client_id
 from services.triggers_service import process_bulk_csv_logic
 from services.utils.phone_utils import normalize_phone
+from services.bulk_ab_test import normalize_ab_test_config
+from services.bulk_utility_guard import build_utility_guard_config
 
 router = APIRouter()
 
@@ -245,6 +247,22 @@ async def reserve_bulk_send(
     template_name = payload.get("template_name")
     contacts_list = payload.get("contacts_list", [])
     language = payload.get("language", "pt_BR")
+    try:
+        ab_test_config = normalize_ab_test_config(payload.get("ab_test_config"))
+    except ValueError as e_ab:
+        raise HTTPException(status_code=400, detail=str(e_ab))
+    if ab_test_config and not template_name:
+        template_name = ab_test_config["variants"][0]["template_name"]
+
+    utility_guard = build_utility_guard_config(
+        enabled=bool(payload.get("abort_on_utility_to_marketing")),
+        template_name=template_name,
+        template_category=payload.get("template_category"),
+        ab_config=ab_test_config,
+        db=db,
+        client_id=x_client_id,
+    )
+    initial_processed_data = {"utility_guard": utility_guard} if utility_guard else {}
 
     formatted_contacts = []
     pending_numbers = []
@@ -288,6 +306,8 @@ async def reserve_bulk_send(
         contact_labels=payload.get("contact_labels"),
         max_dispatch_time=max_dispatch_time,
         button_actions=payload.get("button_actions"),
+        ab_test_config=ab_test_config,
+        processed_data=initial_processed_data,
         invite_role=payload.get("invite_role", "aluno"),
         invite_duration_hours=int(payload.get("invite_duration_hours") or 0),
         invite_course_access=payload.get("invite_course_access"),
@@ -322,6 +342,22 @@ async def schedule_bulk_send(
     template_name = payload.get("template_name")
     language = payload.get("language", "pt_BR")
     contacts_list = payload.get("contacts_list", [])
+    try:
+        ab_test_config = normalize_ab_test_config(payload.get("ab_test_config"))
+    except ValueError as e_ab:
+        raise HTTPException(status_code=400, detail=str(e_ab))
+    if ab_test_config and not template_name:
+        template_name = ab_test_config["variants"][0]["template_name"]
+
+    utility_guard = build_utility_guard_config(
+        enabled=bool(payload.get("abort_on_utility_to_marketing")),
+        template_name=template_name,
+        template_category=payload.get("template_category"),
+        ab_config=ab_test_config,
+        db=db,
+        client_id=x_client_id,
+    )
+    initial_processed_data = {"utility_guard": utility_guard} if utility_guard else {}
     
     formatted_contacts = []
     seen_phones = set()
@@ -364,6 +400,8 @@ async def schedule_bulk_send(
         exclusion_tags=payload.get("exclusion_tags"),
         exclusion_tag_mode=payload.get("exclusion_tag_mode", "OR"),
         exclusion_list=payload.get("exclusion_list"),
+        ab_test_config=ab_test_config,
+        processed_data=initial_processed_data,
         invite_role=payload.get("invite_role", "aluno"),
         invite_duration_hours=int(payload.get("invite_duration_hours") or 0),
         invite_course_access=payload.get("invite_course_access"),

@@ -2,6 +2,19 @@ import { getFakeContactData } from '../common';
 
 export function generateHotmartPayload(eventType, index) {
     const { i, name, email, phoneNum, ddd, ts } = getFakeContactData(index);
+    // Eventos do Hotmart Club: os dados do aluno vêm em data.user, sem bloco de compra
+    if (String(eventType).startsWith('CLUB_')) {
+        return {
+            event: eventType,
+            data: {
+                product: { name: 'Produto Scale Test', id: '999001' },
+                user: { name, email, phone: `+55${ddd}${phoneNum}` },
+                ...(eventType === 'CLUB_MODULE_COMPLETED'
+                    ? { module: { id: `M${i}`, name: 'Módulo 1 - Boas-vindas' } }
+                    : {}),
+            }
+        };
+    }
     if (eventType === 'PURCHASE_APPROVED_OB') {
         return {
             event: 'PURCHASE_APPROVED',

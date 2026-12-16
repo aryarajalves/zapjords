@@ -1,6 +1,21 @@
 import React from 'react';
 import { formatDddOption, formatDdiOption } from '../../../utils/dddInfo';
 
+// Abas do modal que exibem o dropdown de tipo de erro/motivo
+export const ERROR_FILTER_TABS = ['failed', 'blocked', 'remaining', 'retrying'];
+
+export function getAllErrorsLabel(contactsFilter) {
+  if (contactsFilter === 'blocked') return '🚫 Todos os Bloqueios';
+  if (contactsFilter === 'remaining') return '⏳ Todos os Motivos';
+  if (contactsFilter === 'retrying') return '🔁 Todos os Erros';
+  return '⚠️ Todos os Erros';
+}
+
+export function formatReasonOption(reason, count) {
+  const label = reason === 'BLOCKED_VIA_BUTTON' ? 'BLOQUEOU O BOT' : reason;
+  return typeof count === 'number' ? `${label} (${count})` : label;
+}
+
 export default function ContactsModalFilters({
   title,
   isTemplate,
@@ -8,6 +23,7 @@ export default function ContactsModalFilters({
   setContactsTypeFilter,
   contactsFilter,
   failureReasons = [],
+  failureReasonCounts = {},
   contactsErrorFilter,
   setContactsErrorFilter,
   onClose,
@@ -38,7 +54,7 @@ export default function ContactsModalFilters({
               <option value="free">🆓 Gratuitos (Livre)</option>
             </select>
           )}
-          {((contactsFilter === 'failed' || contactsFilter === 'blocked' || contactsFilter === 'remaining') && failureReasons.length > 0) && (
+          {(ERROR_FILTER_TABS.includes(contactsFilter) && failureReasons.length > 0) && (
             <select
               id="contacts-error-filter"
               value={contactsErrorFilter}
@@ -46,11 +62,11 @@ export default function ContactsModalFilters({
               className="text-[10px] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg px-2 py-1.5 outline-none font-black uppercase tracking-widest text-gray-700 dark:text-gray-300 shadow-sm focus:ring-2 focus:ring-blue-500/20 transition-all max-w-[200px] truncate cursor-pointer"
             >
               <option value="all">
-                {contactsFilter === 'blocked' ? '🚫 Todos os Bloqueios' : contactsFilter === 'remaining' ? '⏳ Todos os Motivos' : '⚠️ Todos os Erros'}
+                {getAllErrorsLabel(contactsFilter)}
               </option>
               {failureReasons.map((reason, idx) => (
-                <option key={idx} value={reason}>
-                  {reason === 'BLOCKED_VIA_BUTTON' ? 'BLOQUEOU O BOT' : reason}
+                <option key={idx} value={reason} title={reason}>
+                  {formatReasonOption(reason, failureReasonCounts[reason])}
                 </option>
               ))}
             </select>

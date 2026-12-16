@@ -30,16 +30,35 @@ export function ScheduleCard({ schedule, onTrigger, onFetchContacts, onOpenEdit,
             <div className="relative z-10 flex flex-col h-full space-y-6">
                 <div className="flex items-start justify-between">
                     <div className="space-y-1 w-full text-left">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                             <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${schedule.is_active ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
                                 {schedule.is_active ? 'Ativo' : 'Inativo'}
                             </span>
                             <span className="bg-blue-500/10 text-blue-400 border border-blue-500/20 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest">
                                 {schedule.frequency === 'weekly' ? 'Semanal' : 'Mensal'}
                             </span>
+                            {schedule.ab_test_config?.enabled && Array.isArray(schedule.ab_test_config?.variants) && (
+                                <span
+                                    data-testid="recurring-ab-badge"
+                                    className="bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest"
+                                    title={`Teste A/B ativo com ${schedule.ab_test_config.variants.length} templates`}
+                                >
+                                    🧪 Teste A/B ({schedule.ab_test_config.variants.length})
+                                </span>
+                            )}
+                            {schedule.abort_on_utility_to_marketing && (
+                                <span
+                                    className="bg-amber-500/10 text-amber-300 border border-amber-500/25 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-widest"
+                                    title="Proteção Utilidade → Marketing ativa"
+                                >
+                                    🛡️ Proteção Utilidade
+                                </span>
+                            )}
                         </div>
                         <h4 className="text-lg font-black text-white truncate w-full pt-2">
-                            {schedule.template_name?.split('|').pop() || 'Template'}
+                            {schedule.ab_test_config?.enabled && schedule.ab_test_config?.variants?.length >= 2
+                                ? schedule.ab_test_config.variants.map(v => `${v.key}: ${v.template_name}`).join(' • ')
+                                : (schedule.template_name?.split('|').pop() || 'Template')}
                         </h4>
                         <div className="flex items-center gap-2 flex-wrap mt-1">
                             <p className="text-slate-500 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5">

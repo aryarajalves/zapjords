@@ -22,6 +22,8 @@ export default function StressTest({
     concurrencyLimit, setConcurrencyLimit, pricingCategory, setPricingCategory,
     phoneRegion, setPhoneRegion,
     interactionFunnelId, setInteractionFunnelId, blockFunnelId, setBlockFunnelId,
+    abTestEnabled, setAbTestEnabled, abVariants, setAbVariants,
+    abSimulateBlockMode, setAbSimulateBlockMode, abSimulateBlockAfter, setAbSimulateBlockAfter,
     funnels, loadingFunnels,
     activeTriggerId, triggerDetails, messageStats, recentMessages, isRunning, isSubmitting,
     handleStartTest, handleCancelTest, selectedErrors, setSelectedErrors, ALL_ERRORS,
@@ -135,6 +137,14 @@ export default function StressTest({
           setInteractionFunnelId={setInteractionFunnelId}
           blockFunnelId={blockFunnelId}
           setBlockFunnelId={setBlockFunnelId}
+          abTestEnabled={abTestEnabled}
+          setAbTestEnabled={setAbTestEnabled}
+          abVariants={abVariants}
+          setAbVariants={setAbVariants}
+          abSimulateBlockMode={abSimulateBlockMode}
+          setAbSimulateBlockMode={setAbSimulateBlockMode}
+          abSimulateBlockAfter={abSimulateBlockAfter}
+          setAbSimulateBlockAfter={setAbSimulateBlockAfter}
           funnels={funnels}
           loadingFunnels={loadingFunnels}
           isRunning={isRunning}

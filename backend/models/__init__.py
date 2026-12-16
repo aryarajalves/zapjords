@@ -30,6 +30,7 @@ from .trigger import (
 from .uploaded_media import UploadedMedia
 from .api_key import ApiKey, ApiKeyUsageLog, McpDispatchDraft
 from .chat_label import ChatLabel
+from .label_unification_backup import LabelUnificationBackup
 from .checkout_presell import CheckoutConfig, CheckoutLead
 from .capture_page import CapturePageConfig, CapturePageLead
 from .email import EmailConfig, EmailTemplate, EmailDispatch, EmailInbound, EmailFunnel, EmailFunnelExecution
@@ -105,6 +106,7 @@ __all__ = [
     "ApiKey",
     "ApiKeyUsageLog", "McpDispatchDraft",
     "ChatLabel",
+    "LabelUnificationBackup",
     "CheckoutConfig",
     "CheckoutLead",
     "CapturePageConfig",
@@ -122,3 +124,6 @@ __all__ = [
     "ChatMessage",
     "QuickMessage",
 ]
+
+# Sincronia automática etiqueta do contato <-> etiqueta da conversa (cadastro único)
+from services.unified_labels import sync as _unified_labels_sync  # noqa: E402,F401

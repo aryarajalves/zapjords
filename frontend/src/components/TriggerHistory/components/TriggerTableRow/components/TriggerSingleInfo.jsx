@@ -1,6 +1,7 @@
 import React from 'react';
 import { FiMousePointer } from 'react-icons/fi';
 import TriggerChildFunnels from './TriggerChildFunnels';
+import { getEventLabel } from '../../../../../pages/Integrations/constants';
 
 export default function TriggerSingleInfo({
   triggerWithActions,
@@ -11,7 +12,7 @@ export default function TriggerSingleInfo({
     <div>
       <div className="flex items-center gap-2">
         <span className="uppercase text-xs font-black tracking-wider text-gray-500 mr-1">
-          {triggerWithActions.event_type?.replace('_', ' ') || 'WEBHOOK'}:
+          {getEventLabel(triggerWithActions.event_type, 'Webhook')}:
         </span>
         {triggerWithActions.funnel?.name || <span className="text-gray-400 italic">Funil Apagado</span>}
         {triggerWithActions.is_mock && (

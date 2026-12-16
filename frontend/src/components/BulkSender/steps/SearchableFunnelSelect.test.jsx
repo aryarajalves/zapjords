@@ -108,4 +108,19 @@ describe('SearchableFunnelSelect Component Tests', () => {
 
         expect(rootDiv.className).toContain('z-50');
     });
+    it('não mostra rolagem horizontal: lista com overflow-x-hidden e nome longo truncado com tooltip', () => {
+        const longName = 'Novo Funil 16/10/2026, 14:08 (Cópia) com um nome bem comprido para testar';
+        render(
+            <SearchableFunnelSelect
+                value={9}
+                onChange={vi.fn()}
+                funnels={[...mockFunnels, { id: 9, name: longName, is_pinned: false }]}
+            />
+        );
+        fireEvent.click(screen.getByTitle('Clique para pesquisar ou trocar de funil'));
+        const nameEl = screen.getByTitle(longName);
+        expect(nameEl.className).toContain('truncate');
+        const list = nameEl.closest('.max-h-56');
+        expect(list.className).toContain('overflow-x-hidden');
+    });
 });

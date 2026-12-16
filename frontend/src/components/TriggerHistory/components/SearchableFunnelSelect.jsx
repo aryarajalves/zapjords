@@ -140,7 +140,7 @@ export default function SearchableFunnelSelect({
 
           {/* Lista Flutuante de Opções Filtradas */}
           {isOpen && (
-            <div className="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-30 divide-y divide-slate-100 dark:divide-slate-800 animate-fade-in">
+            <div className="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-30 divide-y divide-slate-100 dark:divide-slate-800 animate-fade-in">
               {/* Opção Vazia (opcional) */}
               {emptyLabel && (
                 <button
@@ -173,11 +173,11 @@ export default function SearchableFunnelSelect({
                           : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      <div className="flex items-center gap-2 truncate">
+                      <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                         <FiZap className="shrink-0 text-amber-500" size={12} />
-                        <span className="truncate">{f.name}</span>
+                        <span className="truncate" title={f.name}>{f.name}</span>
                         {f.is_active === false && (
-                          <span className="text-[10px] text-amber-500 font-normal italic">
+                          <span className="text-[10px] text-amber-500 font-normal italic shrink-0">
                             (Inativo)
                           </span>
                         )}

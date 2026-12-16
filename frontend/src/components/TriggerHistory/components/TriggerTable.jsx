@@ -51,7 +51,7 @@ const TriggerTable = ({
                         <th className="px-3 py-4 font-semibold">Processamento</th>
                         <th className="px-3 py-4 font-semibold">Funil</th>
                         <th className="px-3 py-4 font-semibold text-center">Status</th>
-                        <th className="py-4 pl-2 pr-6 font-semibold text-right">Ações</th>
+                        <th className="py-4 pl-2 pr-4 font-semibold text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-gray-700">

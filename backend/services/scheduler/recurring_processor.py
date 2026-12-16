@@ -2,7 +2,7 @@ import json
 import re
 from datetime import datetime, timezone
 import models
-from sqlalchemy import or_, func
+from sqlalchemy import and_, or_, func
 from core.logger import setup_logger
 from core.recurrent_logic import calculate_next_run, filter_contacts_by_audience
 from chatwoot_client import ChatwootClient
@@ -375,6 +375,29 @@ async def process_recurring_triggers(db, now_utc):
         elif not final_contacts:
             logger.warning(f"⚠️ Recurring Trigger {rt.id} não tem contatos. Pulando criação de ScheduledTrigger.")
         else:
+            from services.bulk_ab_test import normalize_ab_test_config
+            from services.bulk_utility_guard import build_utility_guard_config
+            fresh_ab = None
+            if getattr(rt, "ab_test_config", None):
+                try:
+                    raw_ab = dict(rt.ab_test_config)
+                    raw_ab["failover_events"] = []
+                    raw_ab["variants"] = [
+                        {**v, "status": "active", "blocked_reason": None, "blocked_at": None, "rescued_from": 0, "rescued_to": 0}
+                        for v in (raw_ab.get("variants") or [])
+                    ]
+                    fresh_ab = normalize_ab_test_config(raw_ab)
+                except ValueError:
+                    fresh_ab = None
+            u_guard = build_utility_guard_config(
+                enabled=bool(getattr(rt, "abort_on_utility_to_marketing", True)),
+                template_name=rt.template_name,
+                ab_config=fresh_ab,
+                db=db,
+                client_id=rt.client_id,
+            )
+            init_pdata = {"utility_guard": u_guard} if u_guard else {}
+
             new_st = models.ScheduledTrigger(
                 client_id=rt.client_id,
                 funnel_id=rt.funnel_id,
@@ -395,6 +418,8 @@ async def process_recurring_triggers(db, now_utc):
                 recurring_trigger_id=rt.id,
                 contact_labels=getattr(rt, "contact_labels", None),
                 button_actions=rt.button_actions,
+                ab_test_config=fresh_ab,
+                processed_data=init_pdata,
                 invite_role=getattr(rt, "invite_role", "aluno"),
                 invite_duration_hours=getattr(rt, "invite_duration_hours", 0),
                 invite_course_access=getattr(rt, "invite_course_access", None),

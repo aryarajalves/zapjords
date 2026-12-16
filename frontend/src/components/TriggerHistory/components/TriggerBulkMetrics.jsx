@@ -19,7 +19,7 @@ export default function TriggerBulkMetrics({
     : Math.max(0, (triggerWithActions.total_sent || 0) - (triggerWithActions.total_delivered || 0));
 
   return (
-    <div className="flex flex-nowrap items-center gap-2 mt-2 whitespace-nowrap pb-0.5">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-2 pb-0.5">
       <button 
         onClick={() => handleViewContacts(triggerWithActions, 'total')}
         className="flex items-center gap-1 hover:opacity-80 transition cursor-pointer shrink-0" 

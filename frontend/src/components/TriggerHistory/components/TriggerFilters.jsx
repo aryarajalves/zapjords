@@ -6,6 +6,8 @@ const TriggerFilters = ({
     triggerType, setTriggerType, customStart, setCustomStart, customEnd, setCustomEnd,
     itemsPerPage, setItemsPerPage, fetchHistory, onNavigateToBulk, onNavigateToFunnels, onNavigateToChat, setPage,
     showOnlyPinned, setShowOnlyPinned,
+    showOnlyAbTest, setShowOnlyAbTest,
+    showOnlyTemplateAborted, setShowOnlyTemplateAborted,
     folders, loadingFolders, selectedFolderId, onSelectFolder, createFolder, updateFolder, deleteFolder,
     sortBy, setSortBy
 }) => {
@@ -73,6 +75,40 @@ const TriggerFilters = ({
                             <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                         </svg>
                         Fixados
+                    </button>
+                )}
+
+                {setShowOnlyAbTest && (
+                    <button
+                        type="button"
+                        data-testid="filter-ab-test-only-btn"
+                        onClick={() => setShowOnlyAbTest(v => !v)}
+                        title={showOnlyAbTest ? "Mostrar todos os disparos" : "Mostrar apenas disparos de Teste A/B"}
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-all ${
+                            showOnlyAbTest
+                                ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm'
+                                : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-indigo-400 hover:text-indigo-400'
+                        }`}
+                    >
+                        <span>🧪</span>
+                        Teste A/B
+                    </button>
+                )}
+
+                {setShowOnlyTemplateAborted && (
+                    <button
+                        type="button"
+                        data-testid="filter-template-aborted-only-btn"
+                        onClick={() => setShowOnlyTemplateAborted(v => !v)}
+                        title={showOnlyTemplateAborted ? "Mostrar todos os disparos" : "Mostrar apenas disparos que tiveram template abortado ou bloqueado"}
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-all ${
+                            showOnlyTemplateAborted
+                                ? 'bg-red-600 border-red-500 text-white shadow-sm'
+                                : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-red-400 hover:text-red-400'
+                        }`}
+                    >
+                        <span>🛑</span>
+                        Template Abortado
                     </button>
                 )}
 

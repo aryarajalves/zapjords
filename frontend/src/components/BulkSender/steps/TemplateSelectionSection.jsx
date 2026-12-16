@@ -1,10 +1,12 @@
 import React from 'react';
-import { FiSearch } from 'react-icons/fi';
+import { FiSearch, FiInfo } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import TemplatePreview from '../common/TemplatePreview';
 import { getTemplateCategoryInfo } from '../utils/templateUtils';
 import MediaHeaderUploader from '../common/MediaHeaderUploader';
 import ConfirmationDialog from '../../TriggerHistory/components/ConfirmationDialog';
+import { getTemplateVariableLabels, MEDIA_ICONS } from './AbVariantTemplateDropdown';
+import AbTemplateDetailsModal, { getTemplateDetails } from './AbTemplateDetailsModal';
 
 const TemplateSelectionSection = ({
     selectedTemplate,
@@ -24,6 +26,8 @@ const TemplateSelectionSection = ({
     const [selectedCategory, setSelectedCategory] = React.useState('ALL'); // 'ALL', 'MARKETING', 'UTILITY'
     const [isReset24hModalOpen, setIsReset24hModalOpen] = React.useState(false);
     const [resetting24h, setResetting24h] = React.useState(false);
+    const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
+    const selectedDetails = getTemplateDetails(selectedTemplateObj, getTemplateVariableLabels);
 
     const allTags = React.useMemo(() => {
         if (!templates) return [];
@@ -55,7 +59,21 @@ const TemplateSelectionSection = ({
                                 ? `${(templates?.find(t => t.name === selectedTemplate)?.is_pinned) ? '📌 ' : ''}${selectedTemplate} (${getTemplateCategoryInfo(selectedTemplate, templates).type})` 
                                 : (isLoadingTemplates ? "Carregando templates..." : "-- Escolha um template cadastrado --")}
                         </span>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className={`text-slate-500 group-hover:text-green-500 transition-all ${isTemplateDropdownOpen ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9" /></svg>
+                        <span className="flex items-center gap-3 flex-shrink-0">
+                            {selectedTemplateObj && (
+                                <button
+                                    type="button"
+                                    data-testid="template-details-btn"
+                                    onClick={(e) => { e.stopPropagation(); setIsDetailsOpen(true); }}
+                                    title="Ver variáveis, mídia, categoria e botões do template"
+                                    className="px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border-indigo-500/30"
+                                >
+                                    <FiInfo className="w-3.5 h-3.5" />
+                                    {selectedDetails.count > 0 ? `${selectedDetails.count} ${selectedDetails.count === 1 ? 'detalhe' : 'detalhes'}` : 'Detalhes'}
+                                </button>
+                            )}
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className={`text-slate-500 group-hover:text-green-500 transition-all ${isTemplateDropdownOpen ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9" /></svg>
+                        </span>
                     </div>
 
                     {isTemplateDropdownOpen && (
@@ -168,7 +186,9 @@ const TemplateSelectionSection = ({
                                         
                                         return matchesSearch && matchesTag && matchesCategory;
                                     })
-                                    .map(t => (
+                                    .map(t => {
+                                        const optDetails = getTemplateDetails(t, getTemplateVariableLabels);
+                                        return (
                                         <div 
                                             key={t.name}
                                             onClick={(e) => {
@@ -182,8 +202,30 @@ const TemplateSelectionSection = ({
                                             className={`px-6 py-3 hover:bg-green-500/10 cursor-pointer transition-colors flex flex-col gap-1 ${selectedTemplate === t.name ? 'bg-green-500/5' : ''}`}
                                         >
                                             <div className="flex justify-between items-center gap-2">
-                                                <span className="text-xs font-bold text-white truncate max-w-[60%]">
-                                                    {t.is_pinned ? '📌 ' : ''}{t.name}
+                                                <span className="text-xs font-bold text-white truncate max-w-[60%] flex items-center gap-1.5 min-w-0">
+                                                    {t.is_pinned && <span className="flex-shrink-0">📌</span>}
+                                                    {optDetails.media && (
+                                                        <span title={`Cabeçalho: ${optDetails.media}`} className="flex-shrink-0">{MEDIA_ICONS[optDetails.media]}</span>
+                                                    )}
+                                                    <span className="truncate">{t.name}</span>
+                                                    {optDetails.variables.length > 0 && (
+                                                        <span
+                                                            data-testid={`template-option-var-badge-${t.name}`}
+                                                            title={`Possui ${optDetails.variables.length} variável(is): ${optDetails.variables.join(', ')}`}
+                                                            className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] font-mono font-black flex-shrink-0"
+                                                        >
+                                                            {optDetails.variables.length} var.
+                                                        </span>
+                                                    )}
+                                                    {optDetails.buttons.length > 0 && (
+                                                        <span
+                                                            data-testid={`template-option-btn-badge-${t.name}`}
+                                                            title={`Botões: ${optDetails.buttons.map((b) => b.text).filter(Boolean).join(', ')}`}
+                                                            className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[9px] font-mono font-black flex-shrink-0"
+                                                        >
+                                                            🔘 {optDetails.buttons.length} {optDetails.buttons.length === 1 ? 'botão' : 'botões'}
+                                                        </span>
+                                                    )}
                                                 </span>
                                                 {t.tags && t.tags.length > 0 && (
                                                     <div className="flex flex-wrap gap-1 justify-end max-w-[40%]">
@@ -197,7 +239,8 @@ const TemplateSelectionSection = ({
                                             </div>
                                             <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{getTemplateCategoryInfo(t.name, templates).type}</span>
                                         </div>
-                                    ))
+                                        );
+                                    })
                                 }
                                 {(templates || []).filter(t => {
                                     if (!t || !t.name) return false;
@@ -238,6 +281,13 @@ const TemplateSelectionSection = ({
                             <span>Resetar Janela de 24h</span>
                         </button>
                     </div>
+
+                    <AbTemplateDetailsModal
+                        isOpen={isDetailsOpen}
+                        onClose={() => setIsDetailsOpen(false)}
+                        template={selectedTemplateObj}
+                        details={selectedDetails}
+                    />
 
                     <ConfirmationDialog
                         isOpen={isReset24hModalOpen}

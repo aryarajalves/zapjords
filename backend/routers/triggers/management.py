@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, func
+from sqlalchemy import or_, func, cast, String
 from typing import List, Optional
 import models, schemas
 from core.deps import get_current_user, get_db, get_validated_client_id
@@ -194,6 +194,8 @@ async def list_triggers(
     exclude_webhooks: bool = True,
     show_technical: bool = False,
     pinned_only: bool = False,
+    ab_test_only: bool = False,
+    template_aborted_only: bool = False,
     folder_id: Optional[int] = None,
     sort_by: Optional[str] = None,
     client_id: int = Depends(get_validated_client_id),
@@ -227,6 +229,24 @@ async def list_triggers(
 
     if pinned_only:
         query = query.filter(models.ScheduledTrigger.is_pinned == True)
+
+    if ab_test_only:
+        query = query.filter(
+            models.ScheduledTrigger.ab_test_config.isnot(None),
+            or_(
+                cast(models.ScheduledTrigger.ab_test_config, String).ilike('%"enabled": true%'),
+                cast(models.ScheduledTrigger.ab_test_config, String).ilike('%"enabled":true%'),
+            ),
+        )
+
+    if template_aborted_only:
+        query = query.filter(
+            or_(
+                models.ScheduledTrigger.status == 'aborted',
+                cast(models.ScheduledTrigger.ab_test_config, String).ilike('%"status": "blocked"%'),
+                cast(models.ScheduledTrigger.ab_test_config, String).ilike('%"status":"blocked"%'),
+            )
+        )
 
     if folder_id is not None:
         query = query.filter(models.ScheduledTrigger.folder_id == folder_id)
