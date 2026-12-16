@@ -76,13 +76,21 @@ Este documento centraliza as definições de comportamento do sistema e os requi
 - **Botão "▶ Disparar Novamente"**: Disponibiliza um botão de reenvio com feedback em tempo real. O backend limpa o histórico restritivo de 24 horas para aquele template e contato e realiza uma nova tentativa de envio via Meta API, atualizando o status da mensagem sem necessidade de recarregar a tela.
 - **Botão "✏️ Editar e Reenviar"**: Em casos onde o envio falhou por divergência de parâmetros (ex: erro `#132000 Number of parameters does not match expected`) ou dados incorretos/incompletos, o botão abre o modal do template com o template e variáveis pré-preenchidas para edição e correção imediata. Ao salvar e reenviar, o backend atualiza o conteúdo da mensagem com as novas variáveis, atualiza os components e realiza o redisparo, marcando a mensagem como enviada sem necessidade de redigitar do zero.
 
-### 13. Distinção entre Segmentação Local (Leads) e Atendimento (Chat)
-- **Segmentação Local (ZapVoice)**: Atua exclusivamente sobre o banco de contatos e leads do ZapVoice (`WebhookLead`). É utilizada para adicionar/remover tags de segmentação de contatos (usadas para filtros, listas e disparos em massa) ou gerenciar a Blacklist local (bloquear/desbloquear número). **Não altera marcadores/etiquetas da conversa no Chat.**
-- **Atendimento (Chat Local)**: Opção específica para o módulo de Atendimento/Chat. É a responsável por adicionar e remover etiquetas/marcadores diretamente na conversa do contato (`ChatConversation.labels`), além de permitir atualizar nome, notas privadas e responsável da conversa no Chat local.
-- **Etiquetas do Contato em Disparo em Massa (`contact_labels`)**:
-  - No módulo de Disparo em Massa, o usuário tem a opção de definir etiquetas para serem atribuídas **diretamente no contato** (`WebhookLead.tags` e entidade de contato do Chatwoot) que recebeu o disparo.
-  - **Isolamento de Escopo Estrito**: As etiquetas do contato são aplicadas exclusivamente ao cadastro do lead/contato. Elas **NUNCA** são aplicadas na conversa (`ChatConversation.labels` ou marcadores de conversa), preservando o histórico de atendimento do chat e garantindo segmentação correta na base de contatos e pipelines do CRM.
-  - **Limite de Caracteres**: Cada etiqueta inserida respeita o teto máximo de 25 caracteres.
+### 13. Cadastro Único de Etiquetas (Contato = Conversa) — decisão de 16/12/2026
+- **Uma etiqueta só**: não existe mais diferença entre "etiqueta do contato" (`WebhookLead.tags`) e "etiqueta da conversa" (`ChatConversation.labels`). Etiquetar o contato etiqueta as conversas do mesmo telefone (últimos 8 dígitos) e vice-versa; remover de um lado remove do outro.
+- **Um lugar para criar/editar**: o cadastro de etiquetas (`chat_labels`, Configurações > Etiquetas) vale para contato e conversa. Nome novo usado em qualquer lugar (funil, gatilho, disparo, MCP, importação, chat) entra sozinho no cadastro. Renomear ou excluir no cadastro vale para contatos e conversas.
+- **Escopo**: por cliente/conta (`client_id`). A sincronia nunca cruza clientes.
+- **Só interno**: a unificação não envia nada para sistemas externos (Chatwoot/ManyChat seguem como antes).
+- **Nomes iguais**: ignorando maiúsculas, acentos e espaços repetidos, são a mesma etiqueta. A grafia e a **cor da etiqueta de conversa** prevalecem.
+- **Junção automática sem perda**: na primeira vez que o cliente é acessado depois da atualização (startup da API ou abertura das etiquetas), o sistema une as duas listas uma única vez (marca `LABELS_UNIFIED_AT` em `app_config`). Cada contato/conversa fica com todas as etiquetas que tinha, mais as do outro lado. O valor anterior de toda linha alterada é copiado para `label_unification_backups`; nenhuma coluna/tabela antiga é apagada.
+- **Onde a etiqueta é usada (decisão de 16/12/2026)**: o card de cada etiqueta mostra quantos contatos a têm e em quantos lugares ela está configurada, considerando **só configurações ativas**: mapeamentos ativos de Integração webhook, disparos em massa/agendados ainda não concluídos, disparos recorrentes ativos, nós de funil (Etiqueta do Chat, Ações do Chat/CRM, Segmentação Local, Condição) em funis não arquivados, regras automáticas ativas do Chat, pipelines e colunas do CRM, funis de e-mail ativos, disparos de e-mail pendentes, Página de Captura, Checkout/Presell e as etiquetas de Configurações do WhatsApp (humano, robô, remoção ao fechar a janela de 24h). Um pop-up lista cada lugar com botão para abrir a tela.
+- **Renomear etiqueta em uso**: o novo nome é aplicado automaticamente também nessas configurações ativas (as inativas/concluídas ficam como estavam).
+- **Excluir etiqueta em uso**: o pop-up de exclusão avisa em quais lugares ela está e pede confirmação ("Excluir mesmo assim"). As configurações não são alteradas pela exclusão.
+- **Transferir contatos de uma etiqueta para outra (X → Y)**: vale para todos os contatos e conversas com X, inclusive contatos sem conversa no chat. Se X estiver em uso em configurações ativas, a janela lista esses lugares e oferece uma opção:
+  - **Mover**: "Trocar X por Y também nesses lugares" (já vem marcada). Ao mover, X é excluída do cadastro (fica sem contatos); ao copiar, X continua.
+  - **Copiar**: "Adicionar Y junto de X nesses lugares" (vem desmarcada). Só muda campos que aceitam várias etiquetas; onde só cabe uma (ex.: etiqueta de atendimento humano, gatilho de coluna do CRM, público por etiqueta), X continua.
+- **Segmentação Local x Atendimento (nós de funil)**: continuam existindo como opções, mas a etiqueta aplicada por qualquer uma delas vale para contato e conversa. A Segmentação Local segue sendo a responsável pela Blacklist local; o Atendimento segue cuidando de nome, notas privadas e responsável da conversa.
+- **Etiquetas do contato no Disparo em Massa (`contact_labels`)**: aplicadas no contato e, pelo cadastro único, também nas conversas do mesmo telefone. Cada etiqueta respeita o teto de 25 caracteres.
 
 ### 14. Política de Cobrança e Franquia da Meta Cloud API (Vigência 01/10/2026)
 - **Franquia de 1.000 Mensagens Gratuitas de Serviço**: Cada cliente/número possui uma cota mensal de 1.000 mensagens de serviço (atendimento SAC/chat livre) gratuitas. A contagem zera no primeiro dia de cada mês.
@@ -149,6 +157,15 @@ Abaixo, detalho cada tela identificada no sistema e as dúvidas que precisamos s
 - **Propósito**: Realizar envios rápidos de templates para listas de contatos.
 - **Funcionalidades**: Upload de CSV/Excel, seleção de template, mapeamento de variáveis, deduplicação preventiva.
 - **Deduplicação Preventiva de Contatos**: Ao carregar lista via planilha (CSV/XLSX), entrada manual ou API de agendamento/reserva (`/bulk-send/schedule`, `/bulk-send/reserve`), o sistema normaliza os números telefônicos (DDI 55 + DDD + 9 dígitos) e elimina contatos duplicados antes do disparo. O usuário é notificado via toast no formato: `"Lista carregada: X linhas processadas (Y contatos únicos, Z duplicados descartados)"`. O total gravado no backend (`total_contacts`) reflete estritamente os contatos únicos, garantindo que o disparo conclua com 100% de progresso e `Restam 0`.
+- **Teste A/B com Failover Automático (Disparo em Massa)**:
+    - Permite dividir um único disparo em massa entre **2 e 4 templates** (Variantes `A`, `B`, `C`, `D`) com porcentagens configuráveis (soma normalizada para 100%) e embaralhamento prévio da lista deduplicada.
+    - **Failover Automático (Perda Zero)**: Quando a Meta retorna bloqueio/pausa/inexistência de template (`#132015`, `#132016` ou `#132001`) para uma variante, o motor marca apenas aquela variante como `blocked`, **resgata e re-enfileira apenas os contatos que sofreram essa falha** (quem já recebeu com sucesso nunca recebe novamente) para disparo imediato em outra variante ativa, e rebalanceia o restante da base automaticamente entre as variantes ativas.
+    - O disparo só é abortado (`status='aborted'`) se **todas** as variantes do Teste A/B forem bloqueadas pela Meta.
+    - No Histórico, o disparo exibe o badge `🧪 Teste A/B` e um modal de **Placar Comparativo** por variante (Enviados, Entregues %, Lidos %, Interações %, Falhas, Custo, Status, Contatos Resgatados e destaque 🏆 para a maior quantidade de interações entre variantes ativas).
+- **Proteção Utilidade → Marketing (Disparo em Massa e Teste A/B)**:
+    - Toggle opcional (`🛡️ Proteção Utilidade → Marketing`, ligado por padrão quando houver ao menos 1 template `UTILITY`) que vigia individualmente **apenas** os templates que começaram como `UTILITY` (templates conscientemente escolhidos como `MARKETING` não são afetados).
+    - **Detecção em 3 camadas**: (1) checagem no `WhatsAppTemplateCache` antes de cada lote; (2) webhook oficial `message_template_category_update` da Meta; (3) detecção em tempo real de `pricing.category == 'marketing'` no retorno de status (`whatsapp_status.py`).
+    - No **Teste A/B**, bloqueia apenas a variante reclassificada e redireciona os demais contatos para as variantes ativas restantes; no **Disparo Simples** (ou quando nenhuma variante ativa restar), aborta o disparo (`status='aborted'`) com explicação detalhada no `failure_reason`.
 - **Dúvidas UI/UX**:
     - [x] Como deve ser o feedback visual durante um disparo de 10.000 contatos?
         - **Resposta**: O usuário é redirecionado para a tela de Histórico, onde acompanha o progresso em tempo real.
@@ -235,6 +252,18 @@ Abaixo, detalho cada tela identificada no sistema e as dúvidas que precisamos s
         - `{{cidade}}`, `{{estado}}`, `{{pais}}`: Localização
         - Slugs amigáveis gerados para cada pergunta do formulário (ex: `{{qual_area_da_sua_vida_mais_pede_transformacao_neste_momento}}`, `{{qual_faixa_representa_melhor_o_investimento}}`)
         - Aliases semânticos automáticos: `{{investimento}}`, `{{area_transformacao}}`, `{{mudanca_concreta}}`, `{{experiencia_medicinas}}`, `{{interesse_consagrar}}`, `{{disponibilidade}}`, `{{saude_historico}}`, `{{momento_avancar}}`.
+
+- **Integração LiveFlow (Plataforma de Webinário - origem: `liveflow`)**:
+    - Suporta 6 eventos da jornada do webinário como gatilhos independentes:
+        - `lead_registered` (`status: "inscrito"`): Novo inscrito no webinário.
+        - `saw_offer` (`status: "viu_a_oferta"`): Lead visualizou a oferta durante o webinário.
+        - `clicked_offer` (`status: "clicou_na_oferta"`): Lead clicou no botão da oferta.
+        - `clicked_whatsapp` (`status: "clicou_no_whatsapp"`): Lead clicou no botão do WhatsApp.
+        - `watched_end` (`status: "assistiu_ate_o_final"`): Lead chegou ao final do vídeo.
+        - `sent_chat_message` (`status: "enviou_mensagem_chat"`): Lead enviou uma mensagem no chat (com `extra.chat_message`).
+    - O campo `webinar.title` (com fallback para `webinar.slug`) é mapeado automaticamente como `product_name`, permitindo filtro de produtos (White List) por webinário e organização no Kanban de Vendas.
+    - Extrai e disponibiliza variáveis dinâmicas para templates, funis e e-mails: `{{webinar_id}}`, `{{webinar_slug}}`, `{{webinar_title}}`, `{{watch_time_seconds}}`, `{{watch_time_formatted}}`, `{{chat_message}}`, `{{status_label}}`, `{{utm_source}}`, `{{saw_offer}}`, `{{clicked_offer}}` e `{{clicked_whatsapp}}`.
+    - **Regra de Webhooks de Teste (`"test": true`)**: Quando a LiveFlow envia um payload com `"test": true`, o ZapVoice registra o evento completo no Histórico de Webhooks com status `ignored` (permitindo inspecionar o payload e descobrir o webinário), mas **não dispara** automações (WhatsApp, funis, e-mails, ManyChat ou upsert de lead).
 
 ### 4. Gestão de Leads (`leads`)
 - **Propósito**: Visualizar os contatos que entraram via webhook e seu status.
@@ -546,6 +575,14 @@ ead).
   3. **Só Criar + Nota Privada (`note_only`)**: Cria as contas, exibe as credenciais com botão de cópia e grava opcionalmente a anotação privada interna na conversa.
 - **Segurança & Bloqueio em Falha**: Se qualquer ação MCP falhar, o disparo de template é bloqueado (`HTTP 502`). Senhas geradas são mascaradas nos logs do servidor, mas podem ser exibidas ao atendente e registradas na nota privada da conversa.
 
+- **Nós de Funil "Criar conta na Comunidade" e "Criar conta no App da Bússola"** (`communityAccountNode` / `bussolaAccountNode`):
+  - Criam a conta do lead via servidor MCP cadastrado (`create_student` / `criar_usuario`), sem LLM, executando no worker com até 3 tentativas em falhas transitórias (timeout, rede, HTTP 5xx). Erros de validação não são repetidos.
+  - **Senha gerada pelo ZapVoice** (`senha_gerada` no disparo) e reaproveitada entre os dois nós do mesmo fluxo. A mensagem ao lead envia link de acesso, e-mail e senha.
+  - **Conta já existente (idempotência)**: antes de criar, consulta o e-mail (`search_students` / `obter_usuario`). Se já existir, não duplica nem altera a conta, segue pela saída **Já existe** com `ja_existia=sim`, senha vazia e um link de redefinição de senha (`link_redefinicao`), pois o MCP da Comunidade não permite trocar senha.
+  - Variáveis salvas no `processed_data` do disparo com prefixo configurável: `{{prefixo.email}}`, `{{prefixo.senha}}`, `{{prefixo.link}}`, `{{prefixo.link_redefinicao}}`, `{{prefixo.ja_existia}}`, `{{prefixo.id}}`. Senhas não aparecem nos logs nem no histórico de execução.
+  - **Dados do lead**: nome, e-mail e WhatsApp vêm sempre do contato (`{{nome}}`, `{{email}}`, `{{telefone}}`), sem campos na tela.
+  - **Prazo de acesso**: na Comunidade, cada curso marcado tem seu próprio prazo (7 dias, 1 mês, 6 meses, 1 ano ou Ilimitado → `7_days`, `1_month`, `6_months`, `1_year`, `lifetime`). No App da Bússola, o mesmo dropdown vira `access_days` (7, 30, 180, 365 ou vazio = ilimitado). Nós antigos com prazo único continuam funcionando.
+  - Saídas: **Sucesso** (conta criada), **Já existe** (e-mail já cadastrado; se não estiver ligada, segue por Sucesso, mantendo nós antigos funcionando) e **Falha** (servidor ausente/inativo, e-mail inválido ou erro do MCP).
 
 ### 26. Quadro de Tarefas (Trello Compartilhado)
 - **Acesso & Compartilhamento**: Localizado na barra lateral em **Envios & Campanhas** logo abaixo de **Kanban de Vendas**. Todos os usuários vinculados ao cliente ativo (`client_id`) compartilham o mesmo quadro para visibilidade completa da equipe (respeitando o isolamento multi-tenant por `client_id`).
@@ -558,3 +595,14 @@ ead).
 - **Objetivo**: Permitir cadastrar no Painel de Atendimento (botão **Regras**) regras específicas para etiquetar automaticamente a **conversa** (`ChatConversation.labels`), o **contato** (`WebhookLead.tags`) e opcionalmente **atribuir um atendente** (`ChatConversation.assigned_user_id`) quando o cliente envia determinada palavra ou frase.
 - **Correspondência e Escopo**: Compara ignorando maiúsculas/minúsculas e acentos nos modos `contains`, `exact` ou `starts_with`, com escopo `any_message` (qualquer mensagem do contato) ou `first_message` (apenas na abertura/reabertura da conversa).
 - **Múltiplas Regras & Retroatividade**: Uma mesma mensagem pode acionar várias regras ativas simultaneamente. Além da execução em tempo real no recebimento inbound, cada regra possui ação para aplicação retroativa nas conversas abertas. Respeita o teto de **25 caracteres** por etiqueta/marcador.
+
+
+### 28. Teste A/B de Templates com Failover Automático e Proteção Utilidade → Marketing
+- **Escopo**: Disponível no **Disparo em Massa**, no **Teste de Escala**, nos **Disparos Recorrentes** (`recurring_triggers`) e nos **Gatilhos de Integração Webhook** (`webhook_event_mappings`). O Teste A/B atua exclusivamente nos **templates de WhatsApp** (2 a 4 variantes `A`–`D`), proibindo seleção duplicada do mesmo template.
+- **Distribuição & Failover Automático**:
+  - **Disparo em Massa / Recorrente**: divide os contatos proporcionalmente pelos percentuais configurados (soma = 100%). Se a Meta bloquear/pausar uma variante (`#132015`, `#132016`, `#132001`), apenas os contatos que falharam com esse erro e os pendentes ainda não disparados migram automaticamente para as variantes ativas restantes; o disparo só é abortado se **todas** as variantes forem bloqueadas.
+  - **Disparo Recorrente**: permite trocar o template ou configurar/editar o Teste A/B diretamente no modal da mensagem (`ViewMessageModal`) sem recriar o agendamento.
+  - **Integração Webhook**: usa Smooth Weighted Round-Robin persistido por gatilho em `ab_test_config.rr_weights` (para leads que chegam 1 a 1 ao longo dos dias). Se a Meta bloquear uma variante no momento do envio do lead, o worker executa failover imediato no mesmo lead usando a próxima variante ativa e marca a variante bloqueada para os próximos leads.
+  - **Variáveis por variante (Webhook)**: com o A/B ligado, a aba Variáveis mostra uma seção por variante com as variáveis e a mídia do próprio template. A **Variante A** usa o `variables_mapping` principal do gatilho; **B, C e D** guardam o próprio `variables_mapping` dentro de `ab_test_config.variants[i]` (sem coluna nova). Variante sem mapeamento próprio (gatilhos antigos) herda o da A. Trocar o template de uma variante limpa o mapeamento dela. O envio (e o failover imediato) usa as variáveis e o formato de cabeçalho do template da variante sorteada. Ao salvar, variável sem mapear gera só um **aviso** (não bloqueia; vai como `-`). Com o A/B ligado, o select "Template do WhatsApp" do gatilho fica bloqueado: os templates são escolhidos nas variantes.
+- **Proteção Utilidade → Marketing**: vigia apenas templates que iniciaram como `UTILITY` (se o usuário escolheu conscientemente um template `MARKETING`, ele não é bloqueado). Caso a Meta reclassifique uma variante `UTILITY` para `MARKETING`, bloqueia apenas essa variante (com failover para as demais); se for disparo único ou todas caírem, marca como `aborted` explicando o motivo.
+- **Placar Comparativo**: calcula enviados, entregues, lidos, interações, falhas, custo e resgates de failover por variante. O vencedor é eleito pela **maior quantidade absoluta de interações** (desempate por taxa de interação) apenas entre variantes **ativas** (`status != 'blocked'`). Nos Webhooks, o placar é consultado por gatilho via `GET /webhook-integrations/mappings/{mapping_id}/ab-stats?days=30` com filtro de período (`7d`, `30d`, `tudo`) e auto-refresh ao vivo.

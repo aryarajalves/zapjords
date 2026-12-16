@@ -24,7 +24,7 @@ graph TD
 1. **Entrada de Leads**: O sistema recebe dados via webhooks (de plataformas de vendas como Kiwify, Hotmart ou Eduzz) ou por importações de arquivos e etiquetas de contatos.
 2. **Fila de Mensageria**: Para garantir estabilidade e evitar perdas de envios em picos de tráfego, todas as ações são enfileiradas através do **RabbitMQ**.
 3. **Worker**: O Worker consome as mensagens da fila, processa as substituições de variáveis, valida as regras de compliance (janela de 24h e lista de bloqueados) e faz os envios através da API Oficial da Meta.
-4. **Chat e Atendimento Local**: Armazenamento e listagem local das conversas sincronizadas, permitindo visualizar o histórico de mensagens, enviar templates de forma ativa, adicionar notas internas e gerenciar etiquetas diretamente no ZapVoice.
+4. **Chat e Atendimento Local**: Armazenamento e listagem local das conversas sincronizadas, permitindo visualizar o histórico de mensagens, enviar templates de forma ativa, adicionar notas internas e gerenciar etiquetas diretamente no ZapVoice. As etiquetas usam um **cadastro único**: a mesma etiqueta vale para o contato e para as conversas dele (nomes iguais ignorando maiúsculas/acentos viram uma só), e bases antigas são unidas automaticamente, uma vez por cliente, com cópia de segurança em `label_unification_backups`.
 
 ---
 
@@ -35,7 +35,7 @@ Permite enviar mensagens e templates aprovados pela Meta para múltiplos contato
 *   **Modos de Envio**: Importação de planilha Excel/CSV, inserção manual ou carregamento por etiquetas (tags) de leads cadastrados.
 *   **Compliance de Envio**: Permite validar canais e verificar a janela de 24h antes do envio, além de gerenciar um painel de exclusão rápida de números da lista.
 *   **Busca e Filtros de Contatos**: Ferramentas de busca por número de telefone parcial, código de área internacional (DDI) e código de DDD estruturado para segmentação avançada no modal de histórico de disparos.
-*   **Aplicação Direta de Etiquetas no Contato**: Opção integrada de selecionar etiquetas já cadastradas para vinculação automática à entidade do contato no ato do disparo em massa, sincronizando com o Chat e CRM sem sobrescrever etiquetas de conversa existentes.
+*   **Aplicação Direta de Etiquetas no Contato**: Opção integrada de selecionar etiquetas já cadastradas para vinculação automática ao contato no ato do disparo em massa; pelo cadastro único, a etiqueta aparece também nas conversas do contato, sem apagar as que já existiam.
 *   **Sequência de Follow-up Inteligente**: Disparos sequenciais automatizados para leads qualificados com regras de parada (clique em botões ou etiquetas de cancelamento via dropdown).
 *   **Seleção de Template com Busca e Fixados no Topo**: Campo de busca em tempo real com destaque visual âmbar (`📌 Fixado`) para templates favoritados no follow-up.
 *   **Seletor Pesquisável de Funis (Interação e Bloqueio)**: Dropdown com filtro instantâneo por nome, tag e ID, permitindo vincular funis a botões tanto de interação quanto de bloqueio.
@@ -55,6 +55,7 @@ Criação gráfica em estilo *drag-and-drop* de fluxos de conversação intelige
 *   **Nós de Mídias**: Envio de imagens, vídeos, PDFs e mensagens de áudio gravadas (enviadas como áudio gravado na hora), preservando o nome original dos documentos anexados tanto no nó do construtor quanto no disparo pela Meta API e no histórico do Chat Local.
 *   **Condições Inteligentes (IA)**: Análise de resposta usando inteligência artificial da OpenAI (`gpt-4o-mini`) para ramificar o fluxo baseado na resposta livre do cliente.
 *   **Botões Interativos**: Mensagens com botões de clique rápido que ramificam o fluxo dependendo da escolha do cliente.
+*   **Criar Conta na Comunidade / App da Bússola (MCP)**: Nós que criam a conta do lead automaticamente pelos servidores MCP cadastrados, com senha gerada pelo ZapVoice, sem duplicar contas existentes (envia link de redefinição) e variáveis `{{comunidade.senha}}`, `{{bussola.link}}` etc. para as mensagens seguintes. Saídas Sucesso e Falha.
 
 ### 4. Chat Local & Atendimento
 Visualização e controle de conversas diretamente no painel do ZapVoice:

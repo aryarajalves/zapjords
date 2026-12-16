@@ -37,6 +37,7 @@ Este arquivo registra a estrutura atual do banco de dados e todas as alteraçõe
 - **`task_board_comments`**: Comentários dos cards do Quadro de Tarefas.
 - **`task_board_tools`**: Ferramentas cadastradas pelo cliente para categorizar tarefas no Quadro de Tarefas.
 - **`chat_auto_tag_rules`**: Regras automáticas de etiquetagem (conversa/contato) e atribuição de atendente por mensagem recebida no Chat.
+- **`label_unification_backups`**: Cópia do valor anterior das etiquetas (contato/conversa/cadastro) alteradas pela junção automática no cadastro único de etiquetas.
 - **`email_funnel_executions`**: Histórico e execução passo a passo dos leads nos funis de e-mail.
 - **`system_health_audits`**: Histórico de auditorias de plataforma (profiler SQL, saúde de integrações, varredura dinâmica de telas/botões e problemas detectados).
 
@@ -45,6 +46,9 @@ Este arquivo registra a estrutura atual do banco de dados e todas as alteraçõe
 ## 🕒 Histórico de Migrações (Últimas Alterações)
 
 | Data | Alteração | Tabela | Colunas Adicionadas | Script de Migração |
+| 16/12/2026 | Suporte a Teste A/B de Templates e Proteção Utilidade -> Marketing em Gatilhos de Webhook | `webhook_event_mappings` | `webhook_event_mappings.ab_test_config` (`JSONB`/`JSON NULL`), `webhook_event_mappings.abort_on_utility_to_marketing` (`BOOLEAN DEFAULT TRUE NOT NULL`) | `backend/scripts/database/add_webhook_mapping_ab_test_columns.py` (também aplicado pelo `auto_migrate` no startup) |
+| 16/12/2026 | Suporte a Teste A/B e Proteção Utilidade -> Marketing em Disparos Recorrentes | `recurring_triggers` | `recurring_triggers.ab_test_config` (`JSONB`/`JSON NULL`), `recurring_triggers.abort_on_utility_to_marketing` (`BOOLEAN DEFAULT TRUE NOT NULL`) | `backend/scripts/database/add_recurring_ab_test_columns.py` (também aplicado pelo `auto_migrate` no startup) |
+| 15/12/2026 | Suporte a Teste A/B com Failover Automático em Disparos em Massa | `scheduled_triggers`, `message_status` | `scheduled_triggers.ab_test_config` (`JSONB`/`JSON NULL`), `message_status.ab_variant` (`VARCHAR(16) NULL`, indexado) e índice composto `ix_message_status_trigger_variant` em `(trigger_id, ab_variant)` | `backend/scripts/database/add_ab_test_columns.py` (também aplicado pelo `auto_migrate` no startup) |
 | 12/12/2026 | Criação do histórico de Auditoria de Plataforma (Profiler SQL, Integrações e UI Audit) | `system_health_audits` | Tabela completa (`id`, `trigger_type`, `status`, `triggered_by_user_id`, `duration_ms`, `error_count`, `warning_count`, `avg_db_query_ms`, `max_db_query_ms`, `total_sql_queries`, `issues_json`, `perf_metrics_json`, `created_at`) e índice composto `ix_system_health_audits_created_id` | `backend/scripts/database/add_system_health_audits_table.py` (também aplicado pelo `auto_migrate` no startup) |
 | 10/12/2026 | Cadastro de ferramentas no Quadro de Tarefas e vínculo 1:N por tarefa | `task_board_tools`, `task_board_cards` | Tabela `task_board_tools` (`id`, `client_id` FK CASCADE, `name`, `color`, `created_at`, `updated_at`) e índice `ix_task_board_tools_client_name`; colunas `task_board_cards.tool_id` (`INTEGER` FK SET NULL, indexado), `task_board_cards.tool_name` (`VARCHAR(80) NULL`), `task_board_cards.tool_color` (`VARCHAR(30) NULL`) | `backend/scripts/database/add_task_board_tools.py` (também aplicado pelo `auto_migrate` no startup) |
 | 04/12/2026 | Servidor MCP do ZapVoice: escopos, validade, último uso e revogação nas chaves de API + log de uso | `api_keys`, `api_key_usage_logs` | `api_keys.scopes` (`JSON NULL`), `api_keys.expires_at` (`TIMESTAMP WITH TIME ZONE NULL`), `api_keys.last_used_at` (`TIMESTAMP WITH TIME ZONE NULL`), `api_keys.revoked_at` (`TIMESTAMP WITH TIME ZONE NULL`); tabela `api_key_usage_logs` (`id`, `api_key_id` FK CASCADE, `client_id` FK CASCADE, `tool`, `success`, `error`, `ip`, `duration_ms`, `created_at`) e índices `ix_api_key_usage_logs_key_created`, `ix_api_key_usage_logs_client_created` | `backend/alembic_migrations/versions/0010_add_mcp_api_key_scopes.py` (também aplicado pelo `auto_migrate` no startup) |
@@ -411,4 +415,30 @@ docker exec zapvoice_app python /app/scripts/database/add_bussola_invite_limits_
 **Como aplicar em produção:**
 ```bash
 docker exec zapvoice_app python /app/scripts/database/add_bussola_invite_limits_all_tables.py
+```
+
+---
+
+## 📋 Migração: Cadastro Único de Etiquetas (Contato + Conversa) (2026-12-16)
+
+**Tabela nova:** `label_unification_backups`
+
+**Script:** `backend/scripts/database/add_label_unification_backups_table.py` (com `--unificar` roda a junção manualmente)
+
+| Coluna | Tipo | Default | Descrição |
+|--------|------|---------|-----------|
+| `id` | `SERIAL` | — | Chave primária |
+| `client_id` | `INTEGER` (FK `clients.id`, `ON DELETE CASCADE`) | — | Cliente/conta dono do registro |
+| `entity_type` | `VARCHAR(20)` | — | `lead`, `conversation` ou `chat_label` |
+| `entity_id` | `INTEGER` | — | ID da linha alterada |
+| `original_value` | `TEXT` | `NULL` | JSON do valor antes da junção |
+| `created_at` | `TIMESTAMPTZ` | `now()` | Momento da cópia |
+
+**Índice:** `ix_label_unif_backups_client_entity (client_id, entity_type, entity_id)`.
+
+**Dados:** a junção roda uma vez por cliente (marca `LABELS_UNIFIED_AT` em `app_config`), une `webhook_leads.tags` com `chat_conversations.labels` do mesmo telefone e registra todo nome em `chat_labels`. Nenhuma coluna/tabela antiga é removida.
+
+**Como aplicar em produção:** automático no startup (`auto_migrate` + junção em background). Manual, se preciso:
+```bash
+docker exec zapvoice_app python /app/scripts/database/add_label_unification_backups_table.py --unificar
 ```

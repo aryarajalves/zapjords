@@ -4,7 +4,7 @@ trigger: always_on
 
 # Regra de Reinício Automático e Validação de Conectividade
 
-Toda vez que você criar uma nova mecânica, interface ou código Python, você deve reiniciar os containers imediatamente. O reinício só é considerado bem-sucedido se o serviço for validado como "Online".
+Toda vez que você criar ou alterar qualquer mecânica, interface ou código (Python, worker ou frontend), você deve atualizar os containers afetados imediatamente, sem pedir autorização (no ambiente local: `zapvoice_app` e `zapvoice_frontend` têm hot reload, `zapvoice_worker` precisa de `docker restart zapvoice_worker`). O reinício só é considerado bem-sucedido se o serviço for validado como "Online".
 
 **Exceção de Apenas Subir/Reiniciar:** Si a tarefa for estritamente subir ou reiniciar os contêineres a pedido do usuário (sem qualquer alteração de código, mecânica ou interface), você NÃO precisa seguir as regras complexas de validação visual, testes unitários ou smoke tests detalhados. Basta subir os contêineres e observar se os serviços realmente subiram e estão respondendo nas portas correspondentes.
 
