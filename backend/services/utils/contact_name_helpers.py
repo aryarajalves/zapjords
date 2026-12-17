@@ -91,6 +91,60 @@ def find_best_contact_name_for_phone(db: Session, client_id: int, phone: str) ->
 
     return None
 
+def _best_names_by_suffix(rows, suffixes: set, found: dict) -> None:
+    """Preenche found[sufixo] com o primeiro nome real encontrado nas linhas (phone, name) já ordenadas."""
+    for phone, name in rows:
+        digits = re.sub(r"\D", "", str(phone or ""))
+        if len(digits) < 8:
+            continue
+        suffix8 = digits[-8:]
+        if suffix8 in suffixes and suffix8 not in found and name and not is_generic_or_phone_name(name):
+            found[suffix8] = name.strip()
+
+
+def find_best_contact_names_for_phones(db: Session, client_id: int, phones: list) -> dict:
+    """
+    Versão em lote de find_best_contact_name_for_phone: resolve vários telefones com
+    no máximo 3 consultas (leads, CRM e projeto), em vez de até 4 consultas por telefone.
+    Retorna {sufixo_8_digitos: nome}.
+    """
+    suffixes = set()
+    for p in phones or []:
+        digits = re.sub(r"\D", "", str(p or ""))
+        if len(digits) >= 8:
+            suffixes.add(digits[-8:])
+    if not suffixes or not client_id:
+        return {}
+
+    found: dict = {}
+
+    def pending_filter(column):
+        return or_(*[column.like(f"%{s}") for s in suffixes if s not in found])
+
+    lead_rows = db.query(models.WebhookLead.phone, models.WebhookLead.name).filter(
+        models.WebhookLead.client_id == client_id,
+        pending_filter(models.WebhookLead.phone)
+    ).order_by(models.WebhookLead.updated_at.desc().nullslast()).all()
+    _best_names_by_suffix(lead_rows, suffixes, found)
+
+    if len(found) < len(suffixes):
+        deal_rows = db.query(models.SalesDeal.contact_phone, models.SalesDeal.contact_name).filter(
+            models.SalesDeal.client_id == client_id,
+            pending_filter(models.SalesDeal.contact_phone)
+        ).order_by(models.SalesDeal.updated_at.desc().nullslast()).all()
+        _best_names_by_suffix(deal_rows, suffixes, found)
+
+    if len(found) < len(suffixes):
+        project_id = db.query(models.Client.project_id).filter(models.Client.id == client_id).scalar()
+        if project_id:
+            proj_rows = db.query(models.WebhookLead.phone, models.WebhookLead.name).filter(
+                models.WebhookLead.project_id == project_id,
+                pending_filter(models.WebhookLead.phone)
+            ).order_by(models.WebhookLead.updated_at.desc().nullslast()).all()
+            _best_names_by_suffix(proj_rows, suffixes, found)
+
+    return found
+
 def resolve_and_update_conversation_name(
     db: Session,
     convo: models.ChatConversation,

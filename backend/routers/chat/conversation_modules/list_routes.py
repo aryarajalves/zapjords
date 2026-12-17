@@ -1,3 +1,4 @@
+import time
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,6 +17,7 @@ from .conversation_filter_helpers import (
 from services.utils.contact_name_helpers import (
     is_generic_or_phone_name,
     find_best_contact_name_for_phone,
+    find_best_contact_names_for_phones,
     resolve_and_update_conversation_name
 )
 
@@ -262,6 +264,7 @@ async def list_conversations(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    started_at = time.perf_counter()
     if not isinstance(page, int):
         page = 1
     if not isinstance(limit, int):
@@ -380,10 +383,14 @@ async def list_conversations(
 
     # Enriquecer nomes de contatos genéricos/numéricos para as conversas da página atual
     needs_commit = False
-    for item in paginated_result:
-        if is_generic_or_phone_name(item.get("contact_name")):
-            best_name = find_best_contact_name_for_phone(db, client_id, item.get("phone"))
-            if best_name and not is_generic_or_phone_name(best_name):
+    generic_items = [item for item in paginated_result if is_generic_or_phone_name(item.get("contact_name"))]
+    best_names = find_best_contact_names_for_phones(
+        db, client_id, [item.get("phone") for item in generic_items]
+    ) if generic_items else {}
+    for item in generic_items:
+        p_dig = "".join(filter(str.isdigit, item.get("phone") or ""))
+        best_name = best_names.get(p_dig[-8:]) if len(p_dig) >= 8 else None
+        if best_name:
                 item["contact_name"] = best_name
                 try:
                     db.query(models.ChatConversation).filter(
@@ -397,6 +404,14 @@ async def list_conversations(
             db.commit()
         except Exception:
             db.rollback()
+
+    elapsed = time.perf_counter() - started_at
+    if elapsed > 1.0:
+        logger.warning(
+            f"🐢 [CHAT-LIST] Listagem de conversas lenta: {elapsed:.2f}s "
+            f"(cliente {client_id}, aba {tab}, status {status}, total {total_count}, "
+            f"funis ativos {len(active_funnels_map)}, filtros pós-SQL {has_post_sql_filters})"
+        )
 
     return {
         "conversations": paginated_result,

@@ -376,23 +376,45 @@ def get_active_funnels_map(db: Session, client_id: int) -> Dict[str, Dict[str, A
     Retorna o mapa de funis ativos vinculados ao sufixo de telefone dos contatos.
     Suporta tanto disparos individuais quanto em massa (bulk).
     """
-    active_triggers = db.query(models.ScheduledTrigger).filter(
+    # Carrega só as colunas leves: a lista de contatos (JSON grande) dos disparos em massa
+    # é buscada à parte, e os funis vêm numa única consulta (antes era 1 consulta por disparo).
+    trigger_rows = db.query(
+        models.ScheduledTrigger.id,
+        models.ScheduledTrigger.funnel_id,
+        models.ScheduledTrigger.status,
+        models.ScheduledTrigger.contact_phone,
+        models.ScheduledTrigger.is_bulk,
+    ).filter(
         models.ScheduledTrigger.client_id == client_id,
-        models.ScheduledTrigger.status.in_(['queued', 'processing', 'paused_waiting_delivery', 'suspended'])
+        models.ScheduledTrigger.status.in_(['queued', 'processing', 'paused_waiting_delivery', 'suspended']),
+        models.ScheduledTrigger.funnel_id.isnot(None)
     ).all()
 
+    if not trigger_rows:
+        return {}
+
+    funnel_ids = {t.funnel_id for t in trigger_rows}
+    funnel_names = dict(
+        db.query(models.Funnel.id, models.Funnel.name).filter(models.Funnel.id.in_(funnel_ids)).all()
+    )
+
+    bulk_ids = [t.id for t in trigger_rows if t.is_bulk and t.funnel_id in funnel_names]
+    bulk_contacts = {}
+    if bulk_ids:
+        bulk_contacts = dict(
+            db.query(models.ScheduledTrigger.id, models.ScheduledTrigger.contacts_list)
+            .filter(models.ScheduledTrigger.id.in_(bulk_ids)).all()
+        )
+
     active_funnels_map = {}
-    for t in active_triggers:
-        if not t.funnel_id:
-            continue
-        funnel = db.query(models.Funnel).filter(models.Funnel.id == t.funnel_id).first()
-        if not funnel:
+    for t in trigger_rows:
+        if t.funnel_id not in funnel_names:
             continue
 
         funnel_info = {
-            "id": funnel.id,
+            "id": t.funnel_id,
             "trigger_id": t.id,
-            "name": funnel.name,
+            "name": funnel_names[t.funnel_id],
             "status": t.status
         }
 
@@ -403,8 +425,9 @@ def get_active_funnels_map(db: Session, client_id: int) -> Dict[str, Dict[str, A
                 active_funnels_map[digits[-8:]] = funnel_info
 
         # 2. Lista de contatos de disparo em massa (bulk trigger pai)
-        if t.is_bulk and t.contacts_list and isinstance(t.contacts_list, list):
-            for c in t.contacts_list:
+        contacts_list = bulk_contacts.get(t.id) if t.is_bulk else None
+        if contacts_list and isinstance(contacts_list, list):
+            for c in contacts_list:
                 c_phone = None
                 if isinstance(c, dict):
                     c_phone = c.get("phone") or c.get("telefone")
