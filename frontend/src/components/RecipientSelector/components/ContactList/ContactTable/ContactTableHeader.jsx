@@ -9,6 +9,7 @@ const ContactTableHeader = ({
     varContentFilters = {},
     showValidation,
     showContactTags,
+    showWaNames = false,
     onOpenVarModal,
     onToggleVarFilter,
     onSetVarContentFilter
@@ -85,6 +86,11 @@ const ContactTableHeader = ({
                 })}
                 {showValidation && <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] text-center">Status</th>}
                 {showValidation && <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] text-center">Janela 24h</th>}
+                {showWaNames && (
+                    <th className="px-6 py-5 text-[10px] font-black uppercase text-emerald-400 tracking-[0.2em] text-center min-w-[180px]">
+                        Nome no WhatsApp
+                    </th>
+                )}
                 {showContactTags && (
                     <th className="px-6 py-5 text-[10px] font-black uppercase text-emerald-400 tracking-[0.2em] text-center min-w-[200px]">
                         Aba Contatos / Etiquetas

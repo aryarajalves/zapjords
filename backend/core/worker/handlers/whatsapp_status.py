@@ -371,7 +371,13 @@ async def handle_whatsapp_statuses(db, statuses: list, value: dict):
 
                         if trigger and policy_action != "retrying":
                             trigger.failure_reason = message_record.failure_reason or reason
-                            if (trigger.total_delivered or 0) == 0 and trigger.status != 'cancelled':
+                            # Disparo em massa: falha individual de um contato NUNCA derruba o disparo inteiro
+                            # (o status final é decidido pela reconciliação ao processar todos os contatos).
+                            if (
+                                not getattr(trigger, 'is_bulk', False)
+                                and (trigger.total_delivered or 0) == 0
+                                and trigger.status != 'cancelled'
+                            ):
                                 trigger.status = 'failed'
                         
                         # Limpar bloqueio de ContactTemplateHistory para permitir reenvio imediato após falha da Meta

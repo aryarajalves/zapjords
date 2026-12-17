@@ -18,6 +18,12 @@ const QUICK_FILTER_BUTTONS = [
     },
 ];
 
+const WA_FILTER_BUTTON = {
+    id: 'no_wa_name',
+    label: 'Sem nome no WhatsApp',
+    activeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 ring-1 ring-emerald-500/30',
+};
+
 const ContactTableToolbar = ({
     excludedCount = 0,
     filterExcludedOnly = false,
@@ -28,8 +34,13 @@ const ContactTableToolbar = ({
     hasVariables = false,
     quickVarFilter = 'all',
     toggleQuickVarFilter,
-    quickFilterStats = { empty: 0, numeric: 0, not_real_name: 0 },
+    quickFilterStats = { empty: 0, numeric: 0, not_real_name: 0, no_wa_name: 0 },
+    showWaNames = false,
+    isLoadingWaNames = false,
+    toggleShowWaNames,
 }) => {
+    const filterButtons = showWaNames ? [...QUICK_FILTER_BUTTONS, WA_FILTER_BUTTON] : QUICK_FILTER_BUTTONS;
+
     return (
         <div className="px-6 py-2.5 bg-[#0b132b]/90 border-b border-white/5 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -54,6 +65,31 @@ const ContactTableToolbar = ({
                         >
                             <span>🚫</span>
                             <span>{filterExcludedOnly ? 'Voltar para Destinatários' : `Ver Excluídos (${excludedCount})`}</span>
+                        </button>
+                    )}
+                    {toggleShowWaNames && (
+                        <button
+                            type="button"
+                            onClick={toggleShowWaNames}
+                            disabled={isLoadingWaNames}
+                            className={`px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all flex items-center gap-2 border shadow-md active:scale-95 cursor-pointer ${
+                                showWaNames
+                                    ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-emerald-950/40 ring-1 ring-emerald-500/30'
+                                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-white/10'
+                            }`}
+                            title="Ver o nome do WhatsApp de cada contato e quem não tem nome"
+                        >
+                            {isLoadingWaNames ? (
+                                <>
+                                    <span className="w-3 h-3 border-2 border-emerald-400/30 border-t-emerald-400 rounded-full animate-spin"></span>
+                                    <span>Consultando nomes...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <span>👤</span>
+                                    <span>{showWaNames ? 'Ocultar Nome do WhatsApp' : 'Ver Nome do WhatsApp'}</span>
+                                </>
+                            )}
                         </button>
                     )}
                     <button
@@ -82,12 +118,12 @@ const ContactTableToolbar = ({
                 </div>
             </div>
 
-            {hasVariables && toggleQuickVarFilter && (
+            {(hasVariables || showWaNames) && toggleQuickVarFilter && (
                 <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-white/5">
                     <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
                         Filtrar Valores:
                     </span>
-                    {QUICK_FILTER_BUTTONS.map((btn) => {
+                    {filterButtons.map((btn) => {
                         const isActive = quickVarFilter === btn.id;
                         const count = quickFilterStats?.[btn.id] ?? 0;
                         return (

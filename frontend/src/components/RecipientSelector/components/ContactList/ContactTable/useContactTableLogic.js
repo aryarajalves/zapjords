@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTableDragScroll } from '../../../hooks/useTableDragScroll';
 import { useContactTagsLookup } from '../../../hooks/useContactTagsLookup';
+import { useWhatsappNamesLookup } from '../../../hooks/useWhatsappNamesLookup';
 import { isVariableEmpty, isVariableNumeric, isNotRealName, matchesVarFilterMode } from '../VariableActionModal';
 
 export function useContactTableLogic({
@@ -35,6 +36,19 @@ export function useContactTableLogic({
         return displayedContacts;
     }, [filteredContacts, displayedContacts]);
 
+    // Consulta do nome do WhatsApp (lista inteira, para filtros e contagens)
+    const {
+        showWaNames,
+        isLoadingWaNames,
+        waNamesMap,
+        toggleShowWaNames
+    } = useWhatsappNamesLookup({ contacts: baseContacts });
+
+    const isMissingWaName = useCallback((c) => {
+        const info = waNamesMap[c.phone];
+        return Boolean(info) && info.status !== 'found';
+    }, [waNamesMap]);
+
     // Estatísticas para os filtros rápidos de variáveis na toolbar
     const quickFilterStats = useMemo(() => {
         let empty = 0;
@@ -51,8 +65,9 @@ export function useContactTableLogic({
             });
         }
 
-        return { empty, numeric, not_real_name };
-    }, [baseContacts, activeVarColumns]);
+        const no_wa_name = baseContacts.filter(isMissingWaName).length;
+        return { empty, numeric, not_real_name, no_wa_name };
+    }, [baseContacts, activeVarColumns, isMissingWaName]);
 
     const toggleQuickVarFilter = (mode) => {
         setQuickVarFilter(prev => (prev === mode ? 'all' : mode));
@@ -63,7 +78,9 @@ export function useContactTableLogic({
     const contactsAfterVarFilters = useMemo(() => {
         let result = baseContacts;
 
-        if (quickVarFilter !== 'all' && activeVarColumns.length > 0) {
+        if (quickVarFilter === 'no_wa_name') {
+            result = result.filter(isMissingWaName);
+        } else if (quickVarFilter !== 'all' && activeVarColumns.length > 0) {
             result = result.filter(c =>
                 activeVarColumns.some(v => matchesVarFilterMode(c.vars?.[v.key], quickVarFilter))
             );
@@ -75,7 +92,7 @@ export function useContactTableLogic({
         return result.filter(c =>
             activeFilters.every(([varKey, mode]) => matchesVarFilterMode(c.vars?.[varKey], mode))
         );
-    }, [baseContacts, varContentFilters, quickVarFilter, activeVarColumns]);
+    }, [baseContacts, varContentFilters, quickVarFilter, activeVarColumns, isMissingWaName]);
 
     // 5. Consulta de Etiquetas da Aba Contatos
     const {
@@ -218,6 +235,10 @@ export function useContactTableLogic({
         isLoadingTags,
         contactsTagsMap,
         toggleShowContactTags,
+        showWaNames,
+        isLoadingWaNames,
+        waNamesMap,
+        toggleShowWaNames,
         totalItems,
         totalPages,
         pageContacts,

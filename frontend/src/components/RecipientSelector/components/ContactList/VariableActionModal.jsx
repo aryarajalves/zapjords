@@ -62,7 +62,8 @@ const VariableActionModal = ({
     contacts = [],
     setContacts,
     currentFilter = 'all',
-    onSetFilter
+    onSetFilter,
+    waNamesMap = {}
 }) => {
     const [batchText, setBatchText] = useState('Amigo');
 
@@ -88,7 +89,28 @@ const VariableActionModal = ({
         return { empty, numeric, notRealName, valid, total: contacts.length };
     }, [contacts, varKey]);
 
+    // Contatos com a variável vazia/sem nome que têm nome do WhatsApp disponível
+    const waFillable = useMemo(() => contacts.filter(c => {
+        const val = c.vars?.[varKey];
+        const info = waNamesMap[c.phone];
+        return info?.status === 'found' && (isVariableEmpty(val) || isVariableNumeric(val) || isNotRealName(val));
+    }).length, [contacts, varKey, waNamesMap]);
+
     if (!isOpen) return null;
+
+    // Preenche vazios/sem nome com o nome do WhatsApp de cada contato
+    const handleApplyWhatsappNames = () => {
+        let updatedCount = 0;
+        setContacts(prev => prev.map(c => {
+            const val = c.vars?.[varKey];
+            const info = waNamesMap[c.phone];
+            if (info?.status !== 'found' || !(isVariableEmpty(val) || isVariableNumeric(val) || isNotRealName(val))) return c;
+            updatedCount++;
+            return { ...c, vars: { ...c.vars, [varKey]: info.name } };
+        }));
+        toast.success(`${updatedCount} contatos preenchidos com o nome do WhatsApp!`);
+        onClose();
+    };
 
     // Aplicar substituição em lote
     const handleApplyBatch = (targetGroup) => {
@@ -268,7 +290,22 @@ const VariableActionModal = ({
                             className="flex-1 bg-black/50 border border-white/10 rounded-xl px-4 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 transition"
                         />
                     </div>
+                    {Object.keys(waNamesMap).length === 0 && (
+                        <p className="text-[10.5px] text-slate-400">
+                            💡 Clique em "Ver Nome do WhatsApp" acima da tabela para poder usar o nome do perfil de cada contato.
+                        </p>
+                    )}
                     <div className="flex flex-col gap-2">
+                        {waFillable > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleApplyWhatsappNames}
+                                className="w-full py-2.5 px-4 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 rounded-xl text-xs font-black uppercase tracking-wider transition active:scale-95 flex items-center justify-between cursor-pointer"
+                            >
+                                <span>Usar o nome do WhatsApp em {waFillable} (vazios ou sem nome)</span>
+                                <FiCheck size={14} />
+                            </button>
+                        )}
                         {stats.numeric > 0 && (
                             <button
                                 type="button"

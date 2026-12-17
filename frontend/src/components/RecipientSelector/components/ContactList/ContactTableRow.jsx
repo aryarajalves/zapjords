@@ -1,6 +1,7 @@
 import React from 'react';
 import { FiCopy } from 'react-icons/fi';
 import ContactTagsCell from './ContactTagsCell';
+import WhatsappNameCell from './WhatsappNameCell';
 
 const ContactTableRow = ({
     contact,
@@ -9,6 +10,9 @@ const ContactTableRow = ({
     isExcluded,
     showValidation,
     showContactTags,
+    showWaNames = false,
+    waNameInfo,
+    isLoadingWaNames = false,
     activeVarColumns = [],
     variableFilters = {},
     contactsTagsMap = {},
@@ -67,6 +71,7 @@ const ContactTableRow = ({
                 const val = typeof rawVal === 'string' ? rawVal : (rawVal !== null && rawVal !== undefined ? String(rawVal) : '');
                 const isFirstName = variableFilters[v.key] === 'first_name';
                 const displayedVal = isFirstName ? val.split(' ')[0] : val;
+                const isEmpty = val.trim() === '';
 
                 return (
                     <td key={v.key} className="px-4 py-3 text-center text-xs text-emerald-300 font-medium min-w-[240px]">
@@ -74,9 +79,9 @@ const ContactTableRow = ({
                             type="text"
                             value={displayedVal}
                             onChange={(e) => onVarChange && onVarChange(c.phone, v.key, e.target.value)}
-                            placeholder="Digitar..."
-                            title={displayedVal}
-                            className="w-full min-w-[220px] bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-center text-emerald-300 placeholder:text-slate-700 focus:outline-none focus:border-emerald-500/70 focus:bg-black/80 transition-all shadow-inner"
+                            placeholder={isEmpty ? 'Vazio: preencha' : 'Digitar...'}
+                            title={isEmpty ? 'Variável vazia: preencha antes de disparar' : displayedVal}
+                            className={`w-full min-w-[220px] bg-black/50 border ${isEmpty ? 'border-rose-500/60 placeholder:text-rose-400/70' : 'border-white/10 placeholder:text-slate-700'} rounded-xl px-3 py-2 text-xs font-bold text-center text-emerald-300 focus:outline-none focus:border-emerald-500/70 focus:bg-black/80 transition-all shadow-inner`}
                         />
                     </td>
                 );
@@ -120,6 +125,13 @@ const ContactTableRow = ({
                             <span className="text-[10px] font-black text-red-400 bg-red-500/10 px-2.5 py-1 rounded-lg border border-red-500/20 uppercase">Fechada</span>
                         )
                     ) : <span className="text-slate-700 font-bold">-</span>}
+                </td>
+            )}
+
+            {/* Nome do WhatsApp */}
+            {showWaNames && (
+                <td className="px-6 py-4 text-center">
+                    <WhatsappNameCell info={waNameInfo} isLoading={isLoadingWaNames} />
                 </td>
             )}
 

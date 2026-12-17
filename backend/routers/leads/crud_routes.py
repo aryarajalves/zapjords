@@ -14,6 +14,7 @@ from core.deps import get_db, get_current_user, get_validated_client_id
 from core.permissions import require_premium
 from core.logger import setup_logger
 from services.leads import upsert_webhook_lead
+from services.utils.contact_name_helpers import lookup_whatsapp_names
 from services.utils.phone_utils import get_canonical_phone_key, clean_phone_for_canonical, normalize_phone
 
 logger = setup_logger("LeadsRouter.CRUD")
@@ -743,3 +744,27 @@ def check_contacts_tags_info(
 
     return response_data
 
+
+
+@router.post("/leads/contacts-whatsapp-names", summary="Consultar o nome do WhatsApp dos contatos da lista de disparo")
+def check_contacts_whatsapp_names(
+    payload: dict,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """
+    Recebe até 500 telefones e diz, para cada um, se temos o nome do WhatsApp
+    (salvo na conversa do chat quando o contato escreve) ou por que não temos.
+    """
+    phones = payload.get("phones", [])
+    if not isinstance(phones, list) or not phones:
+        return {}
+    if len(phones) > 500:
+        raise HTTPException(status_code=400, detail="Envie no máximo 500 telefones por consulta.")
+
+    try:
+        return lookup_whatsapp_names(db, client_id, [str(p) for p in phones])
+    except Exception as e:
+        logger.error(f"Erro ao consultar nomes do WhatsApp (client_id={client_id}, {len(phones)} telefones): {e}")
+        raise HTTPException(status_code=500, detail="Erro ao consultar nomes do WhatsApp.")

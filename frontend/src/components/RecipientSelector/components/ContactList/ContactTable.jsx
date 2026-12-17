@@ -50,6 +50,10 @@ const ContactTable = ({
         isLoadingTags,
         contactsTagsMap,
         toggleShowContactTags,
+        showWaNames,
+        isLoadingWaNames,
+        waNamesMap,
+        toggleShowWaNames,
         totalItems,
         totalPages,
         pageContacts,
@@ -99,6 +103,9 @@ const ContactTable = ({
                 quickVarFilter={quickVarFilter}
                 toggleQuickVarFilter={toggleQuickVarFilter}
                 quickFilterStats={quickFilterStats}
+                showWaNames={showWaNames}
+                isLoadingWaNames={isLoadingWaNames}
+                toggleShowWaNames={toggleShowWaNames}
             />
 
             {/* Tabela de Contatos */}
@@ -119,6 +126,7 @@ const ContactTable = ({
                         varContentFilters={varContentFilters}
                         showValidation={showValidation}
                         showContactTags={showContactTags}
+                        showWaNames={showWaNames}
                         onOpenVarModal={setActiveVarModal}
                         onToggleVarFilter={toggleVarFilter}
                         onSetVarContentFilter={handleSetVarContentFilter}
@@ -127,7 +135,7 @@ const ContactTable = ({
                     <tbody className="divide-y divide-white/5">
                         {pageContacts.length === 0 ? (
                             <tr>
-                                <td colSpan={4 + activeVarColumns.length + (showValidation ? 2 : 0) + (showContactTags ? 1 : 0)} className="px-8 py-12 text-center text-slate-500 italic text-xs">
+                                <td colSpan={4 + activeVarColumns.length + (showValidation ? 2 : 0) + (showContactTags ? 1 : 0) + (showWaNames ? 1 : 0)} className="px-8 py-12 text-center text-slate-500 italic text-xs">
                                     Nenhum contato encontrado nesta página.
                                 </td>
                             </tr>
@@ -146,6 +154,9 @@ const ContactTable = ({
                                         isExcluded={isExcluded}
                                         showValidation={showValidation}
                                         showContactTags={showContactTags}
+                                        showWaNames={showWaNames}
+                                        waNameInfo={waNamesMap[c.phone]}
+                                        isLoadingWaNames={isLoadingWaNames}
                                         activeVarColumns={activeVarColumns}
                                         variableFilters={variableFilters}
                                         contactsTagsMap={contactsTagsMap}
@@ -193,6 +204,7 @@ const ContactTable = ({
                 setContacts={setContacts}
                 currentFilter={varContentFilters[activeVarModal.varKey] || 'all'}
                 onSetFilter={(filterMode) => handleSetVarContentFilter(activeVarModal.varKey, filterMode)}
+                waNamesMap={waNamesMap}
             />
         </div>
     );

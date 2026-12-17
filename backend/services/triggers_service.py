@@ -135,7 +135,14 @@ async def reconcile_trigger_stats_logic(trigger_id: int, client_id: int, db: Ses
         trigger.queue_count = max(0, (trigger.total_sent or 0) - (trigger.total_delivered or 0) - (trigger.total_failed or 0))
     
     # Se o disparo falhou e não houve entregas nem envios com sucesso, marcar como 'failed'
-    if (trigger.total_failed or 0) > 0 and (delivered == 0 and sent == 0) and trigger.status != 'cancelled':
+    _total_contacts = int(trigger.total_contacts or 0)
+    _processed_all = sent + (trigger.total_failed or 0) + skipped + blocked
+    _bulk_still_running = bool(getattr(trigger, "is_bulk", False)) and _total_contacts > 0 and _processed_all < _total_contacts
+    if trigger.status == 'failed' and getattr(trigger, "is_bulk", False) and sent > 0 and not _bulk_still_running:
+        # Corrige disparo em massa marcado como 'failed' por engano (falha precoce de 1 contato) quando houve envios
+        trigger.status = 'completed'
+        logger.info(f"🩹 [RECONCILE] Disparo #{trigger_id} estava 'failed' mas teve {sent} envio(s) e todos os contatos foram processados. Status corrigido para 'completed'.")
+    elif (trigger.total_failed or 0) > 0 and (delivered == 0 and sent == 0) and trigger.status != 'cancelled' and not _bulk_still_running:
         trigger.status = 'failed'
     elif trigger.status == 'processing' and trigger.total_contacts and trigger.total_contacts > 0:
         total_processed = sent + (trigger.total_failed or 0) + skipped + blocked

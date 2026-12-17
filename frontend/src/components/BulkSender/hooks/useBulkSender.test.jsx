@@ -153,7 +153,7 @@ describe('useBulkSender Hook - handleSend validations', () => {
         });
 
         expect(toast.error).toHaveBeenCalledWith(
-            expect.stringContaining('Defina o valor para as variáveis: {{1}}, {{2}}'),
+            expect.stringContaining('você esqueceu de preencher variáveis ({{1}} vazia em 1 contato; {{2}} vazia em 1 contato)'),
             expect.any(Object)
         );
     });
@@ -208,7 +208,7 @@ describe('useBulkSender Hook - handleSend validations', () => {
         });
 
         expect(toast.error).not.toHaveBeenCalledWith(
-            expect.stringContaining('Defina o valor para as variáveis:'),
+            expect.stringContaining('você esqueceu de preencher variáveis'),
             expect.any(Object)
         );
         expect(toast.success).toHaveBeenCalledWith("Disparo processado com sucesso!");

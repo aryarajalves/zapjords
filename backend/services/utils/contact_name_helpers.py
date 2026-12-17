@@ -185,3 +185,53 @@ def resolve_and_update_conversation_name(
         return best_name
 
     return current_name or convo.phone
+
+
+def lookup_whatsapp_names(db: Session, client_id: int, phones: list) -> dict:
+    """
+    Consulta, em lote, o nome que o contato tem nas conversas do chat (preenchido com o
+    nome do perfil do WhatsApp que a Meta envia quando o contato escreve).
+    Retorna {telefone_original: {"status": "found"|"no_name"|"no_chat", "name": str|None}}:
+      - found: há um nome real salvo na conversa;
+      - no_name: o contato já escreveu, mas o perfil não tem nome utilizável;
+      - no_chat: o contato nunca escreveu (a Meta não fornece o nome por consulta).
+    """
+    by_suffix = {}
+    for p in phones or []:
+        digits = re.sub(r"\D", "", str(p or ""))
+        if len(digits) >= 8:
+            by_suffix.setdefault(digits[-8:], []).append(p)
+
+    result = {str(p): {"status": "no_chat", "name": None} for p in phones or []}
+    if not by_suffix or not client_id:
+        return result
+
+    rows = db.query(
+        models.ChatConversation.phone,
+        models.ChatConversation.contact_name,
+        models.ChatConversation.last_contact_message_at
+    ).filter(
+        models.ChatConversation.client_id == client_id,
+        or_(*[models.ChatConversation.phone.like(f"%{s}") for s in by_suffix])
+    ).order_by(models.ChatConversation.last_message_at.desc().nullslast()).all()
+
+    info_by_suffix: dict = {}
+    for phone, name, last_contact_at in rows:
+        digits = re.sub(r"\D", "", str(phone or ""))
+        if len(digits) < 8 or digits[-8:] not in by_suffix:
+            continue
+        suffix8 = digits[-8:]
+        current = info_by_suffix.get(suffix8)
+        if current and current["status"] == "found":
+            continue
+        if name and not is_generic_or_phone_name(name):
+            info_by_suffix[suffix8] = {"status": "found", "name": name.strip()}
+        elif last_contact_at and not current:
+            info_by_suffix[suffix8] = {"status": "no_name", "name": None}
+
+    for suffix8, originals in by_suffix.items():
+        info = info_by_suffix.get(suffix8)
+        if info:
+            for p in originals:
+                result[str(p)] = info
+    return result

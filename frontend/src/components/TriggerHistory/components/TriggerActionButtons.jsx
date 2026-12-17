@@ -1,6 +1,6 @@
 import React from 'react';
 import TriggerTableTip from './TriggerTableTip';
-import MoveFolderButton from './MoveFolderButton';
+import TriggerMoreMenu from './TriggerMoreMenu';
 
 export default function TriggerActionButtons({
   triggerWithActions,
@@ -50,21 +50,6 @@ export default function TriggerActionButtons({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
           </svg>
         </button>
-      )}
-
-      {/* 0b. CONECTAR FUNIS / CONFIGURAR BOTÕES */}
-      {triggerWithActions.onConfigureButtonActions && (triggerWithActions.template_name || (triggerWithActions.button_actions && Object.keys(triggerWithActions.button_actions).length > 0)) && (
-        <TriggerTableTip text="Conectar funis aos botões do template ou configurar ações de interação e bloqueio.">
-          <button 
-            onClick={() => triggerWithActions.onConfigureButtonActions(triggerWithActions)} 
-            className="p-1 text-purple-600 hover:text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded transition cursor-pointer" 
-            title="Configurar Ações dos Botões"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
-            </svg>
-          </button>
-        </TriggerTableTip>
       )}
 
       {/* 1. DISPAROS EM ANDAMENTO */}
@@ -155,39 +140,20 @@ export default function TriggerActionButtons({
         </div>
       )}
 
-      {/* 4. FIXAR */}
-      {handleTogglePin && (
-        <TriggerTableTip text={triggerWithActions.is_pinned ? "Desafixar do topo" : "Fixar no topo do histórico"}>
-          <button
-            onClick={() => handleTogglePin(triggerWithActions.id)}
-            className={`p-1 rounded transition-colors cursor-pointer ${triggerWithActions.is_pinned ? 'text-amber-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20' : 'text-gray-300 hover:text-amber-400 hover:bg-amber-50 dark:text-gray-600 dark:hover:bg-amber-900/20'}`}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill={triggerWithActions.is_pinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-            </svg>
-          </button>
-        </TriggerTableTip>
-      )}
-
-      {/* 4b. MOVER PARA PASTA */}
-      {moveTriggerToFolder && (
-        <MoveFolderButton
-          trigger={triggerWithActions}
-          folders={folders}
-          moveTriggerToFolder={moveTriggerToFolder}
-        />
-      )}
-
-      {/* 5. OPÇÕES ADMINISTRATIVAS */}
-      {user?.role === 'super_admin' && (
-        <TriggerTableTip text="Excluir este registro do histórico permanentemente. Os dados de envio serão perdidos.">
-          <button onClick={() => handleDelete(triggerWithActions.id)} className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded cursor-pointer">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-          </button>
-        </TriggerTableTip>
-      )}
+      {/* 4. MAIS OPÇÕES (configurar botões, fixar, pasta e excluir) */}
+      <TriggerMoreMenu
+        trigger={triggerWithActions}
+        folders={folders}
+        moveTriggerToFolder={moveTriggerToFolder}
+        handleTogglePin={handleTogglePin}
+        onConfigureButtonActions={triggerWithActions.onConfigureButtonActions}
+        canConfigureButtons={Boolean(
+          triggerWithActions.onConfigureButtonActions &&
+          (triggerWithActions.template_name || (triggerWithActions.button_actions && Object.keys(triggerWithActions.button_actions).length > 0))
+        )}
+        canDelete={user?.role === 'super_admin'}
+        handleDelete={handleDelete}
+      />
       </div>
     </td>
   );

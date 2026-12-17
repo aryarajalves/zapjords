@@ -3,6 +3,7 @@ import { fetchWithAuth } from '../../../../AuthContext';
 import { API_URL } from '../../../../config';
 import { buildComponentsPayload, buildDeduplicatedPayloadContacts } from '../../utils/payloadBuilder';
 import { extractTemplateVariables, extractAbCombinedVariables } from './templateUtils';
+import { findMissingNameVars } from './nameVariableCheck';
 
 export const executeBulkSend = async ({
     activeClient,
@@ -91,19 +92,19 @@ export const executeBulkSend = async ({
         const hasGlobal = templateParams[v.key] !== undefined && templateParams[v.key] !== null && String(templateParams[v.key]).trim() !== '';
         if (hasGlobal) continue;
 
-        const missingInContacts = finalContacts.some(c => {
+        const emptyCount = finalContacts.filter(c => {
             const val = c.vars ? c.vars[v.key] : undefined;
             return val === undefined || val === null || String(val).trim() === '';
-        });
+        }).length;
 
-        if (missingInContacts) {
-            missingVars.push(v.label);
+        if (emptyCount > 0) {
+            missingVars.push(`${v.label} vazia em ${emptyCount} contato${emptyCount > 1 ? 's' : ''}`);
         }
     }
 
     if (missingVars.length > 0) {
-        return toast.error(`Defina o valor para as variáveis: ${missingVars.join(', ')}`, {
-            duration: 5000,
+        return toast.error(`Disparo bloqueado: você esqueceu de preencher variáveis (${missingVars.join('; ')}). Use o filtro "Vazios" na tabela de contatos para achar e corrigir.`, {
+            duration: 9000,
             icon: '⚠️',
             style: { borderRadius: '15px', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' }
         });
@@ -116,6 +117,19 @@ export const executeBulkSend = async ({
     };
     if (!effectiveGlobalParams.BODY_0) {
         effectiveGlobalParams.BODY_0 = '{{primeiro_nome}}';
+    }
+
+    // Bloqueia quando a variável usa o nome do contato ({{nome}}/{{primeiro_nome}}) e o contato não tem nome
+    const missingNames = findMissingNameVars(reqVars, finalContacts, effectiveGlobalParams);
+    if (missingNames.length > 0) {
+        const details = missingNames
+            .map(m => `${m.label} sairia sem nome em ${m.count} contato${m.count > 1 ? 's' : ''}`)
+            .join('; ');
+        return toast.error(`Disparo bloqueado: ${details}. Esses contatos não têm nome. Use "Ver Nome do WhatsApp" ou o filtro "Vazios" na tabela e preencha a variável (ex.: "Amigo").`, {
+            duration: 10000,
+            icon: '⚠️',
+            style: { borderRadius: '15px', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' }
+        });
     }
 
     let formattedFollowups = [];
