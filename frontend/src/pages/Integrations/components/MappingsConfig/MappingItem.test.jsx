@@ -91,7 +91,7 @@ describe('Modularização de MappingItem', () => {
     // Alterna para Contato & Tags
     fireEvent.click(screen.getByText('Contato & Tags'));
     expect(screen.getByText(/Atualizar contato na aba Contatos/i)).toBeDefined();
-    expect(screen.getByText(/Etiquetas na conversa \(Chat Local\)/i)).toBeDefined();
+    expect(screen.getByText(/^Etiquetas$/i)).toBeDefined();
 
     // Alterna para Avançado
     fireEvent.click(screen.getByText('Avançado'));

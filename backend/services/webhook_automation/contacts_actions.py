@@ -1,5 +1,6 @@
 import models
 from core.logger import logger
+from services.unified_labels.helpers import mapping_labels
 
 
 async def generate_platform_and_bussola_invites(mapping, variables: dict, history_id: int, client_id: int):
@@ -74,8 +75,7 @@ def handle_auto_skip(db, client_id: int, mapping, history, phone: str, variables
     logger.info(f"AUTO_SKIP | Mapeamento #{mapping.id} sem WhatsApp nem E-mail Marketing definidos — aplicando etiquetas e salvando lead...")
 
     auto_tag_list = []
-    if getattr(mapping, "internal_tags", None):
-        auto_tag_list.extend([t.strip() for t in mapping.internal_tags.split(',') if t.strip()])
+    auto_tag_list.extend(mapping_labels(mapping))
     if not auto_tag_list and history.event_type:
         auto_tag_list.append(history.event_type.replace("_", " ").title())
     auto_tag = ", ".join(list(dict.fromkeys(auto_tag_list))) if auto_tag_list else None
@@ -98,14 +98,14 @@ def handle_auto_skip(db, client_id: int, mapping, history, phone: str, variables
             except Exception as lead_err:
                 logger.error(f"Erro ao salvar lead no AUTO_SKIP: {lead_err}")
 
-    if phone and getattr(mapping, "chatwoot_label", None):
+    if phone and mapping_labels(mapping):
         try:
             from services.chat_label_service import apply_webhook_labels
             apply_webhook_labels(
                 db=db,
                 client_id=client_id,
                 phone=phone,
-                raw_labels=mapping.chatwoot_label,
+                raw_labels=mapping_labels(mapping),
                 source=f"Webhook ({integration.name if integration else 'Integrador'})",
                 contact_name=variables.get("name"),
                 create_if_missing=False

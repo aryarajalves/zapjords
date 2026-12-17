@@ -79,3 +79,27 @@ def phone_suffix(phone: Optional[str]) -> str:
     """Últimos 8 dígitos do telefone (mesmo critério usado no resto do sistema)."""
     digits = re.sub(r"\D", "", str(phone or ""))
     return digits[-8:] if len(digits) >= 8 else ""
+
+
+def merge_mapping_labels(chatwoot_label, internal_tags) -> List[str]:
+    """
+    Junta os dois campos antigos do gatilho de integração ("Etiquetas na conversa"
+    e "Etiquetas internas") numa lista só, sem repetidas. Aceita dado legado em
+    qualquer formato (lista, JSON em texto, 'a, b' ou None) sem levantar erro.
+    """
+    from core.utils import robust_extract_labels
+
+    names: List[str] = []
+    for raw in (chatwoot_label, internal_tags):
+        try:
+            names.extend(robust_extract_labels(raw))
+        except Exception:
+            continue
+    return dedupe_names(names)
+
+
+def mapping_labels(mapping) -> List[str]:
+    """Etiquetas configuradas num mapeamento de webhook (campo unificado + legado)."""
+    if mapping is None:
+        return []
+    return merge_mapping_labels(getattr(mapping, "chatwoot_label", None), getattr(mapping, "internal_tags", None))

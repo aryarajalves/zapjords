@@ -5,6 +5,7 @@ import models
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 from core.logger import logger
+from services.unified_labels.helpers import mapping_labels
 from rabbitmq_client import rabbitmq
 from services.webhooks import (
     parse_webhook_payload,
@@ -370,7 +371,7 @@ async def execute_webhook_resend_logic(
             product_name=parsed_data.get("product_name"),
             private_message=private_msg_text,
             publish_external_event=True,
-            chatwoot_label=robust_extract_labels(mapping.chatwoot_label),
+            chatwoot_label=mapping_labels(mapping),
             is_free_message=False, # Decidido automaticamente pelo Worker via Smart Dispatch
             event_type=event_type,
             integration_id=integration.id,
@@ -441,7 +442,7 @@ async def execute_webhook_resend_logic(
                 product_name=st.product_name,
                 private_message="true",  # Envia nota privada com o corpo do follow-up
                 publish_external_event=True,
-                chatwoot_label=robust_extract_labels(mapping.chatwoot_label),
+                chatwoot_label=mapping_labels(mapping),
                 is_free_message=False,
                 cost_per_unit=mapping.cost_per_message or 0.35,
                 sent_as="TEMPLATE",

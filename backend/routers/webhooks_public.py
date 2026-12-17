@@ -483,8 +483,8 @@ async def handle_external_webhook(
         auto_tag_list = []
         try:
             from core.utils import robust_extract_labels
-            if getattr(mapping, "internal_tags", None):
-                auto_tag_list.extend([t.strip() for t in mapping.internal_tags.split(',') if t.strip()])
+            from services.unified_labels.helpers import mapping_labels
+            auto_tag_list.extend(mapping_labels(mapping))
             # Fallback: usa o event_type como etiqueta se não houver nenhuma configurada
             if not auto_tag_list and event_type:
                 auto_tag_list.append(event_type.replace("_", " ").title())

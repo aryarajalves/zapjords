@@ -3,6 +3,7 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 import models
 from core.logger import logger
+from services.unified_labels.helpers import mapping_labels
 from core.utils import robust_extract_labels
 from services.webhooks_utils import extract_mapped_variables
 
@@ -78,7 +79,7 @@ def build_and_schedule_whatsapp_trigger(
         product_name=variables.get("product_name"),
         private_message=private_msg_text,
         publish_external_event=True,
-        chatwoot_label=robust_extract_labels(mapping.chatwoot_label),
+        chatwoot_label=mapping_labels(mapping),
         is_free_message=getattr(mapping, 'send_as_free_message', False),
         cost_per_unit=0.0 if getattr(mapping, 'send_as_free_message', False) else (getattr(mapping, 'cost_per_message', 0.0) or 0.35),
         sent_as="FREE_MESSAGE" if getattr(mapping, 'send_as_free_message', False) else "TEMPLATE",
@@ -173,7 +174,7 @@ def schedule_followup_trigger(
         product_name=st.product_name,
         private_message="true",
         publish_external_event=True,
-        chatwoot_label=robust_extract_labels(mapping.chatwoot_label),
+        chatwoot_label=mapping_labels(mapping),
         is_free_message=False,
         cost_per_unit=mapping.cost_per_message or 0.35,
         sent_as="TEMPLATE",

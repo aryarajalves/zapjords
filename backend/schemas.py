@@ -62,6 +62,7 @@ from schemas_domain import (
     WebhookLeadListResponse,
     HotLead,
     HotLeadUpdate,
+    HotLeadManualMark,
     HotLeadListResponse,
     # Checkout
     CheckoutConfigBase,
@@ -129,6 +130,7 @@ __all__ = [
     "WebhookLeadListResponse",
     "HotLead",
     "HotLeadUpdate",
+    "HotLeadManualMark",
     "HotLeadListResponse",
     # Checkout
     "CheckoutConfigBase",

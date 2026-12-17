@@ -11,6 +11,7 @@ from mcp.server.mcpserver import Context
 from ..executor import executar, chamar, carregar_usuario, serializar
 from ..historico_disparo import compactar_disparo
 from .. import config
+from services.unified_labels.helpers import merge_mapping_labels
 
 
 def url_publica_webhook(integracao: dict) -> str:
@@ -38,7 +39,7 @@ def _resumo_integracao(dados: dict, detalhado: bool = False) -> dict:
                 "template": m.get("template_name"),
                 "funil_id": m.get("funnel_id"),
                 "atraso_minutos": m.get("delay_minutes"),
-                "etiquetas_internas": m.get("internal_tags"),
+                "etiquetas": merge_mapping_labels(m.get("chatwoot_label"), m.get("internal_tags")),
             }
             for m in dados.get("mappings") or []
         ]

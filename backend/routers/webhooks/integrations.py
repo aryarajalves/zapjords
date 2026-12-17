@@ -10,6 +10,7 @@ from database import SessionLocal
 from core.deps import get_current_user, get_validated_client_id
 from core.logger import logger
 from services.bussola_invite_service import extract_bussola_mapping_fields
+from services.unified_labels.helpers import mapping_labels
 
 router = APIRouter()
 
@@ -260,8 +261,8 @@ def create_webhook_integration(
                     cancel_events=mapping.cancel_events,
                     cancel_pending_on_trigger=mapping.cancel_pending_on_trigger,
                     cancel_event_types=mapping.cancel_event_types,
-                    chatwoot_label=robust_extract_labels(mapping.chatwoot_label),
-                    internal_tags=mapping.internal_tags,
+                    chatwoot_label=mapping_labels(mapping),  # campo único: junta as etiquetas internas legadas
+                    internal_tags=None,
                     publish_external_event=mapping.publish_external_event,
                     send_as_free_message=getattr(mapping, 'send_as_free_message', False),
                     trigger_once=getattr(mapping, 'trigger_once', False),
@@ -461,8 +462,8 @@ def update_webhook_integration(
                     cancel_events=mapping.cancel_events,
                     cancel_pending_on_trigger=mapping.cancel_pending_on_trigger,
                     cancel_event_types=mapping.cancel_event_types,
-                    chatwoot_label=robust_extract_labels(mapping.chatwoot_label),
-                    internal_tags=mapping.internal_tags,
+                    chatwoot_label=mapping_labels(mapping),  # campo único: junta as etiquetas internas legadas
+                    internal_tags=None,
                     publish_external_event=mapping.publish_external_event,
                     send_as_free_message=getattr(mapping, 'send_as_free_message', False),
                     trigger_once=getattr(mapping, 'trigger_once', False),

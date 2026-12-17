@@ -1,6 +1,6 @@
 import json
 from pydantic import BaseModel, Field, field_validator
-from typing import List, Optional, Dict, Any
+from typing import List, Literal, Optional, Dict, Any
 from datetime import datetime
 
 
@@ -137,6 +137,13 @@ class HotLead(BaseModel):
 class HotLeadUpdate(BaseModel):
     priority: Optional[str] = None
     assigned_user_id: Optional[int] = None
+
+
+class HotLeadManualMark(BaseModel):
+    """Marcação manual de Lead Quente pelo menu da conversa no Atendimento."""
+    contact_phone: str = Field(..., min_length=8, max_length=30)
+    contact_name: Optional[str] = Field(None, max_length=200)
+    priority: Literal["Alta", "Média", "Baixa"] = "Média"
 
 
 class HotLeadListResponse(BaseModel):

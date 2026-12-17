@@ -4,6 +4,7 @@ import { COUNTRY_INFO } from '../utils/HistoryHelpers';
 import { EVENT_TYPES } from '../../../constants';
 import HistoryManyChatStatus from './HistoryManyChatStatus';
 import HistoryCryptoPaymentBanner from './HistoryCryptoPaymentBanner';
+import { uniqueLabels } from '../../../../../components/LabelFolderGroups';
 
 const METHOD_TRANSLATIONS = {
   'credit_card': 'Cartão de Crédito',
@@ -27,6 +28,11 @@ export default function HistoryExtractedData({
   integration
 }) {
   const processed = item.processed_data || {};
+  // Campo único: etiquetas da conversa + internas (legado), sem repetir
+  const historyLabels = uniqueLabels([
+    ...(Array.isArray(processed.chatwoot_label) ? processed.chatwoot_label : []),
+    ...String(processed.internal_tags || '').split(','),
+  ]);
   const customMapping = integration?.custom_fields_mapping || {};
 
   const validCustomFieldEntries = Object.entries(processed?.custom_fields || {})
@@ -258,10 +264,10 @@ export default function HistoryExtractedData({
         )}
 
         <div className="flex justify-between border-b border-blue-200/30 dark:border-blue-700/20 pb-1.5 md:col-span-2">
-          <span className="text-gray-400 dark:text-gray-400 font-medium whitespace-nowrap">Etiquetas Internas (ZapVoice):</span>
-          {processed.internal_tags ? (
+          <span className="text-gray-400 dark:text-gray-400 font-medium whitespace-nowrap">Etiquetas:</span>
+          {historyLabels.length > 0 ? (
             <div className="flex flex-wrap gap-1 justify-end">
-              {processed.internal_tags.split(',').map(tag => tag.trim()).filter(Boolean).map(tag => (
+              {historyLabels.map(tag => (
                 <span key={tag} className="bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-300 px-2 py-0.5 rounded-md text-[10px] font-black border border-blue-500/20">
                   {tag}
                 </span>

@@ -62,6 +62,7 @@ from .leads import (
     WebhookLeadListResponse,
     HotLead,
     HotLeadUpdate,
+    HotLeadManualMark,
     HotLeadListResponse,
 )
 from .checkout import (
@@ -130,6 +131,7 @@ __all__ = [
     "WebhookLeadListResponse",
     "HotLead",
     "HotLeadUpdate",
+    "HotLeadManualMark",
     "HotLeadListResponse",
     # Checkout
     "CheckoutConfigBase",

@@ -500,3 +500,16 @@ docker exec zapvoice_app python /app/scripts/database/add_label_folders_tables.p
 ```bash
 docker exec zapvoice_app python /app/scripts/database/add_deal_purchased_at.py
 ```
+
+---
+
+## 📋 Migração de dados: Campo Único de Etiquetas no Gatilho de Webhook (2026-12-17)
+
+**Script:** `backend/scripts/migrate_unify_webhook_mapping_labels.py` (também roda sozinho no startup do backend)
+
+Sem coluna nova. Em `webhook_event_mappings`, as etiquetas de `internal_tags` (texto `a, b`) são juntadas em `chatwoot_label` (lista JSON), sem repetir nomes (ignora maiúsculas/acentos), e `internal_tags` fica `NULL`. O valor anterior dos dois campos vai para `label_unification_backups` (`entity_type = webhook_mapping`). Idempotente: só toca mapeamentos com `internal_tags` preenchido. O código continua lendo os dois campos (dado legado nunca perde etiqueta).
+
+**Como aplicar em produção:** automático no startup. Manual, se quiser:
+```bash
+docker exec zapvoice_app python /app/scripts/migrate_unify_webhook_mapping_labels.py
+```

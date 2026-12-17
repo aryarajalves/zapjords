@@ -18,7 +18,7 @@ class WebhookEventMappingBase(BaseModel):
     cancel_pending_on_trigger: Optional[bool] = Field(False, description="Ativar interrupção inteligente")
     cancel_event_types: Optional[List[str]] = Field(None, description="Tipos de eventos a cancelar")
     chatwoot_label: Optional[List[str]] = Field(default_factory=list, description="Lista de etiquetas a serem adicionadas na conversa (Chatwoot)")
-    internal_tags: Optional[str] = Field(None, description="Etiquetas internas do contato (ZapVoice)")
+    internal_tags: Optional[str] = Field(None, description="LEGADO: etiquetas internas; hoje são juntadas em chatwoot_label (campo único)")
     publish_external_event: Optional[bool] = Field(False, description="Publicar evento externo (RabbitMQ) no ato da entrega")
     send_as_free_message: Optional[bool] = Field(False, description="Se verdadeiro, envia como mensagem livre (sessão)")
     funnel_id: Optional[int] = Field(None, description="ID do funil a ser disparado")
@@ -166,6 +166,19 @@ class WebhookEventMappingBase(BaseModel):
     def validate_list_or_string(cls, v):
         from core.utils import robust_extract_labels
         return robust_extract_labels(v)
+
+    @field_validator('internal_tags', mode='before')
+    @classmethod
+    def validate_internal_tags_legacy(cls, v):
+        # Dado legado pode vir como lista/JSON: vira texto 'a, b' em vez de quebrar a validação
+        from core.utils import robust_extract_labels
+        if v is None or isinstance(v, str) and not v.strip():
+            return None
+        try:
+            names = robust_extract_labels(v)
+        except Exception:
+            return None
+        return ", ".join(names) if names else None
 
     @field_validator('cancel_event_types', mode='before')
     @classmethod

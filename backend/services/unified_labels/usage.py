@@ -141,7 +141,7 @@ def _simple_sources(models):
             .join(models.WebhookIntegration, models.WebhookEventMapping.integration_id == models.WebhookIntegration.id)
             .filter(models.WebhookIntegration.client_id == cid, models.WebhookEventMapping.is_active.isnot(False))
             .all(),
-            [("chatwoot_label", "Etiquetas na conversa"), ("internal_tags", "Etiquetas internas")],
+            [("chatwoot_label", "Etiquetas"), ("internal_tags", "Etiquetas (legado)")],
             lambda pair: f"{pair[1].name} → {pair[0].event_type}",
             "Integração webhook", "integrations",
         ),

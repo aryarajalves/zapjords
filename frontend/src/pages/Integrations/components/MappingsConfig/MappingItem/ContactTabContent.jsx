@@ -1,7 +1,7 @@
 import React from 'react';
-import { FiSettings } from 'react-icons/fi';
-import SearchableSelect from '../../SearchableSelect';
-import InternalTagsInput from '../InternalTagsInput';
+import { FiTag } from 'react-icons/fi';
+
+import { LabelMultiSelect, uniqueLabels } from '../../../../../components/LabelFolderGroups';
 import ContactSaveFieldsSection from '../ContactSaveFieldsSection';
 
 export default function ContactTabContent({
@@ -13,23 +13,20 @@ export default function ContactTabContent({
 }) {
   const shouldUpdateContact = mapping.update_contact_on_trigger !== false;
 
-  const formattedChatLabels = React.useMemo(() => {
-    const list = chatwootLabels || [];
-    const seen = new Set();
-    const result = [];
-    list.forEach(l => {
-      const raw = typeof l === 'object' ? (l.title || l.name || l.label) : l;
-      if (!raw) return;
-      const clean = String(raw).trim();
-      if (!clean) return;
-      const key = clean.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        result.push({ value: clean, label: clean });
-      }
-    });
-    return result;
-  }, [chatwootLabels]);
+  // Cadastro único: as duas listas antigas (conversa + internas) viram um campo só
+  const labelOptions = React.useMemo(
+    () => uniqueLabels([...(chatwootLabels || []), ...(existingInternalTags || [])]),
+    [chatwootLabels, existingInternalTags]
+  );
+  const selectedLabels = React.useMemo(() => {
+    const conv = Array.isArray(mapping.chatwoot_label) ? mapping.chatwoot_label : String(mapping.chatwoot_label || '').split(',');
+    const internal = String(mapping.internal_tags || '').split(',');
+    return uniqueLabels([...conv, ...internal]);
+  }, [mapping.chatwoot_label, mapping.internal_tags]);
+
+  const handleLabelsChange = (labels) => {
+    updateMapping(mIndex, { chatwoot_label: labels, internal_tags: '' });
+  };
 
   return (
     <div className="p-5 space-y-4">
@@ -54,36 +51,18 @@ export default function ContactTabContent({
         </label>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Etiquetas Chat */}
-        <div className="space-y-2">
-          <label className="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest flex items-center gap-1.5 px-1">
-            <FiSettings size={12} /> Etiquetas na conversa (Chat Local)
-          </label>
-          <SearchableSelect
-            isMulti={true}
-            options={formattedChatLabels}
-            value={mapping.chatwoot_label || []}
-            onChange={(val) => updateMapping(mIndex, 'chatwoot_label', val)}
-            placeholder="Adicione etiquetas..."
-            colorClass="focus-within:ring-purple-500/20"
-          />
-        </div>
-
-        {/* Etiquetas Internas */}
-        {shouldUpdateContact && (
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest flex items-center gap-1.5 px-1">
-              <FiSettings size={12} /> Etiquetas Internas (ZapVoice)
-            </label>
-            <InternalTagsInput
-              value={mapping.internal_tags || ''}
-              onChange={(val) => updateMapping(mIndex, 'internal_tags', val)}
-              existingTags={existingInternalTags}
-              placeholder="Digite uma tag e aperte Enter..."
-            />
-          </div>
-        )}
+      <div className="space-y-2">
+        <label className="text-[10px] font-black text-gray-400 dark:text-gray-500 uppercase tracking-widest flex items-center gap-1.5 px-1">
+          <FiTag size={12} /> Etiquetas
+        </label>
+        <LabelMultiSelect
+          id={`mapping-${mIndex}-labels`}
+          value={selectedLabels}
+          onChange={handleLabelsChange}
+          options={labelOptions}
+          placeholder="Adicione etiquetas..."
+        />
+        <p className="text-[11px] text-gray-400 px-1">Aplicadas ao contato e à conversa (cadastro único de etiquetas).</p>
       </div>
 
       {/* Campos do contato */}
