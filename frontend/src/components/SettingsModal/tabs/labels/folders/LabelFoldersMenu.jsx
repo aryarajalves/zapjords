@@ -1,24 +1,64 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FiFolder, FiCheck } from 'react-icons/fi';
+
+const MENU_WIDTH = 240;
+const GAP = 4;
+const MARGIN = 8;
+
+/** Posição fixa do menu junto ao botão: abre para baixo, ou para cima se não couber. */
+const computePosition = (anchor, menu) => {
+    if (!anchor) return null;
+    const r = anchor.getBoundingClientRect();
+    const h = menu ? menu.offsetHeight : 0;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const left = Math.min(Math.max(MARGIN, r.right - MENU_WIDTH), vw - MENU_WIDTH - MARGIN);
+    const below = r.bottom + GAP;
+    const fitsBelow = below + h <= vh - MARGIN;
+    const fitsAbove = r.top - GAP - h >= MARGIN;
+    const top = fitsBelow || !fitsAbove ? Math.min(below, Math.max(MARGIN, vh - h - MARGIN)) : r.top - GAP - h;
+    return { top, left };
+};
 
 /**
  * Menu "Pastas" de uma etiqueta: marca/desmarca em quais pastas ela fica
  * (pode ficar em várias). Salva ao clicar em "Salvar".
+ * Renderizado em portal (position fixed) para flutuar por cima do modal.
  */
-const LabelFoldersMenu = ({ label, folders = [], currentIds = [], onSave, onClose, saving }) => {
+const LabelFoldersMenu = ({ label, folders = [], currentIds = [], onSave, onClose, saving, anchorRef }) => {
     const [selected, setSelected] = useState(new Set(currentIds));
+    const [pos, setPos] = useState(null);
     const ref = useRef(null);
 
+    useLayoutEffect(() => {
+        const update = () => setPos(computePosition(anchorRef?.current, ref.current));
+        update();
+        window.addEventListener('resize', update);
+        window.addEventListener('scroll', update, true);
+        return () => {
+            window.removeEventListener('resize', update);
+            window.removeEventListener('scroll', update, true);
+        };
+    }, [anchorRef, folders.length]);
+
     useEffect(() => {
-        const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) onClose(); };
-        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        const onClick = (e) => {
+            if (ref.current?.contains(e.target) || anchorRef?.current?.contains(e.target)) return;
+            onClose();
+        };
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return;
+            e.stopPropagation();
+            onClose();
+        };
         document.addEventListener('mousedown', onClick);
-        document.addEventListener('keydown', onKey);
+        document.addEventListener('keydown', onKey, true);
         return () => {
             document.removeEventListener('mousedown', onClick);
-            document.removeEventListener('keydown', onKey);
+            document.removeEventListener('keydown', onKey, true);
         };
-    }, [onClose]);
+    }, [onClose, anchorRef]);
 
     const toggle = (id) => setSelected((prev) => {
         const next = new Set(prev);
@@ -26,11 +66,12 @@ const LabelFoldersMenu = ({ label, folders = [], currentIds = [], onSave, onClos
         return next;
     });
 
-    return (
+    return createPortal(
         <div
             ref={ref}
             data-testid="label-folders-menu"
-            className="absolute right-0 top-full mt-1 z-50 w-60 p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 shadow-2xl"
+            style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: pos ? 'visible' : 'hidden' }}
+            className="fixed z-[9999] w-60 p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-white/10 shadow-2xl"
         >
             <p className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 truncate" title={label.name}>
                 Pastas de "{label.name}"
@@ -75,7 +116,8 @@ const LabelFoldersMenu = ({ label, folders = [], currentIds = [], onSave, onClos
                     </button>
                 </div>
             )}
-        </div>
+        </div>,
+        document.body
     );
 };
 

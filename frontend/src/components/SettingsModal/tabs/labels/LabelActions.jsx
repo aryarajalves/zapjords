@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { FiEdit2, FiTrash2, FiRepeat, FiFolder } from 'react-icons/fi';
 import LabelFoldersMenu from './folders/LabelFoldersMenu';
 
@@ -8,11 +8,13 @@ const btn = 'p-1.5 text-gray-400 rounded-lg transition-colors cursor-pointer';
 const LabelActions = ({ label, labelFolders = [], allFolders = [], onSaveFolders, savingFolder, onEdit, onDelete, onTransfer }) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const canUseFolders = label.id > 0 && !!onSaveFolders;
+    const folderBtnRef = useRef(null);
 
     return (
         <div className="relative flex items-center gap-0.5 shrink-0">
             {canUseFolders && (
                 <button
+                    ref={folderBtnRef}
                     type="button"
                     onClick={() => setMenuOpen((o) => !o)}
                     className={`${btn} hover:text-amber-500 hover:bg-amber-500/10 ${labelFolders.length ? 'text-amber-500' : ''}`}
@@ -48,6 +50,7 @@ const LabelActions = ({ label, labelFolders = [], allFolders = [], onSaveFolders
             {menuOpen && (
                 <LabelFoldersMenu
                     label={label}
+                    anchorRef={folderBtnRef}
                     folders={allFolders}
                     currentIds={labelFolders.map((f) => f.id)}
                     saving={savingFolder}
