@@ -59,7 +59,7 @@ describe('Fase 3 de Paginação - Componentes Frontend', () => {
       expect(await screen.findByTestId('deal-card-2')).toBeInTheDocument();
       expect(screen.getAllByTestId('deal-card-1')).toHaveLength(1);
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/api/crm/stages/77/deals?page=2&limit=50'),
+        expect.stringContaining('/api/crm/stages/77/deals?page=2&limit=20'),
         expect.any(Object)
       );
 

@@ -1,8 +1,30 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import { resolveUrl } from '../../../config';
 import { useClient } from '../../../contexts/ClientContext';
-import { filterKanbanStages, apiRequestJson } from '../utils/kanbanApiActions';
+import { filterKanbanStages, apiRequestJson, buildBoardPath } from '../utils/kanbanApiActions';
+
+const SEARCH_DEBOUNCE_MS = 400;
+const SORT_STORAGE_KEY = 'kanban_sort_by';
+
+function readSavedSort() {
+    try {
+        return localStorage.getItem(SORT_STORAGE_KEY) || 'recent';
+    } catch {
+        return 'recent';
+    }
+}
+
+// Com busca ativa, o contador de cada coluna mostra só os cards encontrados no servidor
+function applySearchCounts(data, search) {
+    if (!data?.stages || !search) return data;
+    return {
+        ...data,
+        stages: data.stages.map(stage => (
+            typeof stage.matching_deals === 'number' ? { ...stage, total_deals: stage.matching_deals } : stage
+        ))
+    };
+}
 
 export function useSalesKanban({ onViewChange, products = [] }) {
     const { activeClient } = useClient();
@@ -24,6 +46,25 @@ export function useSalesKanban({ onViewChange, products = [] }) {
     const [isBoardLoading, setIsBoardLoading] = useState(false);
     const [isSyncing, setIsSyncing] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [sortBy, setSortByState] = useState(readSavedSort);
+    const queryRef = useRef({ search: '', sort: sortBy });
+    const boardRequestRef = useRef(0);
+    queryRef.current = { search: debouncedSearch, sort: sortBy };
+
+    const setSortBy = useCallback((value) => {
+        setSortByState(value || 'recent');
+        try {
+            localStorage.setItem(SORT_STORAGE_KEY, value || 'recent');
+        } catch {
+            // ignore
+        }
+    }, []);
+
+    useEffect(() => {
+        const handle = setTimeout(() => setDebouncedSearch((searchTerm || '').trim()), SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(handle);
+    }, [searchTerm]);
     const [filterWindowOpenOnly, setFilterWindowOpenOnly] = useState(false);
     const [filterUnreadOnly, setFilterUnreadOnly] = useState(false);
     const [filterProduct, setFilterProduct] = useState('all');
@@ -77,17 +118,21 @@ export function useSalesKanban({ onViewChange, products = [] }) {
         }
     }, [clientId, getAuthHeaders]);
 
-    const fetchBoard = useCallback(async (pipelineId) => {
+    const fetchBoard = useCallback(async (pipelineId, { silent = false } = {}) => {
         if (!clientId || !pipelineId) return;
+        const requestId = ++boardRequestRef.current;
+        const { search, sort } = queryRef.current;
         try {
-            setIsBoardLoading(true);
-            const data = await apiRequestJson(`/api/crm/pipelines/${pipelineId}/board`, 'GET', getAuthHeaders(), undefined, 'Falha ao carregar quadro');
-            setBoardData(data);
+            if (!silent) setIsBoardLoading(true);
+            const data = await apiRequestJson(buildBoardPath(pipelineId, { search, sort }), 'GET', getAuthHeaders(), undefined, 'Falha ao carregar quadro');
+            // Descarta respostas antigas (ex.: usuário digitou de novo antes da busca anterior voltar)
+            if (requestId !== boardRequestRef.current) return;
+            setBoardData(applySearchCounts(data, search));
         } catch (err) {
             console.error('Erro ao carregar quadro do CRM:', err);
             toast.error('Erro ao carregar colunas do Kanban.');
         } finally {
-            setIsBoardLoading(false);
+            if (!silent) setIsBoardLoading(false);
         }
     }, [clientId, getAuthHeaders]);
 
@@ -107,6 +152,19 @@ export function useSalesKanban({ onViewChange, products = [] }) {
             }
         }
     }, [selectedPipelineId, fetchBoard, clientId]);
+
+    // Busca e ordenação são feitas no servidor: recarrega o quadro sem o modal de carregamento
+    const isFirstQueryRun = useRef(true);
+    useEffect(() => {
+        if (isFirstQueryRun.current) {
+            isFirstQueryRun.current = false;
+            return;
+        }
+        if (selectedPipelineId) fetchBoard(selectedPipelineId, { silent: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedSearch, sortBy]);
+
+    const listQuery = useMemo(() => ({ search: debouncedSearch, sort: sortBy }), [debouncedSearch, sortBy]);
 
     const handleMoveDeal = async (dealId, targetStageId, optionalLostReason = null) => {
         if (!boardData) return;
@@ -317,8 +375,9 @@ export function useSalesKanban({ onViewChange, products = [] }) {
     };
 
     const filteredStages = useMemo(() => {
-        return filterKanbanStages(boardData, searchTerm, filterWindowOpenOnly, filterUnreadOnly, null, filterProduct, products);
-    }, [boardData, searchTerm, filterWindowOpenOnly, filterUnreadOnly, filterProduct, products]);
+        // A busca por texto já vem filtrada do servidor; aqui só os filtros rápidos locais
+        return filterKanbanStages(boardData, '', filterWindowOpenOnly, filterUnreadOnly, null, filterProduct, products);
+    }, [boardData, filterWindowOpenOnly, filterUnreadOnly, filterProduct, products]);
 
     return {
         pipelines,
@@ -332,6 +391,9 @@ export function useSalesKanban({ onViewChange, products = [] }) {
         isSyncing,
         searchTerm,
         setSearchTerm,
+        sortBy,
+        setSortBy,
+        listQuery,
         filterWindowOpenOnly,
         setFilterWindowOpenOnly,
         filterUnreadOnly,

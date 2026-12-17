@@ -78,6 +78,29 @@ describe('KanbanCard - Novas Funcionalidades de Data e Histórico', () => {
 
         const wonBadge = screen.getByTestId('deal-won-time-99');
         expect(wonBadge).toBeInTheDocument();
+        expect(wonBadge.textContent).toContain('Entrou no CRM:');
+        expect(wonBadge.textContent).not.toContain('Venda:');
+    });
+
+    it('exibe a data real da compra (webhook) como Venda', () => {
+        const wonDeal = {
+            ...mockDeal,
+            status: 'won',
+            won_at: '2026-12-17T12:34:00Z',
+            purchased_at: '2026-10-30T19:45:00Z' // 16:45 em Brasília
+        };
+
+        render(
+            <KanbanCard
+                deal={wonDeal}
+                onEdit={vi.fn()}
+                onDelete={vi.fn()}
+                onOpenChat={vi.fn()}
+                onOpenHistory={vi.fn()}
+            />
+        );
+
+        const wonBadge = screen.getByTestId('deal-won-time-99');
         expect(wonBadge.textContent).toContain('Venda:');
         expect(wonBadge.textContent).toContain('30/10/2026 às 16:45');
     });

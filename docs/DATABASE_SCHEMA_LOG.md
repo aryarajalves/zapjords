@@ -481,3 +481,22 @@ docker exec zapvoice_app python /app/scripts/database/add_label_unification_back
 ```bash
 docker exec zapvoice_app python /app/scripts/database/add_label_folders_tables.py
 ```
+
+---
+
+## 📋 Migração: Data Real da Compra no Card do CRM (2026-12-17)
+
+**Script:** `backend/scripts/database/add_deal_purchased_at.py`
+
+`sales_deals`
+
+| Coluna | Tipo | Default | Descrição |
+|--------|------|---------|-----------|
+| `purchased_at` | `TIMESTAMPTZ` | `NULL` | Data real da compra aprovada, enviada pela plataforma no webhook (Hotmart `approved_date`, Kiwify `approved_date` etc.). Sem ela, o card mostra "Entrou no CRM" com a data de criação do card. |
+
+**Dados:** o script preenche os cards antigos com a data da compra aprovada mais recente do mesmo telefone no histórico de webhooks (data do payload ou, sem ela, a hora em que o webhook chegou).
+
+**Como aplicar em produção:** a coluna é criada no startup (`auto_migrate`). Para preencher os cards antigos:
+```bash
+docker exec zapvoice_app python /app/scripts/database/add_deal_purchased_at.py
+```

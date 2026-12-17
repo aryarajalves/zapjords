@@ -147,6 +147,7 @@ class SalesDealResponse(SalesDealBase):
     last_interaction_at: Optional[datetime] = None
     stage_entered_at: Optional[datetime] = None
     won_at: Optional[datetime] = None
+    purchased_at: Optional[datetime] = None
     needs_followup: Optional[bool] = None
     followup_overdue_seconds: Optional[float] = None
     followup_remaining_seconds: Optional[float] = None
@@ -199,6 +200,7 @@ class StageWithDealsResponse(SalesPipelineStageResponse):
     deals: List[SalesDealResponse] = []
     total_deals: int = 0
     total_value: float = 0.0
+    matching_deals: Optional[int] = None
     has_more: bool = False
     percentage: Optional[float] = 0.0
     followup_overdue_count: Optional[int] = 0
@@ -248,6 +250,7 @@ class SalesDealHistoryResponse(BaseModel):
     current_stage_name: Optional[str] = None
     stage_entered_at: Optional[datetime] = None
     won_at: Optional[datetime] = None
+    purchased_at: Optional[datetime] = None
     deal_status: Optional[str] = "open"
     timeline: List[SalesDealActivityItem] = []
     total: int = 0

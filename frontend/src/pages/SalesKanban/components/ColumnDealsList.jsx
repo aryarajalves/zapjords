@@ -5,6 +5,7 @@ import { KanbanColumnLoadMore } from './KanbanColumnLoadMore';
 
 export function ColumnDealsList({
     stage,
+    listQuery,
     currentTime,
     onEditDeal,
     onDeleteDeal,
@@ -14,7 +15,7 @@ export function ColumnDealsList({
     selectedDealIds,
     onToggleSelectDeal
 }) {
-    const { displayedDeals, hasMoreDeals, isLoadingMore, loadMoreDeals } = useStageExtraDeals(stage);
+    const { displayedDeals, hasMoreDeals, isLoadingMore, loadMoreDeals } = useStageExtraDeals(stage, listQuery);
 
     return (
         <div className="p-2.5 pb-4 overflow-y-auto space-y-2.5 flex-1 min-h-0 custom-scrollbar">

@@ -1,6 +1,6 @@
 import React from 'react';
 import { FiDollarSign, FiGlobe, FiTag, FiPhone, FiMessageSquare, FiTrash2, FiClock, FiFileText, FiCalendar, FiZap } from 'react-icons/fi';
-import { getChannelConfig, getFollowupStatus, getWindow24hStatus } from '../utils/kanbanCardUtils';
+import { getChannelConfig, getFollowupStatus, getWindow24hStatus, getDealSaleInfo } from '../utils/kanbanCardUtils';
 import { formatBrasiliaDateTime } from '../utils/kanbanDateUtils';
 
 export { getFollowupStatus, getWindow24hStatus };
@@ -38,6 +38,7 @@ export function KanbanCard({
     );
 
     const followupStatus = getFollowupStatus(deal, stage, currentTime);
+    const saleInfo = getDealSaleInfo(deal);
     const windowStatus = getWindow24hStatus(deal, currentTime);
     const unreadCount = Number(deal.unread_count || 0);
 
@@ -222,16 +223,22 @@ export function KanbanCard({
                 </div>
             )}
 
-            {/* Destaque com Data e Horário da Venda (quando ganho) */}
-            {(deal.won_at || (deal.status === 'won' && deal.stage_entered_at)) && (
+            {/* Data real da venda (webhook) ou, sem ela, quando o card entrou no CRM */}
+            {saleInfo && (
                 <div 
                     data-testid={`deal-won-time-${deal.id}`}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold shadow-sm"
-                    title={`Venda realizada em ${formatBrasiliaDateTime(deal.won_at || deal.stage_entered_at)} (Horário de Brasília)`}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-bold shadow-sm border ${
+                        saleInfo.kind === 'sale'
+                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                            : 'bg-slate-500/10 border-white/10 text-slate-300'
+                    }`}
+                    title={saleInfo.kind === 'sale'
+                        ? `Compra aprovada em ${formatBrasiliaDateTime(saleInfo.date)} (Horário de Brasília, data enviada pela plataforma)`
+                        : `Sem data de compra da plataforma. Card criado no CRM em ${formatBrasiliaDateTime(saleInfo.date)} (Horário de Brasília)`}
                 >
-                    <span className="text-emerald-400">🎉</span>
+                    <span className={saleInfo.kind === 'sale' ? 'text-emerald-400' : 'text-slate-400'}>{saleInfo.kind === 'sale' ? '🎉' : '📥'}</span>
                     <span className="truncate">
-                        Venda: <strong className="text-emerald-200 font-mono">{formatBrasiliaDateTime(deal.won_at || deal.stage_entered_at)}</strong>
+                        {saleInfo.label}: <strong className={`font-mono ${saleInfo.kind === 'sale' ? 'text-emerald-200' : 'text-slate-200'}`}>{formatBrasiliaDateTime(saleInfo.date)}</strong>
                     </span>
                 </div>
             )}

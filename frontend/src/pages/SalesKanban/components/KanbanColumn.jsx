@@ -56,6 +56,7 @@ const COLOR_MAP = {
 
 export function KanbanColumn({
     stage,
+    listQuery,
     currentTime,
     onMoveDeal,
     onMoveStage,
@@ -326,6 +327,7 @@ export function KanbanColumn({
             {/* Lista de Cards da Coluna */}
             <ColumnDealsList
                 stage={stage}
+                listQuery={listQuery}
                 currentTime={currentTime}
                 onEditDeal={onEditDeal}
                 onDeleteDeal={onDeleteDeal}

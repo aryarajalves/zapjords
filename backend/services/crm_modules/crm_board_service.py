@@ -9,6 +9,7 @@ from core.logger import setup_logger
 from models.crm import SalesPipeline, SalesPipelineStage, SalesDeal
 from models.chat import ChatConversation
 from routers.chat.common import get_user_unread_count
+from services.crm_modules.crm_board_query import build_search_filter, build_order_by
 
 logger = setup_logger("crm_board_service")
 
@@ -160,6 +161,8 @@ def build_pipeline_board_data(
     current_user: Any = None,
     create_default_stages_fn=None,
     stage_limit: int = 50,
+    search: Optional[str] = None,
+    sort: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Constrói o quadro Kanban completo enriquecido com:
@@ -198,23 +201,37 @@ def build_pipeline_board_data(
         sid: (int(cnt or 0), float(val or 0.0)) for sid, cnt, val in agg_rows
     }
 
-    # Buscar até `stage_limit` deals mais recentes por estágio via window function
-    ranked_subq = db.query(
+    # Com busca ativa, cada coluna conta só os cards encontrados (o total do funil continua cheio)
+    search_filter = build_search_filter(search)
+    stage_match_map: Optional[Dict[int, int]] = None
+    if search_filter is not None:
+        match_rows = db.query(SalesDeal.stage_id, func.count(SalesDeal.id)).filter(
+            SalesDeal.pipeline_id == pipeline_id,
+            SalesDeal.client_id == client_id,
+            search_filter
+        ).group_by(SalesDeal.stage_id).all()
+        stage_match_map = {sid: int(cnt or 0) for sid, cnt in match_rows}
+
+    # Buscar até `stage_limit` deals por estágio, na ordenação escolhida, via window function
+    ranked_query = db.query(
         SalesDeal.id.label("deal_id"),
         func.row_number().over(
             partition_by=SalesDeal.stage_id,
-            order_by=(SalesDeal.updated_at.desc(), SalesDeal.id.desc())
+            order_by=build_order_by(sort)
         ).label("rn")
     ).filter(
         SalesDeal.pipeline_id == pipeline_id,
         SalesDeal.client_id == client_id
-    ).subquery()
+    )
+    if search_filter is not None:
+        ranked_query = ranked_query.filter(search_filter)
+    ranked_subq = ranked_query.subquery()
 
     limited_deals = (
         db.query(SalesDeal)
         .join(ranked_subq, SalesDeal.id == ranked_subq.c.deal_id)
         .filter(ranked_subq.c.rn <= stage_limit)
-        .order_by(SalesDeal.updated_at.desc(), SalesDeal.id.desc())
+        .order_by(ranked_subq.c.rn.asc(), SalesDeal.id.asc())
         .all()
     )
 
@@ -237,6 +254,9 @@ def build_pipeline_board_data(
     for s in stages:
         deals = stage_deals_map.get(s.id, [])
         stage_deals_count, stage_total_val = stage_totals_map.get(s.id, (0, 0.0))
+        stage_visible_count = (
+            stage_match_map.get(s.id, 0) if stage_match_map is not None else stage_deals_count
+        )
 
         board_total_deals += stage_deals_count
         board_total_val += stage_total_val
@@ -297,6 +317,8 @@ def build_pipeline_board_data(
                 "custom_followup_delay_unit": getattr(d, "custom_followup_delay_unit", "hours") or "hours",
                 "last_interaction_at": d.last_interaction_at,
                 "stage_entered_at": d_entered,
+                "won_at": getattr(d, "won_at", None),
+                "purchased_at": getattr(d, "purchased_at", None),
                 "conversation_id": chat_metrics["conversation_id"],
                 "window_open": chat_metrics["window_open"],
                 "window_expires_at": chat_metrics["window_expires_at"],
@@ -363,7 +385,8 @@ def build_pipeline_board_data(
             "deals": deals_serialized,
             "total_deals": stage_deals_count,
             "total_value": stage_total_val,
-            "has_more": stage_deals_count > len(deals_serialized)
+            "matching_deals": stage_visible_count,
+            "has_more": stage_visible_count > len(deals_serialized)
         })
 
     board_conversion_rate = round((board_won_deals / board_total_deals) * 100, 2) if board_total_deals > 0 else 0.0
@@ -413,6 +436,8 @@ def list_stage_deals_paginated(
     page: int = 1,
     limit: int = 50,
     current_user: Any = None,
+    search: Optional[str] = None,
+    sort: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Lista os deals de uma coluna específica do Kanban com paginação real no banco."""
     page = max(1, page) if isinstance(page, int) else 1
@@ -429,9 +454,12 @@ def list_stage_deals_paginated(
         SalesDeal.client_id == client_id,
         SalesDeal.stage_id == stage_id,
     )
+    search_filter = build_search_filter(search)
+    if search_filter is not None:
+        base_query = base_query.filter(search_filter)
     total = base_query.count()
     deals = (
-        base_query.order_by(SalesDeal.updated_at.desc(), SalesDeal.id.desc())
+        base_query.order_by(*build_order_by(sort))
         .offset((page - 1) * limit)
         .limit(limit)
         .all()
@@ -475,6 +503,8 @@ def list_stage_deals_paginated(
             "custom_followup_delay_unit": getattr(d, "custom_followup_delay_unit", "hours") or "hours",
             "last_interaction_at": d.last_interaction_at,
             "stage_entered_at": d_entered,
+            "won_at": getattr(d, "won_at", None),
+            "purchased_at": getattr(d, "purchased_at", None),
             "conversation_id": chat_metrics["conversation_id"],
             "window_open": chat_metrics["window_open"],
             "window_expires_at": chat_metrics["window_expires_at"],

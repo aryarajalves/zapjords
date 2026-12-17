@@ -276,7 +276,9 @@ def sync_pipeline_history_endpoint(
 @router.get("/pipelines/{pipeline_id}/board", response_model=schemas_crm.SalesPipelineBoardResponse)
 def get_pipeline_board(
     pipeline_id: int,
-    stage_limit: int = Query(50, ge=1, le=100),
+    stage_limit: int = Query(20, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=100),
+    sort: Optional[str] = Query(None, max_length=20),
     client_id: int = Depends(get_client_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_user)
@@ -289,6 +291,8 @@ def get_pipeline_board(
         pipeline_id=pipeline_id,
         current_user=current_user,
         stage_limit=stage_limit,
+        search=search,
+        sort=sort,
     )
 
 
@@ -614,6 +618,7 @@ def get_deal_history(
         "current_stage_name": current_stage.name if current_stage else "",
         "stage_entered_at": deal.stage_entered_at,
         "won_at": deal.won_at,
+        "purchased_at": getattr(deal, "purchased_at", None),
         "deal_status": deal.status,
         "timeline": timeline_items,
         "total": total_activities,

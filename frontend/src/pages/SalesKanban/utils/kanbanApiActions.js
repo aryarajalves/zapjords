@@ -1,6 +1,27 @@
 import { resolveUrl } from '../../../config';
 import { getWindow24hStatus } from './kanbanCardUtils';
 
+export const KANBAN_PAGE_SIZE = 20;
+
+function buildQueryString({ search = '', sort = 'recent', ...rest } = {}) {
+    const params = new URLSearchParams();
+    Object.entries(rest).forEach(([key, val]) => {
+        if (val !== undefined && val !== null && val !== '') params.set(key, String(val));
+    });
+    const term = (search || '').trim();
+    if (term) params.set('search', term);
+    if (sort && sort !== 'recent') params.set('sort', sort);
+    return params.toString();
+}
+
+export function buildBoardPath(pipelineId, { search = '', sort = 'recent' } = {}) {
+    return `/api/crm/pipelines/${pipelineId}/board?${buildQueryString({ stage_limit: KANBAN_PAGE_SIZE, search, sort })}`;
+}
+
+export function buildStageDealsPath(stageId, { page = 1, limit = KANBAN_PAGE_SIZE, search = '', sort = 'recent' } = {}) {
+    return `/api/crm/stages/${stageId}/deals?${buildQueryString({ page, limit, search, sort })}`;
+}
+
 export function filterKanbanStages(
     boardData,
     searchTerm,

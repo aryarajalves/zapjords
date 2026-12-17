@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { FiTrello, FiPlus, FiDollarSign, FiCheckCircle, FiSearch, FiEdit2, FiTag, FiColumns, FiPackage, FiTrendingUp, FiMinimize2, FiMaximize2, FiTrash2, FiMessageSquare } from 'react-icons/fi';
 import { computeBoardWindowAndUnreadStats } from '../utils/kanbanApiActions';
+import { KanbanSortSelect } from './KanbanSortSelect';
 
 const STAGE_BAR_COLORS = {
     blue: 'bg-blue-500', rose: 'bg-rose-500', amber: 'bg-amber-500', purple: 'bg-purple-500',
@@ -10,7 +11,7 @@ const STAGE_BAR_COLORS = {
 export function KanbanHeader({
     pipelines, selectedPipelineId, onSelectPipeline, boardData, searchTerm, onSearchChange,
     filterWindowOpenOnly = false, onToggleFilterWindowOpen, filterUnreadOnly = false, onToggleFilterUnread,
-    filterProduct = 'all', onFilterProductChange, products = [],
+    filterProduct = 'all', onFilterProductChange, products = [], sortBy = 'recent', onSortChange,
     onOpenNewPipeline, onOpenEditPipeline, onDeletePipeline, onOpenNewDeal, onOpenNewStage,
     onOpenProducts, productsCount = 0
 }) {
@@ -290,6 +291,8 @@ export function KanbanHeader({
                                 </div>
                             </div>
                         )}
+
+                        <KanbanSortSelect value={sortBy} onChange={onSortChange} />
 
                         <div className="relative w-full sm:w-56">
                             <FiSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />

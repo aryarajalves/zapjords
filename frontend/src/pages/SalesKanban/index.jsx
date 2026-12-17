@@ -47,6 +47,9 @@ export default function SalesKanban({ onViewChange }) {
         filterUnreadOnly,
         setFilterUnreadOnly,
         filterProduct,
+        sortBy,
+        setSortBy,
+        listQuery,
         setFilterProduct,
         isPipelineModalOpen,
         setIsPipelineModalOpen,
@@ -205,6 +208,8 @@ export default function SalesKanban({ onViewChange }) {
                 onToggleFilterUnread={() => setFilterUnreadOnly(prev => !prev)}
                 filterProduct={filterProduct}
                 onFilterProductChange={setFilterProduct}
+                sortBy={sortBy}
+                onSortChange={setSortBy}
                 products={products}
                 onOpenNewPipeline={openNewPipeline}
                 onOpenEditPipeline={openEditPipeline}
@@ -241,6 +246,7 @@ export default function SalesKanban({ onViewChange }) {
                         <KanbanColumn
                             key={stage.id}
                             stage={stage}
+                            listQuery={listQuery}
                             currentTime={currentTime}
                             onMoveDeal={handleMoveDeal}
                             onMoveStage={handleMoveStage}

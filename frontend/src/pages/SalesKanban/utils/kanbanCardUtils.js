@@ -195,3 +195,20 @@ export function getWindow24hStatus(deal, currentTime) {
 
     return { isOpen: false, timeText: null };
 }
+
+/**
+ * Data exibida no destaque de venda do card.
+ * - Com a data real da compra (webhook da plataforma): "Venda".
+ * - Ganho sem data real (ex.: card criado por etiqueta ou movido à mão): "Entrou no CRM", com a data de criação do card.
+ */
+export function getDealSaleInfo(deal) {
+    if (!deal) return null;
+    if (deal.purchased_at) {
+        return { kind: 'sale', label: 'Venda', date: deal.purchased_at };
+    }
+    if (deal.won_at || deal.status === 'won') {
+        const date = deal.created_at || deal.won_at || deal.stage_entered_at;
+        return date ? { kind: 'crm', label: 'Entrou no CRM', date } : null;
+    }
+    return null;
+}

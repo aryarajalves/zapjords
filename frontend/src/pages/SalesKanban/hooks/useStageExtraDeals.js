@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { apiRequestJson } from '../utils/kanbanApiActions';
+import { apiRequestJson, buildStageDealsPath, KANBAN_PAGE_SIZE } from '../utils/kanbanApiActions';
 
-export function useStageExtraDeals(stage) {
+export function useStageExtraDeals(stage, listQuery = {}) {
+    const search = listQuery?.search || '';
+    const sort = listQuery?.sort || 'recent';
     const [extraDeals, setExtraDeals] = useState([]);
     const [page, setPage] = useState(1);
     const [hasMoreDeals, setHasMoreDeals] = useState(Boolean(stage?.has_more));
@@ -34,7 +36,7 @@ export function useStageExtraDeals(stage) {
                 ...(clientId ? { 'X-Client-ID': String(clientId) } : {})
             };
             const data = await apiRequestJson(
-                `/api/crm/stages/${stage.id}/deals?page=${nextPage}&limit=50`,
+                buildStageDealsPath(stage.id, { page: nextPage, limit: KANBAN_PAGE_SIZE, search, sort }),
                 'GET',
                 headers,
                 undefined,
@@ -49,7 +51,7 @@ export function useStageExtraDeals(stage) {
         } finally {
             setIsLoadingMore(false);
         }
-    }, [stage?.id, stage?.client_id, page, isLoadingMore, hasMoreDeals]);
+    }, [stage?.id, stage?.client_id, page, isLoadingMore, hasMoreDeals, search, sort]);
 
     return {
         displayedDeals,

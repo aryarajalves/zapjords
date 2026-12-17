@@ -99,6 +99,7 @@ class SalesDeal(Base):
     last_interaction_at = Column(DateTime(timezone=True), nullable=True)
     stage_entered_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=True)
     won_at = Column(DateTime(timezone=True), nullable=True)  # Data e hora em que a venda foi concretizada
+    purchased_at = Column(DateTime(timezone=True), nullable=True)  # Data real da compra enviada pela plataforma (webhook)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

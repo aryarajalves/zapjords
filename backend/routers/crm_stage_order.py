@@ -83,7 +83,9 @@ def reorder_stages(
 def get_stage_deals_paginated(
     stage_id: int,
     page: int = Query(1, ge=1),
-    limit: int = Query(50, ge=1, le=100),
+    limit: int = Query(20, ge=1, le=100),
+    search: Optional[str] = Query(None, max_length=100),
+    sort: Optional[str] = Query(None, max_length=20),
     client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_user)
@@ -96,4 +98,6 @@ def get_stage_deals_paginated(
         page=page,
         limit=limit,
         current_user=current_user,
+        search=search,
+        sort=sort,
     )

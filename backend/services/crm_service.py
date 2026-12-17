@@ -593,7 +593,8 @@ def process_webhook_kanban_trigger(
     name: Optional[str] = None,
     email: Optional[str] = None,
     platform: Optional[str] = None,
-    payload_value: Optional[float] = 0.0
+    payload_value: Optional[float] = 0.0,
+    purchased_at: Optional[datetime] = None
 ) -> Optional[SalesDeal]:
     """
     Executa a ação de Kanban de Vendas para um gatilho de webhook configurado.
@@ -674,6 +675,8 @@ def process_webhook_kanban_trigger(
                 deal.lost_reason = lost_reason
         else:
             deal.lost_reason = None
+        if purchased_at:
+            deal.purchased_at = purchased_at
         deal.last_interaction_at = datetime.now(timezone.utc)
         deal.updated_at = datetime.now(timezone.utc)
         db.commit()
@@ -695,6 +698,7 @@ def process_webhook_kanban_trigger(
             value=deal_val,
             status=status,
             lost_reason=lost_reason if status == "lost" else None,
+            purchased_at=purchased_at,
             last_interaction_at=datetime.now(timezone.utc)
         )
         db.add(new_deal)

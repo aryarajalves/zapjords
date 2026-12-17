@@ -267,7 +267,7 @@ describe('SalesKanban Component Tests', () => {
         expect(screen.getByText('Comportamento da Etapa')).toBeInTheDocument();
     });
 
-    it('filtra cards através da barra de pesquisa por nome ou canal', async () => {
+    it('busca no servidor ao digitar na barra de pesquisa', async () => {
         render(<SalesKanban onViewChange={vi.fn()} />);
 
         await waitFor(() => {
@@ -275,11 +275,28 @@ describe('SalesKanban Component Tests', () => {
         });
 
         const searchInput = screen.getByPlaceholderText('Buscar por nome, telefone ou e-mail...');
-        fireEvent.change(searchInput, { target: { value: 'Kiwify' } });
+        fireEvent.change(searchInput, { target: { value: 'Carlos' } });
 
-        // Carlos (canal Kiwify) deve estar visível, Mariana deve sumir
-        expect(screen.getByText('Carlos Oliveira')).toBeInTheDocument();
-        expect(screen.queryByText('Mariana Silva')).not.toBeInTheDocument();
+        await waitFor(() => {
+            const boardCalls = global.fetch.mock.calls.map(call => String(call[0])).filter(u => u.includes('/board'));
+            expect(boardCalls.some(u => u.includes('search=Carlos') && u.includes('stage_limit=20'))).toBe(true);
+        }, { timeout: 2000 });
+    });
+
+    it('envia a ordenação escolhida no dropdown para o servidor', async () => {
+        render(<SalesKanban onViewChange={vi.fn()} />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Carlos Oliveira')).toBeInTheDocument();
+        });
+
+        fireEvent.change(screen.getByTestId('kanban-sort-select'), { target: { value: 'name_asc' } });
+
+        await waitFor(() => {
+            const boardCalls = global.fetch.mock.calls.map(call => String(call[0])).filter(u => u.includes('/board'));
+            expect(boardCalls.some(u => u.includes('sort=name_asc'))).toBe(true);
+        });
+        localStorage.removeItem('kanban_sort_by');
     });
 
     it('exibe o motivo da desistência no card e o campo de motivo no modal de oportunidade', async () => {
