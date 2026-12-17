@@ -28,6 +28,7 @@ from .helpers import (
     phone_suffix,
     remove_keys,
 )
+from .crm_trigger import queue_crm_tag_events
 from .lookup import find_by_suffix
 
 SKIP_SYNC_FLAG = "skip_unified_label_sync"
@@ -174,6 +175,9 @@ def sync_bulk_lead_tag_changes(session: Session, client_id: int, changes) -> Non
     diffs: _Diff = {}
     for phone, old_raw, new_raw in changes or []:
         _register_diff(diffs, client_id, phone, parse_lead_tags(old_raw), parse_lead_tags(new_raw))
+        old_keys = keys_of(parse_lead_tags(old_raw))
+        added_now = [n for n in parse_lead_tags(new_raw) if label_key(n) not in old_keys]
+        queue_crm_tag_events(session, client_id, phone, None, added_now)
     if not diffs:
         return
     previous_flag = session.info.get(SKIP_SYNC_FLAG)

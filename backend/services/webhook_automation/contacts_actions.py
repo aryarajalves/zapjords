@@ -43,13 +43,14 @@ async def generate_platform_and_bussola_invites(mapping, variables: dict, histor
             logger.error(f"❌ [BUSSOLA_INVITE] Falha ao gerar convite Bússola no webhook #{history_id}: {bussola_err}", exc_info=True)
 
 
-def process_crm_kanban(db, client_id: int, mapping, phone: str, variables: dict, integration, history_id: int):
+def process_crm_kanban(db, client_id: int, mapping, phone: str, variables: dict, integration, history_id: int, payload=None):
     """
     Processa a ação de movimentação ou criação no Kanban de Vendas (CRM).
     """
     if getattr(mapping, "kanban_active", False) and phone:
         try:
             from services.crm_service import process_webhook_kanban_trigger
+            from services.crm_modules.crm_purchase_date import extract_purchase_datetime
             process_webhook_kanban_trigger(
                 db=db,
                 client_id=client_id,
@@ -58,7 +59,8 @@ def process_crm_kanban(db, client_id: int, mapping, phone: str, variables: dict,
                 name=variables.get("name"),
                 email=variables.get("email"),
                 platform=integration.platform if integration else "webhook",
-                payload_value=float(variables.get("price") or 0.0)
+                payload_value=float(variables.get("price") or 0.0),
+                purchased_at=extract_purchase_datetime(payload)
             )
         except Exception as crm_err:
             logger.error(f"❌ [CRM_WEBHOOK] Falha ao processar ação do Kanban no webhook #{history_id}: {crm_err}", exc_info=True)

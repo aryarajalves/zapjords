@@ -14,6 +14,7 @@ __all__ = [
     "unify_all_pending_clients",
     "unify_client_labels",
 ]
+from . import crm_trigger  # noqa: E402,F401  (registra o gatilho de etiqueta do CRM)
 from .operations import replace_label_everywhere  # noqa: E402
 from .usage import (  # noqa: E402
     apply_label_in_configs,

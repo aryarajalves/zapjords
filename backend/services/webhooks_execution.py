@@ -316,6 +316,7 @@ async def execute_webhook_resend_logic(
         if getattr(mapping, "kanban_active", False) and phone:
             try:
                 from services.crm_service import process_webhook_kanban_trigger
+                from services.crm_modules.crm_purchase_date import extract_purchase_datetime
                 process_webhook_kanban_trigger(
                     db=db,
                     client_id=integration.client_id,
@@ -324,7 +325,8 @@ async def execute_webhook_resend_logic(
                     name=name,
                     email=parsed_data.get("email"),
                     platform=integration.platform,
-                    payload_value=float(parsed_data.get("price") or 0.0)
+                    payload_value=float(parsed_data.get("price") or 0.0),
+                    purchased_at=extract_purchase_datetime(payload)
                 )
             except Exception as k_err:
                 logger.error(f"RESEND_KANBAN | Erro ao processar Kanban: {k_err}")

@@ -30,7 +30,6 @@ def test_sync_stage_contacts_by_tag_creates_and_moves_deals_to_won_stage(db_sess
         name="Venda",
         order_index=1,
         stage_type="won",
-        contact_tag_trigger="Compra Aprovada",
     )
     db_session.add_all([stage_inicial, stage_venda])
     db_session.commit()
@@ -70,6 +69,10 @@ def test_sync_stage_contacts_by_tag_creates_and_moves_deals_to_won_stage(db_sess
         status="open",
     )
     db_session.add(deal_existente)
+    db_session.commit()
+
+    # Etiqueta configurada na coluna depois que os contatos já a tinham
+    stage_venda.contact_tag_trigger = "Compra Aprovada"
     db_session.commit()
 
     res = sync_stage_contacts_by_tag(db_session, client.id, stage_venda)

@@ -91,7 +91,7 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
         await execute_mapping_mcp_actions(db, client_id, mapping, variables)
 
         # 6. Ação no CRM / Kanban de Vendas
-        process_crm_kanban(db, client_id, mapping, phone, variables, integration, history_id)
+        process_crm_kanban(db, client_id, mapping, phone, variables, integration, history_id, payload=payload)
 
         # 7. Validação de ações ativas (WhatsApp e E-mail Marketing)
         mapping_ab_cfg = getattr(mapping, "ab_test_config", None)
