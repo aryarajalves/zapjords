@@ -138,6 +138,7 @@ export function useChatOperations({
         // Tags individuais
         handleAddTagWithName: tagsOps.handleAddTagWithName,
         handleRemoveTag: tagsOps.handleRemoveTag,
+        handleRemoveLabelFromConvo: tagsOps.handleRemoveLabelFromConvo,
 
         // Status de conversa (pin, urgente, nota, bloco)
         handleTogglePin: convoStatusOps.handleTogglePin,
@@ -163,6 +164,8 @@ export function useChatOperations({
         // Operações em massa de tags
         isBulkTagModalOpen: bulkTagOps.isBulkTagModalOpen,
         setIsBulkTagModalOpen: bulkTagOps.setIsBulkTagModalOpen,
+        bulkTagAddOnly: bulkTagOps.bulkTagAddOnly,
+        setBulkTagAddOnly: bulkTagOps.setBulkTagAddOnly,
         selectedBulkTag: bulkTagOps.selectedBulkTag,
         setSelectedBulkTag: bulkTagOps.setSelectedBulkTag,
         customBulkTag: bulkTagOps.customBulkTag,

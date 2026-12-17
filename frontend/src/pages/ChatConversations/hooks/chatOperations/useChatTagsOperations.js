@@ -79,8 +79,41 @@ export function useChatTagsOperations({ selectedConvo, setSelectedConvo, activeC
         }
     };
 
+    // Remove uma etiqueta de qualquer conversa (lista ou cabeçalho), sem depender da conversa aberta.
+    // Usa o mesmo caminho do etiquetamento em lote; etiquetas de contato e conversa são unificadas no backend.
+    const handleRemoveLabelFromConvo = async (convo, label) => {
+        if (!convo?.id || !label) return false;
+        try {
+            const res = await fetchWithAuth(`${API_URL}/chat/conversations/bulk-tag`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: [convo.id], labels: [], remove_labels: [label], mode: 'add', target: 'chat' })
+            }, activeClient?.id);
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                toast.error(errData.detail || 'Erro ao remover etiqueta.');
+                return false;
+            }
+            const removeLower = String(label).trim().toLowerCase();
+            if (selectedConvo?.id === convo.id) {
+                setSelectedConvo(prev => prev ? {
+                    ...prev,
+                    labels: (prev.labels || []).filter(t => String(t).trim().toLowerCase() !== removeLower)
+                } : prev);
+            }
+            engine.loadConversations(true);
+            engine.loadAvailableLabels();
+            toast.success(`Etiqueta "${label}" removida.`);
+            return true;
+        } catch {
+            toast.error('Erro de conexão ao remover etiqueta.');
+            return false;
+        }
+    };
+
     return {
         handleAddTagWithName,
-        handleRemoveTag
+        handleRemoveTag,
+        handleRemoveLabelFromConvo
     };
 }

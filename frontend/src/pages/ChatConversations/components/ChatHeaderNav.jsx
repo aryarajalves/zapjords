@@ -1,5 +1,6 @@
-import React from 'react';
-import { FiMessageSquare, FiX, FiHome, FiClock, FiLayers, FiUsers, FiGlobe, FiTrello, FiTag } from 'react-icons/fi';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FiMessageSquare, FiX, FiHome, FiClock, FiLayers, FiUsers, FiGlobe, FiTrello, FiTag, FiMoreHorizontal } from 'react-icons/fi';
 
 const NAV_SHORTCUTS = [
     { view: 'webhook_integrations', label: 'Integração Webhook', icon: FiGlobe, roles: ['super_admin', 'admin', 'premium'] },
@@ -14,6 +15,35 @@ export default function ChatHeaderNav({ activeClient, user, onClose, onNavigate,
     const userRole = user?.role || 'user';
     const visibleShortcuts = NAV_SHORTCUTS.filter(s => s.roles.includes(userRole));
     const canManageRules = ['super_admin', 'admin', 'premium'].includes(userRole);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [coords, setCoords] = useState({ bottom: 0, right: 0 });
+    const moreBtnRef = useRef(null);
+
+    useEffect(() => {
+        if (!menuOpen) return undefined;
+        const onKey = (e) => {
+            if (e.key === 'Escape') setMenuOpen(false);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [menuOpen]);
+
+    const toggleMenu = () => {
+        if (!menuOpen && moreBtnRef.current) {
+            const rect = moreBtnRef.current.getBoundingClientRect();
+            setCoords({ bottom: rect.bottom, right: rect.right });
+        }
+        setMenuOpen((prev) => !prev);
+    };
+
+    const handleShortcutClick = (s) => {
+        setMenuOpen(false);
+        if (s.view === 'bulk_sender' && onClose) {
+            onClose();
+        } else if (onNavigate) {
+            onNavigate(s.view);
+        }
+    };
 
     return (
         <div
@@ -42,29 +72,57 @@ export default function ChatHeaderNav({ activeClient, user, onClose, onNavigate,
                         <span className="hidden sm:inline">Regras</span>
                     </button>
                 )}
-                <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar scrollbar-none py-0.5" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-                    {visibleShortcuts.map(s => {
-                        const Icon = s.icon;
-                        return (
-                            <button
-                                key={s.view}
-                                type="button"
-                                onClick={() => {
-                                    if (s.view === 'bulk_sender' && onClose) {
-                                        onClose();
-                                    } else if (onNavigate) {
-                                        onNavigate(s.view);
-                                    }
-                                }}
-                                title={s.label}
-                                className="hidden sm:flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 bg-gray-100 dark:bg-white/5 hover:bg-blue-500/10 text-gray-600 dark:text-gray-300 hover:text-blue-500 rounded-xl transition-colors duration-150 text-xs font-semibold cursor-pointer shrink-0 select-none"
-                            >
-                                <Icon size={14} />
-                                <span className="hidden md:inline">{s.label}</span>
-                            </button>
-                        );
-                    })}
-                </div>
+                {visibleShortcuts.length > 0 && (
+                    <>
+                        <button
+                            ref={moreBtnRef}
+                            type="button"
+                            data-testid="chat-header-more-options-btn"
+                            onClick={toggleMenu}
+                            title="Mais opções"
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border rounded-xl transition-colors duration-150 text-xs font-semibold cursor-pointer shrink-0 select-none ${menuOpen ? 'bg-blue-500/10 text-blue-500 border-blue-500/30' : 'bg-gray-100 dark:bg-white/5 hover:bg-blue-500/10 text-gray-600 dark:text-gray-300 hover:text-blue-500 border-transparent'}`}
+                        >
+                            <FiMoreHorizontal size={14} />
+                            <span className="hidden sm:inline">Mais opções</span>
+                        </button>
+
+                        {menuOpen && createPortal(
+                            <>
+                                <div className="fixed inset-0 z-[99999]" onClick={() => setMenuOpen(false)} />
+                                <div
+                                    role="menu"
+                                    data-testid="chat-header-more-options-menu"
+                                    className="fixed bg-white dark:bg-[#0f172a] border border-gray-100 dark:border-white/5 rounded-xl shadow-2xl z-[100000] p-1.5"
+                                    style={{
+                                        right: Math.max(8, window.innerWidth - coords.right),
+                                        top: coords.bottom + 6,
+                                        minWidth: 210,
+                                        maxWidth: 'calc(100vw - 16px)',
+                                    }}
+                                >
+                                    {visibleShortcuts.map((s) => {
+                                        const Icon = s.icon;
+                                        return (
+                                            <button
+                                                key={s.view}
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => handleShortcutClick(s)}
+                                                className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg cursor-pointer flex items-center gap-2.5 text-left text-gray-700 dark:text-gray-200 hover:bg-blue-500/10 hover:text-blue-500 transition-colors"
+                                            >
+                                                <Icon size={14} />
+                                                {s.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </>,
+                            document.body
+                        )}
+                    </>
+                )}
                 {onClose && (
                     <button
                         type="button"

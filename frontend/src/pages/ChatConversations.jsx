@@ -255,6 +255,8 @@ export default function ChatConversations({ onClose, onNavigate }) {
                                 excludedConvoIds={excludedConvoIds}
                                 setExcludedConvoIds={setExcludedConvoIds}
                                 setIsBulkTagModalOpen={chatOps.setIsBulkTagModalOpen}
+                                onRemoveLabel={chatOps.handleRemoveLabelFromConvo}
+                                setBulkTagAddOnly={chatOps.setBulkTagAddOnly}
                                 setIsBulkPipelineModalOpen={setIsBulkPipelineModalOpen}
                                 setIsBulkTemplateModalOpen={setIsBulkTemplateModalOpen}
                                 handleBulkUnblock={chatOps.handleBulkUnblock}

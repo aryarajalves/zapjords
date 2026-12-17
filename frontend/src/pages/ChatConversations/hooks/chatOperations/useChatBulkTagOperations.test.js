@@ -136,4 +136,34 @@ describe('useChatBulkTagOperations Unit Tests', () => {
 
         expect(fetchWithAuthSpy).not.toHaveBeenCalled();
     });
+
+    it('no modo "só adicionar" (popup de etiquetas) envia mode add e mantém as etiquetas atuais', async () => {
+        const fetchWithAuthSpy = vi.spyOn(AuthContext, 'fetchWithAuth').mockResolvedValue({
+            ok: true,
+            json: async () => ({ updated_count: 1 })
+        });
+        const { result } = renderHook(() => useChatBulkTagOperations({
+            engine: mockEngine,
+            selectedConvo: mockSelectedConvo,
+            setSelectedConvo,
+            activeClient,
+            selectAllPages: false,
+            setSelectAllPages: vi.fn(),
+            excludedConvoIds: [],
+            setExcludedConvoIds: vi.fn()
+        }));
+
+        act(() => result.current.setBulkTagAddOnly(true));
+        await act(async () => {
+            await result.current.handleBulkTagConversations(['nova-tag'], 'chat', { initialTags: [] });
+        });
+
+        const body = JSON.parse(fetchWithAuthSpy.mock.calls[0][1].body);
+        expect(body.mode).toBe('add');
+        expect(body.labels).toEqual(['nova-tag']);
+        expect(body.remove_labels).toEqual([]);
+        const updater = setSelectedConvo.mock.calls[0][0];
+        expect(updater(mockSelectedConvo).labels).toEqual(['antiga-tag', 'outra-tag', 'nova-tag']);
+        expect(result.current.bulkTagAddOnly).toBe(false);
+    });
 });

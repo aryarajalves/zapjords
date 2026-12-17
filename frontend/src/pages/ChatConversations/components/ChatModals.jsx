@@ -296,6 +296,7 @@ export default function ChatModals({
                 isOpen={chatOps.isBulkTagModalOpen}
                 onClose={() => {
                     chatOps.setIsBulkTagModalOpen(false);
+                    if (chatOps.setBulkTagAddOnly) chatOps.setBulkTagAddOnly(false);
                     chatOps.setSelectedBulkTag('');
                     chatOps.setCustomBulkTag('');
                 }}
@@ -308,8 +309,8 @@ export default function ChatModals({
                 setSelectedBulkTag={chatOps.setSelectedBulkTag}
                 customBulkTag={chatOps.customBulkTag}
                 setCustomBulkTag={chatOps.setCustomBulkTag}
-                initialChatLabels={initialChatLabels}
-                initialContactLabels={initialContactLabels}
+                initialChatLabels={chatOps.bulkTagAddOnly ? [] : initialChatLabels}
+                initialContactLabels={chatOps.bulkTagAddOnly ? [] : initialContactLabels}
                 onApply={(tag, target, options) => chatOps.handleBulkTagConversations(tag, target, options)}
                 isApplying={chatOps.isApplyingBulkTag}
                 selectedCount={effectiveSelectedCount}

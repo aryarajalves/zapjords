@@ -26,6 +26,8 @@ export default function ActiveChatHeader({
     handleTogglePin,
     handleToggleUrgent,
     handleUnblockContact,
+    onRemoveLabel,
+    onAddLabel,
     setShowFunnelModal,
     exportConversationToDoc,
     activeClientId,
@@ -127,6 +129,8 @@ export default function ActiveChatHeader({
                         contactName={selectedConvo.contact_name || selectedConvo.phone}
                         variant="header"
                         className="mt-1.5"
+                        onRemoveLabel={onRemoveLabel}
+                        onAddLabel={onAddLabel}
                     />
                 </div>
             </div>

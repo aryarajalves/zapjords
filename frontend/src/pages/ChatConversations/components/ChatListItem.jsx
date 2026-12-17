@@ -13,6 +13,8 @@ export default function ChatListItem({
     onDelete,
     onArchive,
     onTag,
+    onRemoveLabel,
+    onAddLabel,
     getLabelColor,
     formatTime
 }) {
@@ -90,6 +92,8 @@ export default function ChatListItem({
                         getLabelColor={getLabelColor}
                         contactName={convo.contact_name || convo.phone}
                         variant="card"
+                        onRemoveLabel={onRemoveLabel ? (label) => onRemoveLabel(convo, label) : undefined}
+                        onAddLabel={onAddLabel ? () => onAddLabel(convo) : undefined}
                     />
                 </div>
                 {convo.unread_count > 0 && <span className="bg-emerald-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full shrink-0">{convo.unread_count}</span>}

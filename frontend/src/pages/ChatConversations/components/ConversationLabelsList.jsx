@@ -7,7 +7,9 @@ export default function ConversationLabelsList({
     getLabelColor,
     contactName = '',
     variant = 'card', // 'card' | 'header'
-    className = ''
+    className = '',
+    onRemoveLabel, // (label) => Promise — habilita o X de remoção no popup
+    onAddLabel // () => void — abre o seletor de etiquetas (com pastas)
 }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -32,12 +34,21 @@ export default function ConversationLabelsList({
     };
 
     const isHeader = variant === 'header';
+    // Com ações de edição, clicar em qualquer etiqueta abre o popup (mesmo com até 3 etiquetas)
+    const isEditable = typeof onRemoveLabel === 'function' || typeof onAddLabel === 'function';
+
+    const handleAddLabel = () => {
+        setIsModalOpen(false);
+        if (typeof onAddLabel === 'function') onAddLabel();
+    };
 
     return (
         <>
             <div
                 data-testid={isHeader ? 'chat-header-labels' : 'conversation-labels-list'}
-                className={`flex flex-wrap items-center gap-1 ${className}`}
+                className={`flex flex-wrap items-center gap-1 ${isEditable ? 'cursor-pointer' : ''} ${className}`}
+                onClick={isEditable ? handleOpenModal : undefined}
+                title={isEditable ? 'Ver e editar etiquetas' : undefined}
             >
                 {visibleLabels.map((label, idx) => {
                     const color = resolveColor(label);
@@ -96,6 +107,8 @@ export default function ConversationLabelsList({
                 contactName={contactName}
                 labels={labels}
                 getLabelColor={getLabelColor}
+                onRemoveLabel={onRemoveLabel}
+                onAddLabel={typeof onAddLabel === 'function' ? handleAddLabel : undefined}
             />
         </>
     );

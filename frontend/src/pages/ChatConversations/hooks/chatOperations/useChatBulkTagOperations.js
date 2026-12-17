@@ -29,6 +29,8 @@ export function useChatBulkTagOperations({
     const [selectedBulkTag, setSelectedBulkTag] = useState('');
     const [customBulkTag, setCustomBulkTag] = useState('');
     const [isApplyingBulkTag, setIsApplyingBulkTag] = useState(false);
+    // Aberto pelo "+ Adicionar etiqueta" do popup: começa sem etiquetas marcadas e só adiciona (não substitui)
+    const [bulkTagAddOnly, setBulkTagAddOnly] = useState(false);
 
     const getBulkPayloadExtra = () => {
         const inc = selectedLabelFilter?.include_labels || (selectedLabelFilter?.items?.filter(i => i.mode === 'has').map(i => i.name)) || [];
@@ -93,7 +95,7 @@ export function useChatBulkTagOperations({
             ...getBulkPayloadExtra(),
             labels,
             remove_labels: removedLabels,
-            mode: 'sync',
+            mode: bulkTagAddOnly ? 'add' : 'sync',
             target
         };
 
@@ -130,6 +132,7 @@ export function useChatBulkTagOperations({
                 }
                 toast.success(successMsg, { id: toastId });
                 setIsBulkTagModalOpen(false);
+                setBulkTagAddOnly(false);
                 setSelectedBulkTag('');
                 setCustomBulkTag('');
 
@@ -144,7 +147,9 @@ export function useChatBulkTagOperations({
                                 if (!prev) return prev;
                                 return {
                                     ...prev,
-                                    labels: [...labels]
+                                    labels: bulkTagAddOnly
+                                        ? [...(prev.labels || []), ...labels.filter(l => !(prev.labels || []).some(x => String(x).toLowerCase() === l.toLowerCase()))]
+                                        : [...labels]
                                 };
                             });
                         }
@@ -178,6 +183,8 @@ export function useChatBulkTagOperations({
         customBulkTag,
         setCustomBulkTag,
         isApplyingBulkTag,
+        bulkTagAddOnly,
+        setBulkTagAddOnly,
         handleBulkTagConversations,
         getBulkPayloadExtra
     };

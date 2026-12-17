@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ConversationLabelsList from './ConversationLabelsList';
 
 describe('ConversationLabelsList Unit Tests', () => {
@@ -127,5 +127,70 @@ describe('ConversationLabelsList Unit Tests', () => {
 
         expect(parentOnClick).not.toHaveBeenCalled();
         expect(screen.getByTestId('conversation-labels-modal')).toBeDefined();
+    });
+
+    it('com ações de edição, abre o popup ao clicar nas etiquetas mesmo com até 3', () => {
+        render(
+            <ConversationLabelsList
+                labels={['tag1']}
+                getLabelColor={mockGetColor}
+                contactName="Aryaraj"
+                onRemoveLabel={vi.fn()}
+                onAddLabel={vi.fn()}
+            />
+        );
+        fireEvent.click(screen.getByTestId('conversation-labels-list'));
+        expect(screen.getByTestId('conversation-labels-modal')).toBeDefined();
+    });
+
+    it('remove etiqueta só após confirmar no popup', async () => {
+        const onRemoveLabel = vi.fn().mockResolvedValue(true);
+        render(
+            <ConversationLabelsList
+                labels={['tag1', 'tag2']}
+                getLabelColor={mockGetColor}
+                contactName="Aryaraj"
+                onRemoveLabel={onRemoveLabel}
+            />
+        );
+        fireEvent.click(screen.getByTestId('conversation-labels-list'));
+        fireEvent.click(screen.getAllByTestId('btn-remove-label')[1]);
+
+        const confirm = screen.getByTestId('remove-label-confirm-modal');
+        expect(confirm.textContent).toContain('tag2');
+        expect(confirm.textContent).toContain('Aryaraj');
+        expect(onRemoveLabel).not.toHaveBeenCalled();
+
+        // Cancelar não remove
+        fireEvent.click(screen.getByText('Cancelar'));
+        expect(screen.queryByTestId('remove-label-confirm-modal')).toBeNull();
+        expect(onRemoveLabel).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getAllByTestId('btn-remove-label')[1]);
+        fireEvent.click(screen.getByTestId('btn-confirm-remove-label'));
+        await waitFor(() => expect(onRemoveLabel).toHaveBeenCalledWith('tag2'));
+        await waitFor(() => expect(screen.queryByTestId('remove-label-confirm-modal')).toBeNull());
+    });
+
+    it('botão Adicionar etiqueta fecha o popup e chama onAddLabel', () => {
+        const onAddLabel = vi.fn();
+        render(
+            <ConversationLabelsList
+                labels={['tag1']}
+                getLabelColor={mockGetColor}
+                onAddLabel={onAddLabel}
+            />
+        );
+        fireEvent.click(screen.getByTestId('conversation-labels-list'));
+        fireEvent.click(screen.getByTestId('btn-add-label'));
+        expect(onAddLabel).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('conversation-labels-modal')).toBeNull();
+    });
+
+    it('sem ações de edição, não mostra X nem botão de adicionar', () => {
+        render(<ConversationLabelsList labels={['a', 'b', 'c', 'd']} getLabelColor={mockGetColor} />);
+        fireEvent.click(screen.getByTestId('btn-show-more-labels'));
+        expect(screen.queryByTestId('btn-remove-label')).toBeNull();
+        expect(screen.queryByTestId('btn-add-label')).toBeNull();
     });
 });

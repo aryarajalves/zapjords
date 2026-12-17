@@ -58,6 +58,8 @@ export default function ChatListSidebar({
     excludedConvoIds = [],
     setExcludedConvoIds,
     setIsBulkTagModalOpen,
+    onRemoveLabel,
+    setBulkTagAddOnly,
     setIsBulkPipelineModalOpen,
     setIsBulkTemplateModalOpen,
     handleBulkUnblock,
@@ -209,6 +211,12 @@ export default function ChatListSidebar({
                             onArchive={(id, willArchive) => engine.handleToggleArchive(id, willArchive)}
                             onTag={(c) => {
                                 engine.setSelectedConvoIds([c.id]);
+                                setIsBulkTagModalOpen(true);
+                            }}
+                            onRemoveLabel={onRemoveLabel}
+                            onAddLabel={(c) => {
+                                engine.setSelectedConvoIds([c.id]);
+                                if (setBulkTagAddOnly) setBulkTagAddOnly(true);
                                 setIsBulkTagModalOpen(true);
                             }}
                             getLabelColor={engine.getLabelColor}
