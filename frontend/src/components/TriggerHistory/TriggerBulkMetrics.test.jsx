@@ -70,7 +70,7 @@ describe('TriggerBulkMetrics - Botão Restam', () => {
         expect(handleViewContacts).toHaveBeenCalledWith(trigger, 'remaining');
     });
 
-    it('mantém os ícones em linha horizontal única (flex-nowrap) e exibe o botão separado de retentativa', () => {
+    it('quebra os ícones em linhas quando falta espaço (flex-wrap) e exibe o botão separado de retentativa', () => {
         const handleViewContacts = vi.fn();
         const trigger = {
             id: 103,
@@ -95,8 +95,8 @@ describe('TriggerBulkMetrics - Botão Restam', () => {
         );
 
         const wrapper = container.firstChild;
-        expect(wrapper.className).toContain('flex-nowrap');
-        expect(wrapper.className).not.toContain('flex-wrap');
+        expect(wrapper.className).toContain('flex-wrap');
+        expect(wrapper.className).not.toContain('flex-nowrap');
         expect(wrapper.className).not.toContain('overflow-x-auto');
 
         const retryingBtn = screen.getByTestId('metric-retrying-btn');
