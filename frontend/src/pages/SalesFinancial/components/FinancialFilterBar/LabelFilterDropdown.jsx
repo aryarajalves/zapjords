@@ -54,7 +54,7 @@ export default function LabelFilterDropdown({
                       <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${checked ? 'bg-blue-500 border-blue-500' : 'border-gray-300 dark:border-gray-600'}`}>
                         {checked && <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
                       </span>
-                      <span className="truncate">{lbl}</span>
+                      <span className="truncate" title={lbl}>{lbl}</span>
                     </button>
                   );
                 })

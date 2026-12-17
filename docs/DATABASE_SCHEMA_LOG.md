@@ -38,6 +38,8 @@ Este arquivo registra a estrutura atual do banco de dados e todas as alteraçõe
 - **`task_board_tools`**: Ferramentas cadastradas pelo cliente para categorizar tarefas no Quadro de Tarefas.
 - **`chat_auto_tag_rules`**: Regras automáticas de etiquetagem (conversa/contato) e atribuição de atendente por mensagem recebida no Chat.
 - **`label_unification_backups`**: Cópia do valor anterior das etiquetas (contato/conversa/cadastro) alteradas pela junção automática no cadastro único de etiquetas.
+- **`label_folders`**: Pastas para organizar etiquetas (um nível só), por cliente.
+- **`label_folder_items`**: Etiqueta (`chat_labels`) dentro de uma pasta; uma etiqueta pode estar em várias pastas.
 - **`email_funnel_executions`**: Histórico e execução passo a passo dos leads nos funis de e-mail.
 - **`system_health_audits`**: Histórico de auditorias de plataforma (profiler SQL, saúde de integrações, varredura dinâmica de telas/botões e problemas detectados).
 
@@ -441,4 +443,41 @@ docker exec zapvoice_app python /app/scripts/database/add_bussola_invite_limits_
 **Como aplicar em produção:** automático no startup (`auto_migrate` + junção em background). Manual, se preciso:
 ```bash
 docker exec zapvoice_app python /app/scripts/database/add_label_unification_backups_table.py --unificar
+```
+
+---
+
+## 📋 Migração: Pastas de Etiquetas (2026-12-16)
+
+**Tabelas novas:** `label_folders` e `label_folder_items` (muitos-para-muitos com `chat_labels`).
+
+**Script:** `backend/scripts/database/add_label_folders_tables.py`
+
+`label_folders`
+
+| Coluna | Tipo | Default | Descrição |
+|--------|------|---------|-----------|
+| `id` | `SERIAL` | — | Chave primária |
+| `client_id` | `INTEGER` (FK `clients.id`, `ON DELETE CASCADE`) | — | Cliente/conta dono da pasta |
+| `name` | `VARCHAR(60)` | — | Nome da pasta (único por cliente, sem diferenciar maiúsculas) |
+| `position` | `INTEGER` | `0` | Ordem de exibição |
+| `created_at` | `TIMESTAMPTZ` | `now()` | Criação |
+
+`label_folder_items`
+
+| Coluna | Tipo | Default | Descrição |
+|--------|------|---------|-----------|
+| `id` | `SERIAL` | — | Chave primária |
+| `client_id` | `INTEGER` (FK `clients.id`, `ON DELETE CASCADE`) | — | Cliente/conta |
+| `folder_id` | `INTEGER` (FK `label_folders.id`, `ON DELETE CASCADE`) | — | Pasta |
+| `label_id` | `INTEGER` (FK `chat_labels.id`, `ON DELETE CASCADE`) | — | Etiqueta |
+| `created_at` | `TIMESTAMPTZ` | `now()` | Criação |
+
+**Índices:** `ix_label_folders_client_position (client_id, position)`, `ix_label_folder_items_client_label (client_id, label_id)`, `uq_label_folder_items_folder_label (folder_id, label_id)` único.
+
+**Dados:** nenhuma linha existente é alterada; as etiquetas começam todas em "Sem pasta".
+
+**Como aplicar em produção:** automático no startup (`auto_migrate` → `create_all`). Manual, se preciso:
+```bash
+docker exec zapvoice_app python /app/scripts/database/add_label_folders_tables.py
 ```

@@ -68,7 +68,7 @@ export default function SearchableLabelSelect({
                                 className="w-3 h-3 rounded-full shrink-0 shadow-sm"
                                 style={{ backgroundColor: activeObj.color || '#3B82F6' }}
                             />
-                            <span className="truncate">{activeObj.name}</span>
+                            <span className="truncate" title={activeObj.name}>{activeObj.name}</span>
                             <span className="text-[11px] text-gray-400 font-normal shrink-0">
                                 ({activeObj.contact_count ?? activeObj.usage_count ?? 0} {(activeObj.contact_count ?? activeObj.usage_count) === 1 ? 'contato' : 'contatos'})
                             </span>
@@ -143,7 +143,7 @@ export default function SearchableLabelSelect({
                                                 className="w-2.5 h-2.5 rounded-full shrink-0"
                                                 style={{ backgroundColor: lbl.color || '#3B82F6' }}
                                             />
-                                            <span className="truncate">{lbl.name}</span>
+                                            <span className="truncate" title={lbl.name}>{lbl.name}</span>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0 ml-2">
                                             <span className="text-[10px] text-gray-400 font-normal">

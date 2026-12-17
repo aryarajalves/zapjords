@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { FiX, FiTag, FiLoader, FiChevronDown, FiPlus, FiCheck, FiSearch } from 'react-icons/fi';
+
 import useScrollLock from '../../../hooks/useScrollLock';
+import useLabelFolderGroups from '../../../hooks/useLabelFolderGroups';
+import { groupNamesByFolder, allSelected, toggleFolderSelection } from '../../../utils/labelFolders';
+import { FolderGroupHeader, folderActionClass, useCollapsedGroups } from '../../../components/LabelFolderGroups';
 
 export default function BulkTagModal({
   isOpen,
@@ -19,6 +23,8 @@ export default function BulkTagModal({
   
   const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
+  const folders = useLabelFolderGroups(undefined, isOpen);
+  const { isCollapsed, toggle: toggleGroup } = useCollapsedGroups();
 
   useScrollLock(isOpen);
 
@@ -78,6 +84,29 @@ export default function BulkTagModal({
   const filteredAvailableTags = availableTags.filter(t =>
     t.toLowerCase().includes(tagSearch.toLowerCase())
   );
+
+  const { groups: folderGroups, rest: tagsWithoutFolder } = groupNamesByFolder(filteredAvailableTags, folders);
+
+  const renderTag = (tag, keyPrefix) => {
+    const isSelected = selectedTags.includes(tag);
+    return (
+      <button
+        key={`${keyPrefix}-${tag}`}
+        type="button"
+        onClick={() => handleToggleTag(tag)}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+          isSelected
+            ? actionType === 'add'
+              ? 'bg-purple-600 text-white shadow-sm'
+              : 'bg-rose-600 text-white shadow-sm'
+            : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60'
+        }`}
+      >
+        <span className="truncate" title={tag}>{tag}</span>
+        {isSelected && <FiCheck size={14} />}
+      </button>
+    );
+  };
 
   const exactMatchExists = availableTags.some(
     t => t.toLowerCase() === tagSearch.trim().toLowerCase()
@@ -210,26 +239,39 @@ export default function BulkTagModal({
 
                       {/* Lista de Etiquetas Cadastradas */}
                       {filteredAvailableTags.length > 0 ? (
-                        filteredAvailableTags.map(tag => {
-                          const isSelected = selectedTags.includes(tag);
-                          return (
-                            <button
-                              key={tag}
-                              type="button"
-                              onClick={() => handleToggleTag(tag)}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all ${
-                                isSelected
-                                  ? actionType === 'add'
-                                    ? 'bg-purple-600 text-white shadow-sm'
-                                    : 'bg-rose-600 text-white shadow-sm'
-                                  : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60'
-                              }`}
-                            >
-                              <span className="truncate">{tag}</span>
-                              {isSelected && <FiCheck size={14} />}
-                            </button>
-                          );
-                        })
+                        <>
+                          {folderGroups.map(group => (
+                            <div key={`folder-${group.id}`} data-testid={`leads-bulk-tag-folder-${group.id}`}>
+                              <FolderGroupHeader
+                                name={group.name}
+                                count={group.items.length}
+                                collapsed={isCollapsed(group.id)}
+                                onToggle={() => toggleGroup(group.id)}
+                                actions={(
+                                  <button
+                                    type="button"
+                                    title="Marcar todas as etiquetas desta pasta"
+                                    onClick={() => setSelectedTags(prev => toggleFolderSelection(group.items, prev))}
+                                    className={folderActionClass(allSelected(group.items, selectedTags), actionType === 'add' ? 'purple' : 'rose')}
+                                  >
+                                    {allSelected(group.items, selectedTags) ? '✓ Pasta' : '+ Pasta'}
+                                  </button>
+                                )}
+                              />
+                              {!isCollapsed(group.id) && group.items.map(tag => renderTag(tag, `f${group.id}`))}
+                            </div>
+                          ))}
+                          {folderGroups.length > 0 && tagsWithoutFolder.length > 0 && (
+                            <FolderGroupHeader
+                              name="Sem pasta"
+                              isNoFolder
+                              count={tagsWithoutFolder.length}
+                              collapsed={isCollapsed('none')}
+                              onToggle={() => toggleGroup('none')}
+                            />
+                          )}
+                          {!isCollapsed('none') && tagsWithoutFolder.map(tag => renderTag(tag, 'none'))}
+                        </>
                       ) : (
                         (!tagSearch.trim() || (actionType === 'remove' && tagSearch.trim())) && (
                           <p className="text-center text-xs text-gray-400 py-4 font-medium">

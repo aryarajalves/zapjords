@@ -158,6 +158,7 @@ const ChatwootLabelNode = ({ id, data }) => {
                                     {filteredAddLabels.map(l => (
                                         <div
                                             key={l.id}
+                                            title={l.title}
                                             className="p-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer truncate"
                                             onClick={() => {
                                                 toggleAddLabel(l.title);
@@ -231,6 +232,7 @@ const ChatwootLabelNode = ({ id, data }) => {
                                     {filteredRemoveLabels.map(l => (
                                         <div
                                             key={l.id}
+                                            title={l.title}
                                             className="p-2 text-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer truncate"
                                             onClick={() => {
                                                 toggleRemoveLabel(l.title);

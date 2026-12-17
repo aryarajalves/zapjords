@@ -137,7 +137,7 @@ export default function ActiveFiltersBadges({
       )}
 
       {selectedTags && selectedTags.map(tag => (
-        <span key={tag} className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full text-xs font-semibold bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-700/50">
+        <span key={tag} title={tag} className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full text-xs font-semibold bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-700/50">
           <FiTag size={11} />
           {tag}
           <button
@@ -172,7 +172,7 @@ export default function ActiveFiltersBadges({
 
       {/* Badges de etiquetas excluídas */}
       {excludedTags && excludedTags.map(tag => (
-        <span key={`ex-${tag}`} className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full text-xs font-semibold bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-700/50">
+        <span key={`ex-${tag}`} title={tag} className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full text-xs font-semibold bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-700/50">
           <FiTag size={11} />
           <span className="line-through">{tag}</span>
           <button

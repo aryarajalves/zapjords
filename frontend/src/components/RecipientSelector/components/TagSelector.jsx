@@ -2,6 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import { VAR_OPTIONS } from '../utils';
 import { FiSearch, FiTag, FiChevronDown, FiX, FiMaximize2, FiMinimize2, FiCheck, FiSlash } from 'react-icons/fi';
 
+import useLabelFolderGroups from '../../../hooks/useLabelFolderGroups';
+import { groupNamesByFolder, allSelected, toggleFolderSelection } from '../../../utils/labelFolders';
+import { FolderGroupHeader, folderActionClass, useCollapsedGroups } from '../../LabelFolderGroups';
+
 const TagSelector = ({
     selectedTags = [],
     setSelectedTags,
@@ -24,6 +28,8 @@ const TagSelector = ({
     const [expandedVars, setExpandedVars] = useState({});
     const tagDropdownRef = useRef(null);
     const tagSearchRef = useRef(null);
+    const folders = useLabelFolderGroups(undefined, tagDropdownOpen);
+    const { isCollapsed, toggle: toggleGroup } = useCollapsedGroups();
 
     useEffect(() => {
         function handleTagClickOutside(e) {
@@ -55,6 +61,45 @@ const TagSelector = ({
             prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
         );
         setSelectedTags(prev => prev.filter(t => t !== tag));
+    };
+
+    // Marca (ou desmarca, se já estavam todas) a pasta inteira
+    const handleToggleFolder = (items) => {
+        setSelectedTags(prev => toggleFolderSelection(items, prev));
+        if (setExcludedTags) {
+            const lower = new Set(items.map(t => t.toLowerCase()));
+            setExcludedTags(prev => prev.filter(t => !lower.has(t.toLowerCase())));
+        }
+    };
+
+    const filteredTags = (availableTags || []).filter(tag => !tagSearch || tag.toLowerCase().includes(tagSearch.toLowerCase()));
+    const { groups: folderGroups, rest: tagsWithoutFolder } = groupNamesByFolder(filteredTags, folders);
+
+    const renderTag = (tag, keyPrefix) => {
+        const isSelected = selectedTags.includes(tag);
+        return (
+            <div
+                key={`${keyPrefix}-${tag}`}
+                className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer
+                    ${isSelected
+                        ? 'bg-emerald-500/10 text-emerald-400'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                onClick={() => handleToggleTag(tag)}
+                title={tag}
+            >
+                <div
+                    className={`flex-shrink-0 w-6 h-6 flex items-center justify-center rounded-lg border transition-all ${
+                        isSelected
+                            ? 'bg-emerald-500 border-emerald-500 text-black'
+                            : 'border-white/10 bg-black/20 text-transparent hover:border-emerald-500/50'
+                    }`}
+                >
+                    <FiCheck size={12} />
+                </div>
+                <span className="flex-1 text-left truncate" title={tag}>{tag}</span>
+            </div>
+        );
     };
 
     return (
@@ -126,35 +171,38 @@ const TagSelector = ({
 
                                 {/* Lista de etiquetas filtradas */}
                                 <div className="max-h-60 overflow-y-auto p-2 space-y-0.5 premium-scrollbar">
-                                    {availableTags
-                                        ?.filter(tag => !tagSearch || tag.toLowerCase().includes(tagSearch.toLowerCase()))
-                                        .map(tag => {
-                                            const isSelected = selectedTags.includes(tag);
-                                            return (
-                                                <div
-                                                    key={tag}
-                                                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer
-                                                        ${isSelected
-                                                            ? 'bg-emerald-500/10 text-emerald-400'
-                                                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                                                        }`}
-                                                    onClick={() => handleToggleTag(tag)}
-                                                    title={tag}
-                                                >
-                                                    <div
-                                                        className={`flex-shrink-0 w-6 h-6 flex items-center justify-center rounded-lg border transition-all ${
-                                                            isSelected
-                                                                ? 'bg-emerald-500 border-emerald-500 text-black'
-                                                                : 'border-white/10 bg-black/20 text-transparent hover:border-emerald-500/50'
-                                                        }`}
+                                    {folderGroups.map(group => (
+                                        <div key={`folder-${group.id}`} data-testid={`tag-selector-folder-${group.id}`}>
+                                            <FolderGroupHeader
+                                                name={group.name}
+                                                count={group.items.length}
+                                                collapsed={isCollapsed(group.id)}
+                                                onToggle={() => toggleGroup(group.id)}
+                                                actions={(
+                                                    <button
+                                                        type="button"
+                                                        title="Marcar todas as etiquetas desta pasta"
+                                                        onClick={() => handleToggleFolder(group.items)}
+                                                        className={folderActionClass(allSelected(group.items, selectedTags), 'blue')}
                                                     >
-                                                        <FiCheck size={12} />
-                                                    </div>
-                                                    <span className="flex-1 text-left truncate">{tag}</span>
-                                                </div>
-                                            );
-                                        })
-                                    }
+                                                        {allSelected(group.items, selectedTags) ? '✓ Pasta' : '+ Pasta'}
+                                                    </button>
+                                                )}
+                                            />
+                                            {!isCollapsed(group.id) && group.items.map(tag => renderTag(tag, `f${group.id}`))}
+                                        </div>
+                                    ))}
+
+                                    {folderGroups.length > 0 && tagsWithoutFolder.length > 0 && (
+                                        <FolderGroupHeader
+                                            name="Sem pasta"
+                                            isNoFolder
+                                            count={tagsWithoutFolder.length}
+                                            collapsed={isCollapsed('none')}
+                                            onToggle={() => toggleGroup('none')}
+                                        />
+                                    )}
+                                    {!isCollapsed('none') && tagsWithoutFolder.map(tag => renderTag(tag, 'none'))}
 
                                     {/* Sem resultados */}
                                     {availableTags?.filter(tag =>

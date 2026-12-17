@@ -1,10 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { FiTag, FiSearch } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../config';
-import { LabelForm, LabelCard, LabelsPagination, DeleteLabelModal, TransferLabelModal, LabelUsageModal } from './labels';
+import {
+    LabelForm, LabelCard, LabelRow, LabelsPagination, DeleteLabelModal, TransferLabelModal, LabelUsageModal,
+    LabelFolderBar, LabelsToolbar, FolderFormModal, DeleteFolderModal, useLabelFolders,
+    filterAndSortLabels, foldersByLabel, isUnused, ALL_FOLDERS, NO_FOLDER,
+} from './labels';
 
 const ITEMS_PER_PAGE = 20;
+const VIEW_STORAGE_KEY = 'labels_view_mode';
 
 const LabelsTab = ({ user, activeClient }) => {
     const [labels, setLabels] = useState([]);
@@ -27,6 +32,14 @@ const LabelsTab = ({ user, activeClient }) => {
     const [labelToTransfer, setLabelToTransfer] = useState(null);
     const [isTransferring, setIsTransferring] = useState(false);
 
+    // Pastas, visualização, filtro "Sem uso" e ordenação
+    const [folderFilter, setFolderFilter] = useState(ALL_FOLDERS);
+    const [view, setView] = useState(() => localStorage.getItem(VIEW_STORAGE_KEY) || 'cards');
+    const [onlyUnused, setOnlyUnused] = useState(false);
+    const [sort, setSort] = useState('name');
+    const [folderModal, setFolderModal] = useState({ open: false, folder: null });
+    const [folderToDelete, setFolderToDelete] = useState(null);
+
     const getHeaders = () => {
         const token = localStorage.getItem('token');
         const clientId = activeClient?.id || user?.client_id || '';
@@ -46,6 +59,7 @@ const LabelsTab = ({ user, activeClient }) => {
             if (response.ok) {
                 const data = await response.json();
                 setLabels(data);
+                fetchFolders();
             } else {
                 toast.error("Erro ao buscar marcadores.");
             }
@@ -57,6 +71,12 @@ const LabelsTab = ({ user, activeClient }) => {
         }
     };
 
+    const clientKey = activeClient?.id || user?.client_id;
+    const {
+        folders, savingFolder, fetchFolders, createFolder, renameFolder, deleteFolder, addLabelsToFolder, setLabelFolders,
+    } = useLabelFolders(getHeaders, clientKey);
+    const labelFoldersMap = useMemo(() => foldersByLabel(folders), [folders]);
+
     useEffect(() => {
         if (activeClient?.id || user?.client_id) {
             fetchLabels();
@@ -65,11 +85,55 @@ const LabelsTab = ({ user, activeClient }) => {
         }
     }, [activeClient?.id, user?.client_id]);
 
-    // Filtro por nome em tempo real
-    const filteredLabels = labels.filter((lbl) => {
-        if (!searchTerm.trim()) return true;
-        return lbl.name.toLowerCase().includes(searchTerm.toLowerCase().trim());
-    });
+    // Se a pasta escolhida for excluída, volta para "Todas"
+    useEffect(() => {
+        if (![ALL_FOLDERS, NO_FOLDER].includes(folderFilter) && !folders.some((f) => String(f.id) === String(folderFilter))) {
+            setFolderFilter(ALL_FOLDERS);
+        }
+    }, [folders, folderFilter]);
+
+    // Busca por nome, pasta, "Sem uso" e ordenação
+    const filteredLabels = useMemo(
+        () => filterAndSortLabels(labels, { search: searchTerm, folderFilter, folders, onlyUnused, sort }),
+        [labels, searchTerm, folderFilter, folders, onlyUnused, sort]
+    );
+    const noFolderCount = labels.filter((l) => !(labelFoldersMap[l.id] || []).length).length;
+    const unusedCount = labels.filter(isUnused).length;
+    const hasListFilter = !!searchTerm || onlyUnused || folderFilter !== ALL_FOLDERS;
+
+    const handleViewChange = (value) => {
+        setView(value);
+        localStorage.setItem(VIEW_STORAGE_KEY, value);
+    };
+
+    const handleSaveFolder = async (folderName) => {
+        const ok = folderModal.folder
+            ? await renameFolder(folderModal.folder.id, folderName)
+            : await createFolder(folderName);
+        if (ok) setFolderModal({ open: false, folder: null });
+    };
+
+    const handleDeleteFolder = async () => {
+        if (!folderToDelete) return;
+        const ok = await deleteFolder(folderToDelete.id);
+        if (ok) setFolderToDelete(null);
+    };
+
+    const handleDropLabel = (folder, labelId) => {
+        if ((folder.label_ids || []).includes(labelId)) {
+            toast('A etiqueta já está nessa pasta.');
+            return;
+        }
+        addLabelsToFolder(folder.id, [labelId], folder.name);
+    };
+
+    const handleSaveLabelFolders = (label, folderIds) => setLabelFolders(label.id, folderIds);
+
+    const resetListFilters = () => {
+        setSearchTerm('');
+        setOnlyUnused(false);
+        setFolderFilter(ALL_FOLDERS);
+    };
 
     // Ajusta a página atual se a lista diminuir de tamanho
     const totalPages = Math.ceil(filteredLabels.length / ITEMS_PER_PAGE) || 1;
@@ -82,7 +146,7 @@ const LabelsTab = ({ user, activeClient }) => {
     // Sempre volta para a página 1 ao digitar na busca
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm]);
+    }, [searchTerm, folderFilter, onlyUnused, sort]);
 
     const handleSaveLabel = async (e) => {
         if (e && typeof e.preventDefault === 'function') {
@@ -229,6 +293,17 @@ const LabelsTab = ({ user, activeClient }) => {
         currentPage * ITEMS_PER_PAGE
     );
 
+    const itemProps = (label) => ({
+        onEdit: handleStartEdit,
+        onDelete: setLabelToDelete,
+        onTransfer: setLabelToTransfer,
+        onShowUsage: setLabelUsage,
+        labelFolders: labelFoldersMap[label.id] || [],
+        allFolders: folders,
+        onSaveFolders: handleSaveLabelFolders,
+        savingFolder,
+    });
+
     return (
         <div className="space-y-6">
             <div>
@@ -264,7 +339,7 @@ const LabelsTab = ({ user, activeClient }) => {
                         {labels.length > 0 && (
                             <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-white/5 px-2.5 py-1 rounded-full">
                                 {filteredLabels.length}
-                                {searchTerm && filteredLabels.length !== labels.length ? ` de ${labels.length}` : ''}{' '}
+                                {hasListFilter && filteredLabels.length !== labels.length ? ` de ${labels.length}` : ''}{' '}
                                 {filteredLabels.length === 1 ? 'marcador' : 'marcadores'}
                             </span>
                         )}
@@ -295,6 +370,31 @@ const LabelsTab = ({ user, activeClient }) => {
                     )}
                 </div>
 
+                {labels.length > 0 && (
+                    <>
+                        <LabelFolderBar
+                            folders={folders}
+                            totalCount={labels.length}
+                            noFolderCount={noFolderCount}
+                            selected={folderFilter}
+                            onSelect={setFolderFilter}
+                            onCreate={() => setFolderModal({ open: true, folder: null })}
+                            onRename={(folder) => setFolderModal({ open: true, folder })}
+                            onDelete={setFolderToDelete}
+                            onDropLabel={handleDropLabel}
+                        />
+                        <LabelsToolbar
+                            view={view}
+                            onViewChange={handleViewChange}
+                            onlyUnused={onlyUnused}
+                            onOnlyUnusedChange={setOnlyUnused}
+                            sort={sort}
+                            onSortChange={setSort}
+                            unusedCount={unusedCount}
+                        />
+                    </>
+                )}
+
                 {loadingList ? (
                     <div className="flex flex-col items-center justify-center py-12 text-gray-400">
                         <svg className="animate-spin h-8 w-8 text-blue-500 mb-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -314,30 +414,33 @@ const LabelsTab = ({ user, activeClient }) => {
                 ) : filteredLabels.length === 0 ? (
                     <div className="text-center py-8 bg-gray-50/50 dark:bg-white/5 rounded-2xl border border-dashed border-gray-200 dark:border-white/10 p-4">
                         <p className="text-xs text-gray-500 dark:text-gray-400">
-                            Nenhum marcador encontrado com o termo "<strong className="text-gray-700 dark:text-gray-200">{searchTerm}</strong>".
+                            {searchTerm
+                                ? <>Nenhum marcador encontrado com o termo "<strong className="text-gray-700 dark:text-gray-200">{searchTerm}</strong>".</>
+                                : 'Nenhum marcador nesta seleção.'}
                         </p>
                         <button
                             type="button"
-                            onClick={() => setSearchTerm('')}
+                            onClick={resetListFilters}
                             className="mt-2 text-xs font-semibold text-blue-500 hover:underline cursor-pointer"
                         >
-                            Limpar busca
+                            Limpar filtros
                         </button>
                     </div>
                 ) : (
                     <>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                            {paginatedLabels.map((label) => (
-                                <LabelCard
-                                    key={`${label.id}-${label.name}`}
-                                    label={label}
-                                    onEdit={handleStartEdit}
-                                    onDelete={setLabelToDelete}
-                                    onTransfer={setLabelToTransfer}
-                                    onShowUsage={setLabelUsage}
-                                />
-                            ))}
-                        </div>
+                        {view === 'list' ? (
+                            <div className="rounded-xl border border-gray-100 dark:border-white/5 divide-y divide-gray-100 dark:divide-white/5">
+                                {paginatedLabels.map((label) => (
+                                    <LabelRow key={`${label.id}-${label.name}`} label={label} {...itemProps(label)} />
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {paginatedLabels.map((label) => (
+                                    <LabelCard key={`${label.id}-${label.name}`} label={label} {...itemProps(label)} />
+                                ))}
+                            </div>
+                        )}
 
                         {/* Paginação com no máximo 20 marcadores por página */}
                         <LabelsPagination
@@ -361,6 +464,21 @@ const LabelsTab = ({ user, activeClient }) => {
 
             {/* Onde a etiqueta está configurada */}
             <LabelUsageModal label={labelUsage} onClose={() => setLabelUsage(null)} />
+
+            {/* Pastas: criar/renomear e excluir */}
+            <FolderFormModal
+                open={folderModal.open}
+                folder={folderModal.folder}
+                saving={savingFolder}
+                onClose={() => setFolderModal({ open: false, folder: null })}
+                onSave={handleSaveFolder}
+            />
+            <DeleteFolderModal
+                folder={folderToDelete}
+                saving={savingFolder}
+                onClose={() => setFolderToDelete(null)}
+                onConfirm={handleDeleteFolder}
+            />
 
             {/* Modal de Transferência de Contatos */}
             <TransferLabelModal

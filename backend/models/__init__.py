@@ -31,6 +31,7 @@ from .uploaded_media import UploadedMedia
 from .api_key import ApiKey, ApiKeyUsageLog, McpDispatchDraft
 from .chat_label import ChatLabel
 from .label_unification_backup import LabelUnificationBackup
+from .label_folder import LabelFolder, LabelFolderItem
 from .checkout_presell import CheckoutConfig, CheckoutLead
 from .capture_page import CapturePageConfig, CapturePageLead
 from .email import EmailConfig, EmailTemplate, EmailDispatch, EmailInbound, EmailFunnel, EmailFunnelExecution
@@ -107,6 +108,8 @@ __all__ = [
     "ApiKeyUsageLog", "McpDispatchDraft",
     "ChatLabel",
     "LabelUnificationBackup",
+    "LabelFolder",
+    "LabelFolderItem",
     "CheckoutConfig",
     "CheckoutLead",
     "CapturePageConfig",

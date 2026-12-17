@@ -31,6 +31,29 @@ def _ensure_unified(db: Session, client_id: int):
         db.rollback()
         logger.error(f"❌ Erro ao unificar etiquetas do cliente {client_id}: {e}")
 
+def _move_folder_items(db: Session, client_id: int, source_label_id: int, target_name: str):
+    """Ao mover X → Y (X é excluída), Y passa a estar nas pastas de X."""
+    target = next(
+        (l for l in db.query(models.ChatLabel).filter(models.ChatLabel.client_id == client_id).all()
+         if label_key(l.name) == label_key(target_name)),
+        None,
+    )
+    items = db.query(models.LabelFolderItem).filter(models.LabelFolderItem.label_id == source_label_id).all()
+    if target:
+        current = {
+            fid for (fid,) in db.query(models.LabelFolderItem.folder_id).filter(
+                models.LabelFolderItem.label_id == target.id
+            ).all()
+        }
+        for item in items:
+            if item.folder_id not in current:
+                db.add(models.LabelFolderItem(client_id=client_id, folder_id=item.folder_id, label_id=target.id))
+                current.add(item.folder_id)
+    for item in items:
+        db.delete(item)
+    db.flush()
+
+
 class ChatLabelCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=25)
     color: str = Field("#3B82F6", max_length=7)
@@ -346,6 +369,7 @@ async def delete_chat_label(
             
         label_name_to_remove = db_label.name
         try:
+            db.query(models.LabelFolderItem).filter(models.LabelFolderItem.label_id == db_label.id).delete(synchronize_session=False)
             db.delete(db_label)
             db.commit()
         except Exception as e:
@@ -443,6 +467,8 @@ async def transfer_chat_label(
             source_key = label_key(source_name)
             for lbl in db.query(models.ChatLabel).filter(models.ChatLabel.client_id == client_id).all():
                 if label_key(lbl.name) == source_key:
+                    # A etiqueta de destino herda as pastas da origem
+                    _move_folder_items(db, client_id, lbl.id, target_name)
                     db.delete(lbl)
                     source_deleted = True
 

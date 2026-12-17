@@ -178,7 +178,8 @@ describe('LabelsTab Unit Tests', () => {
 
         // Clica no botão de transferir contatos no card
         const transferButtons = screen.getAllByTitle('Transferir contatos para outra etiqueta');
-        fireEvent.click(transferButtons[0]);
+        // A lista vem em ordem alfabética: destino_tag (0) e origem_tag (1)
+        fireEvent.click(transferButtons[1]);
 
         // Modal de transferência deve abrir
         expect(screen.getByText('Transferir Contatos de Marcador')).toBeInTheDocument();

@@ -67,6 +67,7 @@ from routers import (
     logs,             # Visualizador de logs (Super Admin)
     chat,             # Atendimento e Chat local
     chat_labels,      # Etiquetas e marcadores do chat
+    label_folders,    # Pastas de etiquetas
     api_keys,         # Gerenciamento de chaves de API (Tokens de API)
     reminders,        # Lembretes de agendamento (Re-disparos de calendário)
     email_marketing,  # Disparador e Gestão de E-mail Marketing (Brevo, SES, Resend, SMTP)
@@ -351,6 +352,7 @@ app.include_router(hot_leads.router, prefix="/api", tags=["HotLeads"])
 app.include_router(instagram.router, prefix="/api")
 app.include_router(chat.router, prefix="/api", tags=["Chat"])
 app.include_router(chat_labels.router, prefix="/api", tags=["Chat Labels"])
+app.include_router(label_folders.router, prefix="/api", tags=["Chat Labels"])
 app.include_router(api_keys.router, prefix="/api")
 app.include_router(reminders.router, prefix="/api")
 app.include_router(email_marketing.router, prefix="/api/email", tags=["Email Marketing"])

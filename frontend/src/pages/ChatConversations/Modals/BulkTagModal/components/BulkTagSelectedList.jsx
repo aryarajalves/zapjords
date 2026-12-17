@@ -48,7 +48,7 @@ export default function BulkTagSelectedList({
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: resolveColor(tag) }}
             />
-            <span className="truncate max-w-[130px]">{tag}</span>
+            <span className="truncate max-w-[130px]" title={tag}>{tag}</span>
             <button
               type="button"
               onClick={() => handleRemoveTag(tag)}

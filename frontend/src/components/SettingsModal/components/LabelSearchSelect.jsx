@@ -34,7 +34,7 @@ const LabelSearchSelect = ({ label, name, value, availableLabels, onChange }) =>
                 onClick={() => setIsOpen(!isOpen)}
                 className="w-full h-11 px-3.5 bg-white dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 rounded-xl text-xs text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium flex items-center justify-between transition-colors shadow-sm"
             >
-                <span className="truncate">{value || "Selecione uma etiqueta..."}</span>
+                <span className="truncate" title={value || undefined}>{value || "Selecione uma etiqueta..."}</span>
                 <FiChevronDown size={16} className={`text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
             </button>
 
@@ -66,7 +66,7 @@ const LabelSearchSelect = ({ label, name, value, availableLabels, onChange }) =>
                                 className="w-full text-left px-3.5 py-2.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 font-medium transition-colors flex items-center gap-2"
                             >
                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: lbl.color || '#3b82f6' }} />
-                                <span className="truncate flex-1 pr-1">{lbl.name}</span>
+                                <span className="truncate flex-1 pr-1" title={lbl.name}>{lbl.name}</span>
                             </button>
                         ))}
                         {filtered.length === 0 && (
