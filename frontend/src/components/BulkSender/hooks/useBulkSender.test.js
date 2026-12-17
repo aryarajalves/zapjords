@@ -37,7 +37,7 @@ describe('Modularização de useBulkSender', () => {
         };
 
         const vars = extractTemplateVariables(mockTemplate);
-        expect(vars).toEqual([
+        expect(vars).toMatchObject([
             { key: 'HEADER_0', label: 'Link do Cabeçalho (Imagem)' },
             { key: 'BODY_0', label: '{{1}}' },
             { key: 'BODY_1', label: '{{2}}' }

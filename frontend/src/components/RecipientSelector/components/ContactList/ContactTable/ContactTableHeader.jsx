@@ -26,15 +26,14 @@ const ContactTableHeader = ({
                         title="Selecionar todos os contatos desta página"
                     />
                 </th>
-                <th className="px-4 py-5 text-[10px] font-black uppercase text-slate-600 tracking-[0.2em] text-center w-12">#</th>
-                <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">Número</th>
+                <th className="px-5 py-5 text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">Número</th>
                 {activeVarColumns.map(v => {
                     const isFirstName = variableFilters[v.key] === 'first_name';
                     const currentFilter = varContentFilters[v.key] || 'all';
                     const isFiltered = currentFilter !== 'all';
 
                     return (
-                        <th key={v.key} className="px-4 py-4 text-[10px] font-black uppercase text-center min-w-[240px]">
+                        <th key={v.key} className="px-4 py-4 text-[10px] font-black uppercase text-center min-w-[200px]">
                             <div className="flex flex-col items-center gap-1.5 justify-center">
                                 <div className="flex items-center gap-1.5">
                                     <span className="text-emerald-500/80 tracking-[0.2em]">{v.label}</span>
@@ -84,8 +83,14 @@ const ContactTableHeader = ({
                         </th>
                     );
                 })}
-                {showValidation && <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] text-center">Status</th>}
-                {showValidation && <th className="px-8 py-5 text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] text-center">Janela 24h</th>}
+                {showValidation && (
+                    <th
+                        className="px-4 py-5 text-[10px] font-black uppercase text-slate-500 tracking-[0.2em] text-center whitespace-nowrap"
+                        title="Ícone: status do contato (passe o mouse). Pontinho: janela de 24h (verde aberta, vermelho fechada)"
+                    >
+                        Status · 24h
+                    </th>
+                )}
                 {showWaNames && (
                     <th className="px-6 py-5 text-[10px] font-black uppercase text-emerald-400 tracking-[0.2em] text-center min-w-[180px]">
                         Nome no WhatsApp

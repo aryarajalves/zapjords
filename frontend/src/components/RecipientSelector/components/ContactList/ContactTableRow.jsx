@@ -2,6 +2,8 @@ import React from 'react';
 import { FiCopy } from 'react-icons/fi';
 import ContactTagsCell from './ContactTagsCell';
 import WhatsappNameCell from './WhatsappNameCell';
+import ContactStatusCell from './ContactTable/ContactStatusCell';
+import { getMetaCellIssue } from '../../../../utils/metaTemplateRules';
 
 const ContactTableRow = ({
     contact,
@@ -20,6 +22,8 @@ const ContactTableRow = ({
     onToggleSelect,
     onCopyPhone,
     onVarChange,
+    onVarEditStart,
+    onVarEditEnd,
     onUnblock,
     onRemove
 }) => {
@@ -39,13 +43,8 @@ const ContactTableRow = ({
                 />
             </td>
 
-            {/* Índice */}
-            <td className="px-4 py-4 text-center text-[11px] font-black text-slate-600 w-12 tabular-nums">
-                {globalIndex}
-            </td>
-
             {/* Número com cópia ao clicar */}
-            <td className={`px-8 py-4 font-mono text-sm tracking-wider ${isExcluded ? 'text-amber-400' : 'text-slate-200'}`}>
+            <td className={`px-5 py-4 font-mono text-sm tracking-wider ${isExcluded ? 'text-amber-400' : 'text-slate-200'}`}>
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
@@ -72,59 +71,39 @@ const ContactTableRow = ({
                 const isFirstName = variableFilters[v.key] === 'first_name';
                 const displayedVal = isFirstName ? val.split(' ')[0] : val;
                 const isEmpty = val.trim() === '';
+                const metaIssue = isEmpty ? null : getMetaCellIssue(c, v);
+                const borderClass = isEmpty
+                    ? 'border-rose-500/60 placeholder:text-rose-400/70'
+                    : metaIssue
+                        ? 'border-orange-500/70 ring-1 ring-orange-500/30 placeholder:text-slate-700'
+                        : 'border-white/10 placeholder:text-slate-700';
 
                 return (
-                    <td key={v.key} className="px-4 py-3 text-center text-xs text-emerald-300 font-medium min-w-[240px]">
+                    <td key={v.key} className="px-4 py-3 text-center text-xs text-emerald-300 font-medium min-w-[200px]">
                         <input
                             type="text"
                             value={displayedVal}
                             onChange={(e) => onVarChange && onVarChange(c.phone, v.key, e.target.value)}
+                            onFocus={() => onVarEditStart && onVarEditStart(c.phone)}
+                            onBlur={() => onVarEditEnd && onVarEditEnd()}
+                            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                             placeholder={isEmpty ? 'Vazio: preencha' : 'Digitar...'}
-                            title={isEmpty ? 'Variável vazia: preencha antes de disparar' : displayedVal}
-                            className={`w-full min-w-[220px] bg-black/50 border ${isEmpty ? 'border-rose-500/60 placeholder:text-rose-400/70' : 'border-white/10 placeholder:text-slate-700'} rounded-xl px-3 py-2 text-xs font-bold text-center text-emerald-300 focus:outline-none focus:border-emerald-500/70 focus:bg-black/80 transition-all shadow-inner`}
+                            title={isEmpty ? 'Variável vazia: preencha antes de disparar' : (metaIssue ? `⚠️ ${metaIssue}` : displayedVal)}
+                            className={`w-full min-w-[180px] bg-black/50 border ${borderClass} rounded-xl px-3 py-2 text-xs font-bold text-center text-emerald-300 focus:outline-none focus:border-emerald-500/70 focus:bg-black/80 transition-all shadow-inner`}
                         />
+                        {metaIssue && (
+                            <div className="mt-1 text-[9px] font-bold text-orange-300 text-left leading-tight" title={metaIssue}>
+                                ⚠️ Fora da regra da Meta
+                            </div>
+                        )}
                     </td>
                 );
             })}
 
-            {/* Validação de Status */}
+            {/* Status compacto (ícone) + Janela de 24h (pontinho) */}
             {showValidation && (
-                <td className="px-8 py-4 text-center">
-                    {isExcluded ? (
-                        <span className="text-[10px] font-black text-amber-400 bg-amber-500/15 px-2.5 py-1 rounded-lg border border-amber-500/30 uppercase whitespace-nowrap">Filtro Exclusão</span>
-                    ) : c.is_blocked ? (
-                        <button
-                            type="button"
-                            onClick={() => onUnblock && onUnblock(c.phone)}
-                            className="text-[10px] font-black text-red-400 bg-red-500/10 hover:bg-red-500/25 px-3 py-1.5 rounded-xl border border-red-500/20 uppercase tracking-wider transition-all hover:scale-105 active:scale-95 cursor-pointer inline-flex items-center gap-1.5 group/unblock"
-                            title="Remover este contato da lista de bloqueio"
-                        >
-                            <span>Bloqueado</span>
-                            <span className="text-[8px] text-red-500/50 group-hover/unblock:text-red-400/90 lowercase tracking-normal">(desbloquear)</span>
-                        </button>
-                    ) : c.status === 'pending' ? (
-                        <span className="inline-flex w-2 h-2 rounded-full bg-slate-700 animate-pulse"></span>
-                    ) : c.status === 'verified' ? (
-                        <span className="text-[10px] font-black text-blue-400 bg-blue-500/10 px-2.5 py-1 rounded-lg border border-blue-500/20 uppercase">Cadastrado</span>
-                    ) : (
-                        <span className="text-[10px] font-black text-purple-400 bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20 uppercase">Novo</span>
-                    )}
-                </td>
-            )}
-
-            {/* Janela de 24h */}
-            {showValidation && (
-                <td className="px-6 py-4 text-center">
-                    {c.status === 'verified' ? (
-                        c.window_open ? (
-                            <span className="text-[9px] font-black text-green-400 bg-green-500/20 px-3 py-1.5 rounded-xl border-2 border-green-500/30 uppercase flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(34,197,94,0.15)] ring-1 ring-green-500/20">
-                                <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-                                Sessão 24h
-                            </span>
-                        ) : (
-                            <span className="text-[10px] font-black text-red-400 bg-red-500/10 px-2.5 py-1 rounded-lg border border-red-500/20 uppercase">Fechada</span>
-                        )
-                    ) : <span className="text-slate-700 font-bold">-</span>}
+                <td className="px-4 py-4 text-center">
+                    <ContactStatusCell contact={c} isExcluded={isExcluded} onUnblock={onUnblock} />
                 </td>
             )}
 

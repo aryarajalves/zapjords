@@ -4,6 +4,7 @@ import { API_URL } from '../../../../config';
 import { buildComponentsPayload, buildDeduplicatedPayloadContacts } from '../../utils/payloadBuilder';
 import { extractTemplateVariables, extractAbCombinedVariables } from './templateUtils';
 import { findMissingNameVars } from './nameVariableCheck';
+import { hasInvalidMetaFormat, computeBodyLength, META_BODY_MAX_CHARS } from '../../../../utils/metaTemplateRules';
 
 export const executeBulkSend = async ({
     activeClient,
@@ -126,6 +127,32 @@ export const executeBulkSend = async ({
             .map(m => `${m.label} sairia sem nome em ${m.count} contato${m.count > 1 ? 's' : ''}`)
             .join('; ');
         return toast.error(`Disparo bloqueado: ${details}. Esses contatos não têm nome. Use "Ver Nome do WhatsApp" ou o filtro "Vazios" na tabela e preencha a variável (ex.: "Amigo").`, {
+            duration: 10000,
+            icon: '⚠️',
+            style: { borderRadius: '15px', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' }
+        });
+    }
+
+    // Bloqueia valores que a Meta recusaria (erro 132018) ou corpo acima de 1.024 caracteres
+    const metaIssues = [];
+    const pickValue = (c, key) => {
+        const own = c.vars ? c.vars[key] : undefined;
+        if (own !== undefined && own !== null && String(own).trim() !== '') return own;
+        return effectiveGlobalParams[key];
+    };
+    const badFormatCount = finalContacts.filter(c => reqVars.some(v => hasInvalidMetaFormat(pickValue(c, v.key)))).length;
+    if (badFormatCount > 0) {
+        metaIssues.push(`${badFormatCount} contato${badFormatCount > 1 ? 's' : ''} com quebra de linha, tab ou mais de 4 espaços seguidos numa variável`);
+    }
+    const bodyText = !abTestEnabled ? selectedTemplateObj.components?.find(c => c.type === 'BODY')?.text : null;
+    if (bodyText) {
+        const tooLongCount = finalContacts.filter(c => computeBodyLength(bodyText, (k) => pickValue(c, k)) > META_BODY_MAX_CHARS).length;
+        if (tooLongCount > 0) {
+            metaIssues.push(`${tooLongCount} contato${tooLongCount > 1 ? 's' : ''} com a mensagem final acima de ${META_BODY_MAX_CHARS} caracteres`);
+        }
+    }
+    if (metaIssues.length > 0) {
+        return toast.error(`Disparo bloqueado pelas regras da Meta: ${metaIssues.join('; ')}. Use o filtro "Fora da regra Meta" na tabela para achar e corrigir.`, {
             duration: 10000,
             icon: '⚠️',
             style: { borderRadius: '15px', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' }

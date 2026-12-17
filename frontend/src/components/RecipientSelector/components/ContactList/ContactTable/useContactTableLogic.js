@@ -4,6 +4,7 @@ import { useTableDragScroll } from '../../../hooks/useTableDragScroll';
 import { useContactTagsLookup } from '../../../hooks/useContactTagsLookup';
 import { useWhatsappNamesLookup } from '../../../hooks/useWhatsappNamesLookup';
 import { isVariableEmpty, isVariableNumeric, isNotRealName, matchesVarFilterMode } from '../VariableActionModal';
+import { contactHasMetaIssue } from '../../../../../utils/metaTemplateRules';
 
 export function useContactTableLogic({
     displayedContacts = [],
@@ -26,6 +27,8 @@ export function useContactTableLogic({
     const [varContentFilters, setVarContentFilters] = useState({});
     const [quickVarFilter, setQuickVarFilter] = useState('all');
     const [activeVarModal, setActiveVarModal] = useState({ isOpen: false, varKey: '', varLabel: '' });
+    // Linha com variável em edição: fica fixa na lista até o blur/Enter (filtro só reavalia depois)
+    const [editingPhone, setEditingPhone] = useState(null);
 
     // 4. Arraste com o Botão Esquerdo do Mouse (Drag-to-Scroll)
     const { isDragging, dragProps } = useTableDragScroll();
@@ -66,7 +69,8 @@ export function useContactTableLogic({
         }
 
         const no_wa_name = baseContacts.filter(isMissingWaName).length;
-        return { empty, numeric, not_real_name, no_wa_name };
+        const meta_invalid = cols.length > 0 ? baseContacts.filter(c => contactHasMetaIssue(c, cols)).length : 0;
+        return { empty, numeric, not_real_name, no_wa_name, meta_invalid };
     }, [baseContacts, activeVarColumns, isMissingWaName]);
 
     const toggleQuickVarFilter = (mode) => {
@@ -77,12 +81,15 @@ export function useContactTableLogic({
     // Filtrar contatos pelo conteúdo de variáveis (toolbar rápida + modal por coluna)
     const contactsAfterVarFilters = useMemo(() => {
         let result = baseContacts;
+        const isEditing = (c) => editingPhone !== null && c.phone === editingPhone;
 
         if (quickVarFilter === 'no_wa_name') {
-            result = result.filter(isMissingWaName);
+            result = result.filter(c => isEditing(c) || isMissingWaName(c));
+        } else if (quickVarFilter === 'meta_invalid') {
+            result = result.filter(c => isEditing(c) || contactHasMetaIssue(c, activeVarColumns));
         } else if (quickVarFilter !== 'all' && activeVarColumns.length > 0) {
             result = result.filter(c =>
-                activeVarColumns.some(v => matchesVarFilterMode(c.vars?.[v.key], quickVarFilter))
+                isEditing(c) || activeVarColumns.some(v => matchesVarFilterMode(c.vars?.[v.key], quickVarFilter))
             );
         }
 
@@ -90,9 +97,9 @@ export function useContactTableLogic({
         if (activeFilters.length === 0) return result;
 
         return result.filter(c =>
-            activeFilters.every(([varKey, mode]) => matchesVarFilterMode(c.vars?.[varKey], mode))
+            isEditing(c) || activeFilters.every(([varKey, mode]) => matchesVarFilterMode(c.vars?.[varKey], mode))
         );
-    }, [baseContacts, varContentFilters, quickVarFilter, activeVarColumns, isMissingWaName]);
+    }, [baseContacts, varContentFilters, quickVarFilter, activeVarColumns, isMissingWaName, editingPhone]);
 
     // 5. Consulta de Etiquetas da Aba Contatos
     const {
@@ -191,6 +198,9 @@ export function useContactTableLogic({
         }));
     };
 
+    const handleVarEditStart = (phone) => setEditingPhone(phone);
+    const handleVarEditEnd = () => setEditingPhone(null);
+
     const toggleVarFilter = (varKey) => {
         if (!setVariableFilters) return;
         setVariableFilters(prev => {
@@ -252,6 +262,8 @@ export function useContactTableLogic({
         handleConfirmBulkDelete,
         handleCopyPhone,
         handleVarChange,
+        handleVarEditStart,
+        handleVarEditEnd,
         toggleVarFilter,
         handleSetVarContentFilter
     };

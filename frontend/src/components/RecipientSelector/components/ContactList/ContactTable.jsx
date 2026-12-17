@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { FiMaximize2, FiMinimize2 } from 'react-icons/fi';
 import ContactTableRow from './ContactTableRow';
 import ContactTablePagination from './ContactTablePagination';
 import ContactBulkDeleteModal from './ContactBulkDeleteModal';
@@ -67,6 +69,8 @@ const ContactTable = ({
         handleConfirmBulkDelete,
         handleCopyPhone,
         handleVarChange,
+        handleVarEditStart,
+        handleVarEditEnd,
         toggleVarFilter,
         handleSetVarContentFilter
     } = useContactTableLogic({
@@ -79,9 +83,40 @@ const ContactTable = ({
         setContacts
     });
 
-    return (
-        <div className="bg-slate-900/60 rounded-[2rem] border border-white/10 overflow-hidden shadow-2xl flex flex-col">
-            
+    // Modo expandido: tabela em tela cheia, com todas as colunas visíveis
+    const [isExpanded, setIsExpanded] = useState(false);
+    // Número aguardando confirmação de remoção individual (lixeira da linha)
+    const [pendingRemovePhone, setPendingRemovePhone] = useState(null);
+    const handleConfirmSingleRemove = () => {
+        if (pendingRemovePhone && removeContact) removeContact(pendingRemovePhone);
+        setPendingRemovePhone(null);
+    };
+    useEffect(() => {
+        if (!isExpanded) return undefined;
+        const onKey = (e) => { if (e.key === 'Escape') setIsExpanded(false); };
+        window.addEventListener('keydown', onKey);
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            window.removeEventListener('keydown', onKey);
+            document.body.style.overflow = prevOverflow;
+        };
+    }, [isExpanded]);
+
+    const table = (
+        <div className={`bg-slate-900/60 rounded-[2rem] border border-white/10 overflow-hidden shadow-2xl flex flex-col ${isExpanded ? 'h-full w-full bg-slate-900' : ''}`}>
+            <div className="flex justify-end px-6 pt-3 -mb-1">
+                <button
+                    type="button"
+                    onClick={() => setIsExpanded(prev => !prev)}
+                    className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border border-white/10 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                    title={isExpanded ? 'Voltar ao tamanho normal (Esc)' : 'Abrir a tabela em tela cheia, com todas as colunas visíveis'}
+                >
+                    {isExpanded ? <FiMinimize2 size={12} /> : <FiMaximize2 size={12} />}
+                    <span>{isExpanded ? 'Recolher tabela' : 'Expandir tabela'}</span>
+                </button>
+            </div>
+
             {/* Barra de Ações em Lote quando houver itens selecionados */}
             <ContactBulkActionBar
                 selectedPhonesCount={selectedPhones.length}
@@ -112,7 +147,7 @@ const ContactTable = ({
             <div 
                 ref={dragProps.ref}
                 onMouseDown={dragProps.onMouseDown}
-                className={`max-h-[450px] overflow-auto premium-scrollbar ${
+                className={`${isExpanded ? 'flex-1 min-h-0' : 'max-h-[450px]'} overflow-auto premium-scrollbar ${
                     isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
                 }`}
                 title="Segure o botão esquerdo do mouse para rolar na horizontal e vertical"
@@ -135,7 +170,7 @@ const ContactTable = ({
                     <tbody className="divide-y divide-white/5">
                         {pageContacts.length === 0 ? (
                             <tr>
-                                <td colSpan={4 + activeVarColumns.length + (showValidation ? 2 : 0) + (showContactTags ? 1 : 0) + (showWaNames ? 1 : 0)} className="px-8 py-12 text-center text-slate-500 italic text-xs">
+                                <td colSpan={3 + activeVarColumns.length + (showValidation ? 1 : 0) + (showContactTags ? 1 : 0) + (showWaNames ? 1 : 0)} className="px-8 py-12 text-center text-slate-500 italic text-xs">
                                     Nenhum contato encontrado nesta página.
                                 </td>
                             </tr>
@@ -164,8 +199,10 @@ const ContactTable = ({
                                         onToggleSelect={handleToggleSelectPhone}
                                         onCopyPhone={handleCopyPhone}
                                         onVarChange={handleVarChange}
+                                        onVarEditStart={handleVarEditStart}
+                                        onVarEditEnd={handleVarEditEnd}
                                         onUnblock={unblockContact}
-                                        onRemove={removeContact}
+                                        onRemove={setPendingRemovePhone}
                                     />
                                 );
                             })
@@ -194,6 +231,14 @@ const ContactTable = ({
                 onConfirm={handleConfirmBulkDelete}
             />
 
+            {/* Confirmação de remoção individual */}
+            <ContactBulkDeleteModal
+                isOpen={Boolean(pendingRemovePhone)}
+                singlePhone={pendingRemovePhone}
+                onClose={() => setPendingRemovePhone(null)}
+                onConfirm={handleConfirmSingleRemove}
+            />
+
             {/* Modal de Ações e Filtros de Conteúdo da Variável */}
             <VariableActionModal
                 isOpen={activeVarModal.isOpen}
@@ -207,6 +252,16 @@ const ContactTable = ({
                 waNamesMap={waNamesMap}
             />
         </div>
+    );
+
+    if (!isExpanded) return table;
+
+    // Portal no body: escapa de ancestrais com transform/backdrop-filter que prendem o position: fixed
+    return createPortal(
+        <div className="fixed inset-0 z-[9999] bg-[#020617] p-4 md:p-8 flex flex-col">
+            {table}
+        </div>,
+        document.body
     );
 };
 

@@ -114,6 +114,40 @@ describe('Filtros de Valores de Variáveis (Vazios, Só Números e Não parece n
     expect(screen.getByText('5511999990004')).toBeInTheDocument();
   });
 
+  it('mantém a linha em edição no filtro até o blur/Enter, mesmo que o valor deixe de casar', () => {
+    const Wrapper = () => {
+      const [list, setList] = React.useState([
+        { phone: '5511999990001', status: 'pending', vars: { '1': 'Cinthia' } },
+        { phone: '5511999990004', status: 'pending', vars: { '1': '❤️' } },
+      ]);
+      return (
+        <ContactTable
+          displayedContacts={list}
+          filteredContacts={list}
+          activeVarColumns={[{ key: '1', label: '{{1}}' }]}
+          removeContact={vi.fn()}
+          unblockContact={vi.fn()}
+          setDisplayLimit={vi.fn()}
+          setVariableFilters={vi.fn()}
+          setContacts={setList}
+        />
+      );
+    };
+    render(<Wrapper />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Não parece nome/i }));
+    const input = screen.getByDisplayValue('❤️');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.getByText('5511999990004')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'Maria' } });
+    expect(screen.getByText('5511999990004')).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input);
+    expect(screen.queryByText('5511999990004')).not.toBeInTheDocument();
+  });
+
   it('exibe e executa preenchimento em lote para valores que não parecem nome no VariableActionModal', () => {
     let state = [
       { phone: '5511999990001', vars: { '1': 'Cinthia' } },
@@ -147,5 +181,60 @@ describe('Filtros de Valores de Variáveis (Vazios, Só Números e Não parece n
       { phone: '5511999990001', vars: { '1': 'Cinthia' } },
       { phone: '5511999990002', vars: { '1': 'tudo bem' } },
     ]);
+  });
+});
+
+describe('Tabela compacta e modo expandido', () => {
+  it('mostra status como ícone, abre em tela cheia e recolhe com Esc', () => {
+    const unblock = vi.fn();
+    const contacts = [
+      { phone: '5511999990010', status: 'verified', window_open: true, vars: { '1': 'Ana' } },
+      { phone: '5511999990011', status: 'new', is_blocked: true, vars: { '1': 'Bia' } },
+    ];
+    render(
+      <ContactTable
+        displayedContacts={contacts}
+        filteredContacts={contacts}
+        activeVarColumns={[{ key: '1', label: '{{1}}' }]}
+        showValidation={true}
+        removeContact={vi.fn()}
+        unblockContact={unblock}
+        setDisplayLimit={vi.fn()}
+        setVariableFilters={vi.fn()}
+        setContacts={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText('#')).not.toBeInTheDocument();
+    expect(screen.getByTitle('Cadastrado')).toBeInTheDocument();
+    expect(screen.getByTitle('Janela de 24h aberta')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Desbloquear contato/i }));
+    expect(unblock).toHaveBeenCalledWith('5511999990011');
+
+    fireEvent.click(screen.getByRole('button', { name: /Expandir tabela/i }));
+    expect(screen.getByRole('button', { name: /Recolher tabela/i })).toBeInTheDocument();
+    expect(screen.getByText('5511999990010')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: /Expandir tabela/i })).toBeInTheDocument();
+  });
+});
+
+describe('Filtro "Fora da regra Meta"', () => {
+  it('conta, marca a célula e filtra contatos com valor fora da regra', () => {
+    const contacts = [
+      { phone: '5511999990030', status: 'pending', vars: { '1': 'Ana' } },
+      { phone: '5511999990031', status: 'pending', vars: { '1': 'Bia\tSouza' } },
+    ];
+    render(
+      <ContactTable displayedContacts={contacts} filteredContacts={contacts}
+        activeVarColumns={[{ key: '1', label: '{{1}}' }]} removeContact={vi.fn()} unblockContact={vi.fn()}
+        setDisplayLimit={vi.fn()} setVariableFilters={vi.fn()} setContacts={vi.fn()} />
+    );
+    const btn = screen.getByRole('button', { name: /Fora da regra Meta/i });
+    expect(btn).toHaveTextContent('1');
+    expect(screen.getAllByText(/Fora da regra da Meta/i)).toHaveLength(1);
+    fireEvent.click(btn);
+    expect(screen.getByText('5511999990031')).toBeInTheDocument();
+    expect(screen.queryByText('5511999990030')).not.toBeInTheDocument();
   });
 });

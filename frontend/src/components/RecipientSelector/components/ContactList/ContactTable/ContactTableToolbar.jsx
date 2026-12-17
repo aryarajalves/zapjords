@@ -16,6 +16,12 @@ const QUICK_FILTER_BUTTONS = [
         label: 'Não parece nome',
         activeClass: 'bg-purple-500/20 text-purple-300 border-purple-500/40 ring-1 ring-purple-500/30',
     },
+    {
+        id: 'meta_invalid',
+        label: 'Fora da regra Meta',
+        title: 'Valores com quebra de linha, tab, mais de 4 espaços seguidos ou mensagem final acima de 1.024 caracteres',
+        activeClass: 'bg-orange-500/20 text-orange-300 border-orange-500/40 ring-1 ring-orange-500/30',
+    },
 ];
 
 const WA_FILTER_BUTTON = {
@@ -34,7 +40,7 @@ const ContactTableToolbar = ({
     hasVariables = false,
     quickVarFilter = 'all',
     toggleQuickVarFilter,
-    quickFilterStats = { empty: 0, numeric: 0, not_real_name: 0, no_wa_name: 0 },
+    quickFilterStats = { empty: 0, numeric: 0, not_real_name: 0, no_wa_name: 0, meta_invalid: 0 },
     showWaNames = false,
     isLoadingWaNames = false,
     toggleShowWaNames,
@@ -131,10 +137,13 @@ const ContactTableToolbar = ({
                                 key={btn.id}
                                 type="button"
                                 onClick={() => toggleQuickVarFilter(btn.id)}
+                                title={btn.title}
                                 className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border cursor-pointer flex items-center gap-1.5 ${
                                     isActive
                                         ? btn.activeClass
-                                        : 'bg-slate-800/70 hover:bg-slate-700/80 text-slate-300 border-white/10'
+                                        : btn.id === 'meta_invalid' && count > 0
+                                            ? 'bg-orange-500/10 hover:bg-orange-500/20 text-orange-300 border-orange-500/30'
+                                            : 'bg-slate-800/70 hover:bg-slate-700/80 text-slate-300 border-white/10'
                                 }`}
                             >
                                 <span>{btn.label}</span>

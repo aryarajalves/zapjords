@@ -40,7 +40,9 @@ export const extractTemplateVariables = (templateObj) => {
             uniqueMatches.forEach(match => {
                 vars.push({
                     key: `BODY_${parseInt(match.replace(/[{}]/g, '')) - 1}`,
-                    label: match
+                    label: match,
+                    // Texto do corpo: usado para avisar quando a mensagem final passa do limite da Meta
+                    bodyText: bodyComp.text
                 });
             });
         }

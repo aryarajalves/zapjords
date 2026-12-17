@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import { FiX, FiFilter, FiEdit3, FiTrash2, FiCheck } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 
+import FindReplaceSection from './FindReplaceSection';
+import { hasInvalidMetaFormat, fixMetaFormat } from '../../../../utils/metaTemplateRules';
+
 export const isVariableNumeric = (val) => {
     if (val === null || val === undefined) return false;
     const str = String(val).trim();
@@ -96,7 +99,23 @@ const VariableActionModal = ({
         return info?.status === 'found' && (isVariableEmpty(val) || isVariableNumeric(val) || isNotRealName(val));
     }).length, [contacts, varKey, waNamesMap]);
 
+    // Valores que a Meta recusaria (quebra de linha, tab ou 5+ espaços seguidos)
+    const badFormatCount = useMemo(
+        () => contacts.filter(c => hasInvalidMetaFormat(c.vars?.[varKey])).length,
+        [contacts, varKey]
+    );
+
     if (!isOpen) return null;
+
+    const handleFixMetaFormat = () => {
+        setContacts(prev => prev.map(c => {
+            const val = c.vars?.[varKey];
+            if (!hasInvalidMetaFormat(val)) return c;
+            return { ...c, vars: { ...c.vars, [varKey]: fixMetaFormat(val) } };
+        }));
+        toast.success(`Formatação corrigida em ${badFormatCount} contato${badFormatCount > 1 ? 's' : ''}!`);
+        onClose();
+    };
 
     // Preenche vazios/sem nome com o nome do WhatsApp de cada contato
     const handleApplyWhatsappNames = () => {
@@ -184,7 +203,7 @@ const VariableActionModal = ({
 
     return createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 w-screen h-screen">
-            <div className="w-full max-w-lg bg-slate-900 border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200 space-y-6">
+            <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto premium-scrollbar bg-slate-900 border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200 space-y-6">
                 
                 {/* Header */}
                 <div className="flex items-center justify-between border-b border-white/5 pb-4">
@@ -296,6 +315,17 @@ const VariableActionModal = ({
                         </p>
                     )}
                     <div className="flex flex-col gap-2">
+                        {badFormatCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleFixMetaFormat}
+                                className="w-full py-2.5 px-4 bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 rounded-xl text-xs font-black uppercase tracking-wider transition active:scale-95 flex items-center justify-between cursor-pointer"
+                                title="Troca quebras de linha e tabs por espaço e junta espaços repetidos (regra da Meta)"
+                            >
+                                <span>Corrigir formatação da Meta em {badFormatCount}</span>
+                                <FiCheck size={14} />
+                            </button>
+                        )}
                         {waFillable > 0 && (
                             <button
                                 type="button"
@@ -349,7 +379,10 @@ const VariableActionModal = ({
                     </div>
                 </div>
 
-                {/* Seção 3: Remover / Limpar */}
+                {/* Seção 3: Localizar e Substituir uma palavra dentro do valor */}
+                <FindReplaceSection contacts={contacts} varKey={varKey} setContacts={setContacts} onDone={onClose} />
+
+                {/* Seção 4: Remover / Limpar */}
                 <div className="pt-2 border-t border-white/5 flex items-center justify-between">
                     <button
                         type="button"

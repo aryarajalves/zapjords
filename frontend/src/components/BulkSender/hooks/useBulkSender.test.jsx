@@ -46,7 +46,7 @@ describe('useBulkSender Hook - extractTemplateVariables', () => {
 
         const variables = result.current.extractTemplateVariables(mockTemplate);
 
-        expect(variables).toEqual([
+        expect(variables).toMatchObject([
             {
                 key: 'HEADER_0',
                 label: 'Link do Cabeçalho (Vídeo)'
@@ -82,7 +82,7 @@ describe('useBulkSender Hook - extractTemplateVariables', () => {
 
         const variables = result.current.extractTemplateVariables(mockTemplate);
 
-        expect(variables).toEqual([
+        expect(variables).toMatchObject([
             {
                 key: 'BODY_0',
                 label: '{{1}}'

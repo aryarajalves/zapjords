@@ -93,6 +93,13 @@ export const useRecipientSelector = ({
     const blockedCount = useMemo(() => contacts.filter(c => c.is_blocked).length, [contacts]);
     const excludedCount = useMemo(() => contacts.filter(c => isPhoneExcluded(c.phone, exclusionList)).length, [contacts, exclusionList]);
 
+    // Sem nenhum bloqueado restante, o filtro "só bloqueados" deixaria a tabela vazia: limpa sozinho.
+    useEffect(() => {
+        if (filterBlockedOnly && blockedCount === 0) {
+            setFilterBlockedOnly(false);
+        }
+    }, [filterBlockedOnly, blockedCount]);
+
     const filteredContacts = useMemo(() => {
         return applyFilters(contacts, {
             searchTerm,
