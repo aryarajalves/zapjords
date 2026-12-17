@@ -164,3 +164,40 @@ def test_saida_ja_existe_cai_em_sucesso_quando_nao_ligada():
     assert get_next_node("n1", edges, "exists") is None
     src = open(os.path.join(BACKEND_DIR, "core", "engine", "graph_executor.py"), encoding="utf-8").read()
     assert 'source_handle == "exists"' in src and 'get_next_node(current_node_id, edges, "success")' in src
+
+
+def test_create_duplicado_sem_achar_na_busca_vai_para_ja_existe():
+    """Conta admin não aparece em search_students, mas create_student acusa duplicidade."""
+    db, trigger, apply_vars = _setup()
+    node = {"id": "n8", "type": "communityAccountNode", "data": {"serverId": 1}}
+
+    def fake(server, tool, args):
+        if tool == "search_students":
+            return {"items": []}
+        if tool == "create_student":
+            raise McpExecutionError(f"Já existe uma conta cadastrada com o e-mail {EMAIL}.")
+        if tool == "generate_password_reset_link":
+            raise McpExecutionError("Operação permitida apenas para contas de aluno (perfil atual: 'admin').")
+        raise AssertionError(tool)
+
+    res, _, _ = _run(node, db, trigger, apply_vars, fake)
+    pd = trigger.processed_data
+    assert res == "exists"
+    assert pd["comunidade.ja_existia"] == "sim" and pd["comunidade.senha"] == ""
+    assert "senha_gerada" not in pd
+
+
+def test_bussola_create_duplicado_vai_para_ja_existe():
+    db, trigger, apply_vars = _setup()
+    node = {"id": "n9", "type": "bussolaAccountNode", "data": {"serverId": 2}}
+
+    def fake(server, tool, args):
+        if tool == "obter_usuario":
+            raise McpExecutionError("Usuário não encontrado (404)")
+        if tool == "criar_usuario":
+            raise McpExecutionError('{"error": "E-mail já cadastrado.", "status_code": 409}')
+        return {"reset_link": "https://bussola.exemplo/reset"}
+
+    res, _, _ = _run(node, db, trigger, apply_vars, fake)
+    assert res == "exists"
+    assert trigger.processed_data["bussola.link_redefinicao"] == "https://bussola.exemplo/reset"

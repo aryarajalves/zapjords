@@ -233,12 +233,21 @@ async def handle_mcp_account_node(db, trigger, node, apply_vars_func, sleep=asyn
             try:
                 account = await _call_with_retry(server, cfg["create_tool"], args, sleep)
             except Exception as exc:
-                # Conta criada em paralelo ou timeout após criar: confirma antes de falhar
-                if _matches(exc, DUPLICATE_HINTS) or _is_transient(exc):
+                if _matches(exc, DUPLICATE_HINTS):
+                    # A plataforma confirmou que o e-mail já tem conta (ex.: conta admin, que a busca
+                    # de alunos não lista). Segue por "Já existe" mesmo sem conseguir consultá-la.
+                    logger.info(f"🔁 [MCP_ACCOUNT] {label} informou conta já existente para o e-mail do trigger {trigger.id}.")
+                    already = True
+                    try:
+                        account = await _find_existing(platform, server, email, sleep) or {}
+                    except Exception as lookup_exc:
+                        logger.warning(f"⚠️ [MCP_ACCOUNT] Conta existente não consultável na {label}: {lookup_exc}")
+                        account = {}
+                elif _is_transient(exc):
+                    # Timeout após criar: confirma se a conta nasceu antes de falhar
                     existing = await _find_existing(platform, server, email, sleep)
                     if not existing:
                         raise
-                    already = _matches(exc, DUPLICATE_HINTS)
                     account = existing
                 else:
                     raise
