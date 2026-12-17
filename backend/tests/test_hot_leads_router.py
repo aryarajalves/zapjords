@@ -132,5 +132,67 @@ class TestHotLeadsRouter(unittest.TestCase):
         self.assertNotIn("Lead 2", names) # Atribuído ao Seller 2
         self.assertIn("Lead 3", names) # Não atribuído
 
+    # ---- Marcação manual pelo menu da conversa (Atendimento) ----
+    def _mark(self, user, phone, priority="Alta", name="Contato Manual"):
+        from fastapi import BackgroundTasks
+        from routers.hot_leads import mark_hot_lead_manually
+        bg = BackgroundTasks()
+        res = mark_hot_lead_manually(
+            data=schemas.HotLeadManualMark(contact_phone=phone, contact_name=name, priority=priority),
+            background_tasks=bg,
+            x_client_id=self.client_id,
+            db=self.db,
+            current_user=user,
+        )
+        return res, bg
+
+    def test_manual_mark_creates_lead_and_publishes_event(self):
+        res, bg = self._mark(self.admin_user, "+55 (85) 94444-4444", "Alta")
+        self.assertTrue(res["created"])
+        self.assertEqual(res["lead"]["priority"], "Alta")
+        self.assertEqual(res["lead"]["contact_phone"], "5585944444444")
+        self.assertEqual(res["lead"]["alert_name"], "Marcado no Atendimento")
+        self.assertEqual(bg.tasks[0].args[0], "new_hot_lead")
+        self.assertEqual(bg.tasks[0].args[1]["client_id"], self.client_id)
+
+    def test_manual_mark_existing_phone_updates_priority_without_duplicate(self):
+        res, bg = self._mark(self.admin_user, "+55 85 93333-3333", "Alta")
+        self.assertFalse(res["created"])
+        self.assertEqual(res["lead"]["id"], self.lead_unassigned.id)
+        self.assertEqual(res["lead"]["priority"], "Alta")
+        self.assertEqual(bg.tasks[0].args[0], "hot_lead_updated")
+        total = self.db.query(HotLead).filter(HotLead.client_id == self.client_id).count()
+        self.assertEqual(total, 3)
+
+    def test_manual_mark_by_seller_assigns_to_self(self):
+        res, _ = self._mark(self.seller_1, "5585955555555", "Baixa")
+        self.assertEqual(res["lead"]["assigned_user_id"], self.seller_1.id)
+
+    def test_manual_mark_seller_cannot_change_other_sellers_lead(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as ctx:
+            self._mark(self.seller_1, "5585922222222", "Baixa")
+        self.assertEqual(ctx.exception.status_code, 403)
+
+    def test_manual_mark_rejects_invalid_priority(self):
+        with self.assertRaises(Exception):
+            schemas.HotLeadManualMark(contact_phone="5585955555555", priority="Urgente")
+
+    def test_get_by_phone(self):
+        from routers.hot_leads import get_hot_lead_by_phone
+        found = get_hot_lead_by_phone(phone="85 91111-1111", x_client_id=self.client_id, db=self.db, current_user=self.admin_user)
+        self.assertIsNone(found["lead"])  # sem DDI não casa com 5585...
+        found = get_hot_lead_by_phone(phone="+55 85 91111-1111", x_client_id=self.client_id, db=self.db, current_user=self.admin_user)
+        self.assertEqual(found["lead"]["id"], self.lead_assigned_to_1.id)
+        other = get_hot_lead_by_phone(phone="5585911111111", x_client_id=999999, db=self.db, current_user=self.admin_user)
+        self.assertIsNone(other["lead"])
+
+    def test_phone_map_respects_seller_visibility(self):
+        from routers.hot_leads import get_hot_lead_phone_map
+        admin_map = {i["phone"]: i["priority"] for i in get_hot_lead_phone_map(x_client_id=self.client_id, db=self.db, current_user=self.admin_user)["items"]}
+        self.assertEqual(admin_map, {"5585911111111": "Alta", "5585922222222": "Média", "5585933333333": "Baixa"})
+        seller_map = {i["phone"] for i in get_hot_lead_phone_map(x_client_id=self.client_id, db=self.db, current_user=self.seller_1)["items"]}
+        self.assertEqual(seller_map, {"5585911111111", "5585933333333"})
+
 if __name__ == "__main__":
     unittest.main()

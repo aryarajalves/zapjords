@@ -1,5 +1,5 @@
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 import sys
 import os
 
@@ -78,7 +78,7 @@ async def test_weighted_hot_leads_distribution():
     # Vamos simular 4 atribuições consecutivas e verificar a sequência dos IDs designados
     assigned_ids = []
     
-    with patch("websocket_manager.manager.broadcast") as mock_broadcast:
+    with patch("core.engine.nodes.hot_leads.publish_hot_lead_event", new_callable=AsyncMock) as mock_broadcast:
         # Loop do ciclo (4 execuções)
         for i in range(4):
             # No motor real do funil, handle_hot_leads_node é rodado. 

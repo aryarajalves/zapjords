@@ -1,13 +1,25 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+import math
+from typing import List, Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
-from typing import List, Optional
-import math
+
 import models, schemas
-from database import SessionLocal
 from core.deps import get_current_user, get_validated_client_id
-from models.trigger import HotLead
+from core.logger import logger
+from database import SessionLocal
 from models.auth import User
+from models.trigger import HotLead
+from services.hot_leads_service import (
+    MANUAL_FUNNEL_ID,
+    MANUAL_NODE_ID,
+    get_eligible_sellers,
+    normalize_phone,
+    pick_seller_id,
+    publish_hot_lead_event,
+    serialize_hot_lead,
+)
 
 router = APIRouter(prefix="/hot-leads", tags=["HotLeads"])
 
@@ -117,10 +129,110 @@ def list_hot_leads(
         total_pages=total_pages,
     )
 
+def _find_lead_by_phone(db: Session, client_id: int, phone: str) -> Optional[HotLead]:
+    """Busca o lead quente mais recente do contato, comparando só os dígitos do telefone."""
+    digits = normalize_phone(phone)
+    if len(digits) < 8:
+        return None
+    candidates = (
+        db.query(HotLead).options(joinedload(HotLead.assigned_user))
+        .filter(HotLead.client_id == client_id, HotLead.contact_phone.ilike(f"%{digits[-8:]}%"))
+        .order_by(HotLead.created_at.desc(), HotLead.id.desc())
+        .limit(20)
+        .all()
+    )
+    return next((c for c in candidates if normalize_phone(c.contact_phone) == digits), None)
+
+
+@router.get("/by-phone")
+def get_hot_lead_by_phone(
+    phone: str = Query(..., min_length=8, max_length=30),
+    x_client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """Retorna o lead quente do contato (ou null) para o menu da conversa no Atendimento."""
+    lead = _find_lead_by_phone(db, x_client_id, phone)
+    if not lead:
+        return {"lead": None}
+    return {"lead": serialize_hot_lead(lead)}
+
+
+@router.get("/phone-map")
+def get_hot_lead_phone_map(
+    x_client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """Telefones (só dígitos) que são lead quente e sua prioridade, para o selo no Atendimento."""
+    query = db.query(HotLead.contact_phone, HotLead.priority).filter(HotLead.client_id == x_client_id)
+    if current_user.role == "vendedor":
+        query = query.filter(or_(HotLead.assigned_user_id == current_user.id, HotLead.assigned_user_id.is_(None)))
+    rows = query.order_by(HotLead.created_at.desc(), HotLead.id.desc()).limit(5000).all()
+
+    items = {}
+    for phone, priority in rows:
+        digits = normalize_phone(phone)
+        if digits and digits not in items:  # mantém o lead mais recente do contato
+            items[digits] = priority
+    return {"items": [{"phone": p, "priority": pr} for p, pr in items.items()]}
+
+
+@router.post("/manual")
+def mark_hot_lead_manually(
+    data: schemas.HotLeadManualMark,
+    background_tasks: BackgroundTasks,
+    x_client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    """Marca o contato como Lead Quente pelo menu da conversa (ou muda a prioridade se já for)."""
+    phone = normalize_phone(data.contact_phone)
+    if len(phone) < 8:
+        raise HTTPException(status_code=400, detail="Telefone do contato inválido")
+
+    existing = _find_lead_by_phone(db, x_client_id, phone)
+    if existing:
+        if current_user.role == "vendedor" and existing.assigned_user_id not in (None, current_user.id):
+            raise HTTPException(status_code=403, detail="Este lead quente está atribuído a outro vendedor")
+        existing.priority = data.priority
+        db.commit()
+        db.refresh(existing)
+        payload = serialize_hot_lead(existing)
+        logger.info(f"Lead Quente {existing.id} (cliente {x_client_id}) teve a prioridade alterada para {data.priority} pelo usuário {current_user.id}")
+        background_tasks.add_task(publish_hot_lead_event, "hot_lead_updated", payload)
+        return {"lead": payload, "created": False}
+
+    # Vendedor que marca fica com o lead; admin distribui no rodízio dos vendedores ativos
+    if current_user.role == "vendedor":
+        assigned_user_id = current_user.id
+    else:
+        sellers = get_eligible_sellers(db, x_client_id)
+        assigned_user_id = pick_seller_id(db, x_client_id, MANUAL_FUNNEL_ID, MANUAL_NODE_ID, sellers)
+
+    lead = HotLead(
+        client_id=x_client_id,
+        contact_name=(data.contact_name or "").strip() or phone,
+        contact_phone=phone,
+        alert_name="Marcado no Atendimento",
+        priority=data.priority,
+        context_message=None,
+        assigned_user_id=assigned_user_id,
+    )
+    db.add(lead)
+    db.commit()
+    db.refresh(lead)
+    payload = serialize_hot_lead(lead)
+    logger.info(f"Lead Quente {lead.id} criado manualmente no Atendimento (cliente {x_client_id}, prioridade {data.priority}, vendedor {assigned_user_id})")
+    background_tasks.add_task(publish_hot_lead_event, "new_hot_lead", payload)
+    return {"lead": payload, "created": True}
+
+
 @router.put("/{lead_id}", response_model=schemas.HotLead)
 def update_hot_lead(
     lead_id: int,
     data: schemas.HotLeadUpdate,
+    background_tasks: BackgroundTasks,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -153,6 +265,7 @@ def update_hot_lead(
 
     db.commit()
     db.refresh(lead)
+    background_tasks.add_task(publish_hot_lead_event, "hot_lead_updated", serialize_hot_lead(lead))
 
     assigned_user_name = None
     if lead.assigned_user:
@@ -175,6 +288,7 @@ def update_hot_lead(
 @router.delete("/{lead_id}")
 def delete_hot_lead(
     lead_id: int,
+    background_tasks: BackgroundTasks,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -191,6 +305,8 @@ def delete_hot_lead(
     if current_user.role == "vendedor":
         raise HTTPException(status_code=403, detail="Vendedores não possuem permissão para excluir leads")
 
+    deleted_phone = normalize_phone(lead.contact_phone)
     db.delete(lead)
     db.commit()
+    background_tasks.add_task(publish_hot_lead_event, "hot_lead_deleted", {"id": lead_id, "client_id": x_client_id, "contact_phone": deleted_phone})
     return {"message": "Lead Quente excluído com sucesso"}

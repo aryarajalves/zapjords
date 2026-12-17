@@ -44,6 +44,8 @@ class MockDB:
             return filtered_query
             
         mock_query.filter.side_effect = filter_side_effect
+        # O nó usa query(User).join(...).filter(...)
+        mock_query.join.return_value = mock_query
         return mock_query
 
     def add(self, instance):
@@ -52,6 +54,9 @@ class MockDB:
     def commit(self):
         self.committed = True
 
+    def rollback(self):
+        pass
+
     def refresh(self, instance):
         # Simula preenchimento de ID e data no objeto salvo
         instance.id = 999
@@ -59,7 +64,7 @@ class MockDB:
         instance.created_at = datetime.now()
 
 @pytest.mark.asyncio
-@patch("core.engine.nodes.hot_leads.manager.broadcast", new_callable=AsyncMock)
+@patch("core.engine.nodes.hot_leads.publish_hot_lead_event", new_callable=AsyncMock)
 async def test_hot_leads_node_round_robin_distribution(mock_broadcast):
     # Setup
     trigger = MockTrigger()
@@ -94,7 +99,7 @@ async def test_hot_leads_node_round_robin_distribution(mock_broadcast):
     
     # Valida o estado de RR criado
     rr_state = next(x for x in db.added if isinstance(x, RoundRobinState))
-    assert rr_state.last_path_id == "101"
+    assert rr_state.last_path_id == "0:101"  # formato ponderado "indice:id"
     
     # Valida o lead quente inserido
     hot_lead = next(x for x in db.added if isinstance(x, HotLead))
@@ -106,13 +111,14 @@ async def test_hot_leads_node_round_robin_distribution(mock_broadcast):
 
     # Valida chamada do WebSocket
     assert mock_broadcast.called is True
-    call_args = mock_broadcast.call_args[0][0]
-    assert call_args["event"] == "new_hot_lead"
-    assert call_args["data"]["assigned_user_id"] == 101
+    event_name, event_data = mock_broadcast.call_args[0]
+    assert event_name == "new_hot_lead"
+    assert event_data["assigned_user_id"] == 101
+    assert event_data["client_id"] == trigger.client_id
 
 
 @pytest.mark.asyncio
-@patch("core.engine.nodes.hot_leads.manager.broadcast", new_callable=AsyncMock)
+@patch("core.engine.nodes.hot_leads.publish_hot_lead_event", new_callable=AsyncMock)
 async def test_hot_leads_node_random_distribution(mock_broadcast):
     trigger = MockTrigger()
     seller = User(id=105, email="seller5@test.com", full_name="Seller Five", role="vendedor", is_active=True)

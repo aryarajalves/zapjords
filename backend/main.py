@@ -491,6 +491,8 @@ async def startup_event():
         try:
             from services.unified_labels import unify_all_pending_clients
             asyncio.get_event_loop().run_in_executor(None, unify_all_pending_clients)  # não bloqueia o boot
+            from services.unified_labels.mapping_merge import run_webhook_mapping_label_merge
+            asyncio.get_event_loop().run_in_executor(None, run_webhook_mapping_label_merge)  # campo único no gatilho de webhook
         except Exception as e_labels:
             logger.error(f"❌ Erro na junção automática de etiquetas: {e_labels}")
         

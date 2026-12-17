@@ -1,6 +1,18 @@
 import React from 'react';
-import { FiTrash2, FiClock, FiMessageSquare, FiExternalLink } from 'react-icons/fi';
-import { toast } from 'react-hot-toast';
+import { FiTrash2, FiClock, FiMessageSquare } from 'react-icons/fi';
+
+// Abre a conversa do contato na tela de Atendimento do próprio ZapJords (mesmo fluxo do Kanban)
+export function openChatInApp(phone, contactName = '') {
+    if (!phone) return;
+    localStorage.setItem('crm_target_chat_phone', phone);
+    if (contactName) localStorage.setItem('crm_target_chat_name', contactName);
+    window.dispatchEvent(new CustomEvent('navigate-view', { detail: 'chat_conversations' }));
+    setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('select-chat-convo', {
+            detail: { phone, contact_name: contactName }
+        }));
+    }, 150);
+}
 
 export default function HotLeadCard({
     lead,
@@ -76,22 +88,10 @@ export default function HotLeadCard({
 
                 <div className="flex items-center justify-between mt-1">
                     <div className="flex gap-2">
-                        <a
-                            href={`https://wa.me/${lead.contact_phone}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-2 text-gray-400 hover:text-green-500 hover:bg-green-50 dark:hover:bg-green-950/20 rounded-lg transition-colors"
-                            title="Chamar no WhatsApp"
-                        >
-                            <FiExternalLink size={16} />
-                        </a>
                         <button
-                            onClick={() => {
-                                toast.success("Abrindo conversa...");
-                                window.open(`https://wa.me/${lead.contact_phone}`, "_blank");
-                            }}
+                            onClick={() => openChatInApp(lead.contact_phone, lead.contact_name)}
                             className="p-2 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-lg transition-colors"
-                            title="Ver Conversa"
+                            title="Abrir conversa no Atendimento"
                         >
                             <FiMessageSquare size={16} />
                         </button>

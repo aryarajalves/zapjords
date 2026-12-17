@@ -19,6 +19,11 @@ import {
     BsStars
 } from 'react-icons/bs';
 
+import { useAuth } from '../../../AuthContext';
+import ConfirmModal from '../../../components/ConfirmModal';
+import { useConversationHotLead } from '../hooks/useConversationHotLead';
+import HotLeadMenuItem from './HotLeadMenuItem';
+
 export default function ActiveChatMoreActionsMenu({
     selectedConvo,
     engine,
@@ -38,7 +43,22 @@ export default function ActiveChatMoreActionsMenu({
     setIsSearchMode
 }) {
     const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+    const [isRemoveHotLeadOpen, setIsRemoveHotLeadOpen] = useState(false);
     const moreMenuRef = useRef(null);
+    // Mesmo padrão do ChatMessageBubble: tolera render fora do AuthProvider
+    let authUser = null;
+    try {
+        authUser = useAuth()?.user || null;
+    } catch {
+        authUser = null;
+    }
+    const user = authUser || engine?.currentUser || null;
+    const hotLead = useConversationHotLead({
+        phone: selectedConvo.phone,
+        contactName: selectedConvo.contact_name,
+        clientId: activeClientId,
+        enabled: isMoreMenuOpen,
+    });
 
     useEffect(() => {
         if (!isMoreMenuOpen) return;
@@ -180,6 +200,18 @@ export default function ActiveChatMoreActionsMenu({
                         <span>{selectedConvo.urgent ? 'Remover urgência' : 'Marcar como urgente'}</span>
                     </button>
 
+                    <HotLeadMenuItem
+                        lead={hotLead.lead}
+                        isLoading={hotLead.isLoading}
+                        isSaving={hotLead.isSaving}
+                        canRemove={user?.role !== 'vendedor'}
+                        onSelectPriority={hotLead.markAsHotLead}
+                        onRequestRemove={() => {
+                            setIsMoreMenuOpen(false);
+                            setIsRemoveHotLeadOpen(true);
+                        }}
+                    />
+
                     <button
                         type="button"
                         onClick={() => {
@@ -245,6 +277,19 @@ export default function ActiveChatMoreActionsMenu({
                     </button>
                 </div>
             )}
+
+            <ConfirmModal
+                isOpen={isRemoveHotLeadOpen}
+                onClose={() => setIsRemoveHotLeadOpen(false)}
+                onConfirm={async () => {
+                    await hotLead.removeHotLead();
+                    setIsRemoveHotLeadOpen(false);
+                }}
+                title="Remover dos Leads Quentes"
+                message="Este contato sairá da fila de Leads Quentes. Deseja continuar?"
+                confirmText="Remover"
+                isDangerous
+            />
         </div>
     );
 }

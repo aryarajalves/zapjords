@@ -11,6 +11,7 @@ import {
 import ConfirmModal from '../../components/ConfirmModal';
 import HotLeadsPagination from './HotLeadsPagination';
 import HotLeadCard from './HotLeadCard';
+import { useHotLeadsWebSocket } from './useHotLeadsWebSocket';
 
 export default function HotLeads() {
     const { user } = useAuth();
@@ -96,6 +97,17 @@ export default function HotLeads() {
     useEffect(() => {
         fetchData();
     }, [fetchData]);
+
+    // Tempo real: recarrega a lista quando um lead do cliente é criado, alterado ou removido
+    useHotLeadsWebSocket({
+        clientId: activeClient?.id,
+        onChange: (eventName, data) => {
+            if (eventName === 'new_hot_lead') {
+                toast(`🔥 Novo lead quente: ${data.contact_name || data.contact_phone || ''}`);
+            }
+            fetchData();
+        },
+    });
 
     // Trata atribuição de vendedor
     const handleAssignSeller = async (leadId, sellerId) => {
