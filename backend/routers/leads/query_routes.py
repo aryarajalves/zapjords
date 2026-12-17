@@ -329,17 +329,16 @@ def get_lead_filters(
     # Buscar também etiquetas internas mapeadas nas configurações de integração do cliente (a menos que only_leads seja True)
     if not only_leads:
         try:
-            mapping_tags_raw = db.query(models.WebhookEventMapping.internal_tags)\
+            from services.unified_labels.helpers import merge_mapping_labels
+            mapping_tags_raw = db.query(models.WebhookEventMapping.chatwoot_label, models.WebhookEventMapping.internal_tags)\
                 .join(models.WebhookIntegration, models.WebhookEventMapping.integration_id == models.WebhookIntegration.id)\
-                .filter(models.WebhookIntegration.client_id == client_id, models.WebhookEventMapping.internal_tags != None)\
-                .distinct().all()
+                .filter(models.WebhookIntegration.client_id == client_id)\
+                .all()
             for row in mapping_tags_raw:
-                if row[0]:
-                    parts = [t.strip() for t in row[0].split(',') if t.strip()]
-                    for p in parts:
-                        key = p.lower()
-                        if key not in unique_tags_map:
-                            unique_tags_map[key] = p
+                for p in merge_mapping_labels(row[0], row[1]):
+                    key = p.lower()
+                    if key not in unique_tags_map:
+                        unique_tags_map[key] = p
         except Exception as e:
             logger.error(f"Erro ao buscar tags mapeadas em get_lead_filters: {e}")
 

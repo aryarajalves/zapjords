@@ -136,9 +136,40 @@ describe('LeadTableRow modular components and utils', () => {
         />
       );
 
-      const lockBtn = screen.getByTitle(/Proteger contato/i);
-      fireEvent.click(lockBtn);
+      fireEvent.click(screen.getByTitle('Mais opções'));
+      fireEvent.click(screen.getByText('Proteger contato'));
       expect(onToggleLock).toHaveBeenCalledWith(lead);
+      expect(screen.queryByTestId('lead-row-actions-menu')).toBeNull();
+    });
+
+    it('mostra só Editar e ⋮; menu traz bloquear, proteger e excluir por último', () => {
+      const onDelete = vi.fn();
+      const lead = { id: 2, is_locked: false, is_really_blocked: true, variables: { a: 1 } };
+
+      render(
+        <LeadRowActions
+          lead={lead}
+          togglingLock={null}
+          onOpenVariables={vi.fn()}
+          onEdit={vi.fn()}
+          onOpenBlockModal={vi.fn()}
+          onUnblockSingle={vi.fn()}
+          onToggleLock={vi.fn()}
+          onDelete={onDelete}
+        />
+      );
+
+      expect(screen.getAllByRole('button')).toHaveLength(2);
+      fireEvent.click(screen.getByTitle('Mais opções'));
+      const items = screen.getAllByRole('menuitem');
+      expect(items.map((i) => i.textContent.trim())).toEqual([
+        'Ver dados / colunas IA',
+        'Desbloquear contato',
+        'Proteger contato',
+        'Excluir contato'
+      ]);
+      fireEvent.click(items[3]);
+      expect(onDelete).toHaveBeenCalledWith(lead);
     });
   });
 

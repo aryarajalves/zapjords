@@ -63,7 +63,7 @@ describe('LeadTableRow Component - Block/Unblock Action', () => {
       </table>
     );
 
-    const blockBtn = screen.getByTitle('Bloquear ou Colocar em Repouso');
+    const blockBtn = (fireEvent.click(screen.getByTitle('Mais opções')), screen.getByText('Bloquear ou colocar em repouso'));
     expect(blockBtn).toBeInTheDocument();
 
     fireEvent.click(blockBtn);
@@ -99,7 +99,7 @@ describe('LeadTableRow Component - Block/Unblock Action', () => {
       </table>
     );
 
-    const unblockBtn = screen.getByTitle('Contato Bloqueado — clique para desbloquear');
+    const unblockBtn = (fireEvent.click(screen.getByTitle('Mais opções')), screen.getByText('Desbloquear contato'));
     expect(unblockBtn).toBeInTheDocument();
 
     fireEvent.click(unblockBtn);
@@ -135,7 +135,7 @@ describe('LeadTableRow Component - Block/Unblock Action', () => {
       </table>
     );
 
-    const unblockBtn = screen.getByTitle('Contato em Repouso — clique para remover do repouso');
+    const unblockBtn = (fireEvent.click(screen.getByTitle('Mais opções')), screen.getByText('Remover do repouso'));
     expect(unblockBtn).toBeInTheDocument();
 
     fireEvent.click(unblockBtn);

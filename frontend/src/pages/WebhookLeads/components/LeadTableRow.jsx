@@ -62,9 +62,9 @@ export default function LeadTableRow({
   };
 
   return (
-    <tr className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors group">
-      {/* Seleção */}
-      <td className="px-3 py-2.5">
+    <tr className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors group">
+      {/* Seleção (fixa à esquerda) */}
+      <td className="sticky left-0 z-10 w-11 min-w-[44px] bg-white dark:bg-gray-800 group-hover:bg-gray-50 dark:group-hover:bg-gray-700 transition-colors px-3 py-2.5">
         <input
           type="checkbox"
           className="rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 bg-white dark:bg-gray-800 disabled:opacity-30 disabled:cursor-not-allowed"
@@ -75,8 +75,8 @@ export default function LeadTableRow({
         />
       </td>
 
-      {/* Identificação e Contato */}
-      <td className="px-3 py-2.5">
+      {/* Identificação e Contato (fixa à esquerda) */}
+      <td className="sticky left-11 z-10 shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)] bg-white dark:bg-gray-800 group-hover:bg-gray-50 dark:group-hover:bg-gray-700 transition-colors px-3 py-2.5">
         <LeadInfoCell lead={lead} onOpenResetModal={() => setShowResetModal(true)} />
       </td>
 
@@ -118,7 +118,7 @@ export default function LeadTableRow({
       </td>
 
       {/* Ações */}
-      <td className="w-52 min-w-[210px] pl-3 pr-6 py-2.5 text-right whitespace-nowrap">
+      <td className="sticky right-0 z-10 shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.25)] bg-white dark:bg-gray-800 group-hover:bg-gray-50 dark:group-hover:bg-gray-700 transition-colors w-52 min-w-[210px] pl-3 pr-6 py-2.5 text-right whitespace-nowrap">
         <LeadRowActions
           lead={lead}
           togglingLock={togglingLock}

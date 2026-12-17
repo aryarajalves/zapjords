@@ -151,8 +151,8 @@ export default function Table({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse min-w-[1100px]">
           <thead>
-            <tr className="bg-gray-50 dark:bg-gray-900/50 border-b border-gray-100 dark:border-gray-700">
-              <th className="w-8 px-3 py-3">
+            <tr className="bg-gray-50 dark:bg-gray-900 border-b border-gray-100 dark:border-gray-700">
+              <th className="sticky left-0 z-10 w-11 min-w-[44px] bg-gray-50 dark:bg-gray-900 px-3 py-3">
                 <input
                   type="checkbox"
                   className="rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500 bg-white dark:bg-gray-800"
@@ -160,7 +160,7 @@ export default function Table({
                   onChange={handleSelectAll}
                 />
               </th>
-              <th className="px-3 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Lead</th>
+              <th className="sticky left-11 z-10 shadow-[6px_0_8px_-6px_rgba(0,0,0,0.25)] bg-gray-50 dark:bg-gray-900 px-3 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Lead</th>
               <th className="px-3 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Email</th>
               <th className="px-3 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Etiquetas</th>
               {showCustomColumns && customColumnsKeys.map(key => (
@@ -168,7 +168,7 @@ export default function Table({
               ))}
               <th className="px-3 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Atualizado</th>
               <th className="px-3 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Chegada</th>
-              <th className="w-52 min-w-[210px] pl-3 pr-6 py-3 text-right text-[11px] font-bold text-gray-500 uppercase tracking-wider">Ações</th>
+              <th className="sticky right-0 z-10 shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.25)] bg-gray-50 dark:bg-gray-900 w-52 min-w-[210px] pl-3 pr-6 py-3 text-right text-[11px] font-bold text-gray-500 uppercase tracking-wider">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
