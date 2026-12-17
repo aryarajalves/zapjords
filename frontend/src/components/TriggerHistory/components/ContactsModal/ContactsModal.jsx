@@ -16,7 +16,8 @@ const ContactsModal = ({
   contactsSearchPhone, setContactsSearchPhone,
   contactsFilterDdi, setContactsFilterDdi,
   contactsFilterDdd, setContactsFilterDdd,
-  contactsDdiOptions = [], contactsDddOptions = []
+  contactsDdiOptions = [], contactsDddOptions = [],
+  contactsTagFilters
 }) => {
   const {
     selectedPhones,
@@ -69,7 +70,8 @@ const ContactsModal = ({
     activeClient, onRefresh,
     contactsSearchPhone, setContactsSearchPhone,
     contactsFilterDdi, setContactsFilterDdi,
-    contactsFilterDdd, setContactsFilterDdd
+    contactsFilterDdd, setContactsFilterDdd,
+    contactsTagFilters
   });
 
   const { handleCopyContacts } = useCopyContacts({
@@ -123,6 +125,7 @@ const ContactsModal = ({
           setContactsFilterDdd={setContactsFilterDdd}
           contactsDdiOptions={contactsDdiOptions}
           contactsDddOptions={contactsDddOptions}
+          contactsTagFilters={contactsTagFilters}
           setPage={setPage}
         />
 

@@ -7,6 +7,8 @@ import models, schemas
 import csv, io, math, re
 from core.deps import get_current_user, get_db, get_validated_client_id
 from config_loader import get_setting
+from services.trigger_contact_tags import TagFilter, count_tags, load_client_tags_by_suffix, tags_for_phone
+from services.unified_labels.helpers import phone_suffix
 
 router = APIRouter()
 
@@ -26,6 +28,9 @@ async def get_trigger_messages(
     search_phone: Optional[str] = None,
     filter_ddi: Optional[str] = None,
     filter_ddd: Optional[str] = None,
+    tags: Optional[List[str]] = Query(None),
+    exclude_tags: Optional[List[str]] = Query(None),
+    tag_mode: Optional[str] = "OR",
     limit: int = Query(20, ge=1, le=500),
     skip: int = Query(0, ge=0),
     client_id: int = Depends(get_validated_client_id),
@@ -43,8 +48,13 @@ async def get_trigger_messages(
     child_ids = [c[0] for c in db.query(models.ScheduledTrigger.id).filter(models.ScheduledTrigger.parent_id == trigger_id).all()]
     all_trigger_ids += child_ids
 
-    # Tratamento dedicado para listar contatos restantes (não processados)
-    if status_filter == 'remaining':
+    # Etiquetas do cadastro único (contato + conversa) para exibir e filtrar
+    tag_filter = TagFilter(tags, exclude_tags, tag_mode)
+    client_tags_map = load_client_tags_by_suffix(db, client_id)
+
+    # Tratamento dedicado para listar a lista original do disparo: restantes (não processados) ou total
+    if status_filter in ('remaining', 'total'):
+        is_total_list = status_filter == 'total'
         from services.utils.phone_utils import normalize_phone
         raw_contacts = trigger.contacts_list or []
 
@@ -65,12 +75,16 @@ async def get_trigger_messages(
         remaining_items = []
         seen_raw_phones = {}
         unique_reasons_remaining = set()
+        tab_tags = []
 
         for idx, c in enumerate(raw_contacts):
-            phone_raw = c if isinstance(c, str) else (c.get('phone') or c.get('telefone') or c.get('whatsapp') or c.get('contact_phone') or c.get('number') or '')
+            phone_raw = c if isinstance(c, str) else (c.get('phone') or c.get('telefone') or c.get('whatsapp') or c.get('contact_phone') or c.get('phone_number') or c.get('number') or ((c.get('meta') or {}).get('sender') or {}).get('phone_number') or '')
             p_norm = normalize_phone(phone_raw)
-            name = '' if isinstance(c, str) else (c.get('nome') or c.get('name') or c.get('full_name') or c.get('{{1}}') or c.get('1') or '')
+            name = '' if isinstance(c, str) else (c.get('nome') or c.get('name') or c.get('full_name') or c.get('contact_name') or c.get('{{1}}') or c.get('1') or '')
             tags_raw = '' if isinstance(c, str) else (c.get('tags') or c.get('rowTags') or '')
+            if isinstance(tags_raw, list):
+                tags_raw = ', '.join(t for t in tags_raw if isinstance(t, str))
+            contact_tags = tags_for_phone(client_tags_map, phone_raw, tags_raw if isinstance(tags_raw, str) else None)
 
             is_dup = False
             if p_norm:
@@ -89,8 +103,10 @@ async def get_trigger_messages(
                 processed_phone_counts[suffix] -= 1
                 is_processed = True
 
-            if not is_processed:
-                if not p_norm:
+            if is_total_list or not is_processed:
+                if is_total_list:
+                    reason = None
+                elif not p_norm:
                     reason = "Telefone ausente ou inválido"
                 elif is_dup:
                     reason = "Número duplicado na lista (ignorado para evitar repetição)"
@@ -99,7 +115,9 @@ async def get_trigger_messages(
                 else:
                     reason = "Pendente de envio"
 
-                unique_reasons_remaining.add(reason)
+                if reason:
+                    unique_reasons_remaining.add(reason)
+                tab_tags.append(contact_tags)
 
                 clean_p = "".join(filter(str.isdigit, str(phone_raw)))
                 if search_phone and "".join(filter(str.isdigit, search_phone)) not in clean_p:
@@ -110,7 +128,9 @@ async def get_trigger_messages(
                     c_ddd = "".join(filter(str.isdigit, filter_ddd))
                     if not (clean_p.startswith(f"55{c_ddd}") or clean_p.startswith(c_ddd)):
                         continue
-                if failure_reason and failure_reason != 'all' and reason != failure_reason:
+                if not is_total_list and failure_reason and failure_reason != 'all' and reason != failure_reason:
+                    continue
+                if tag_filter.active and not tag_filter.matches(contact_tags):
                     continue
 
                 remaining_items.append({
@@ -135,10 +155,11 @@ async def get_trigger_messages(
                     "updated_at": trigger.updated_at.isoformat() if trigger.updated_at else None,
                     "contact_name": name or str(phone_raw),
                     "chatwoot_url": None,
-                    "lead_tags": tags_raw or None,
+                    "lead_tags": ", ".join(contact_tags) or None,
                     "failure_resolution": None,
                     "failure_resolved_at": None,
-                    "is_remaining": True
+                    "is_remaining": not is_total_list,
+                    "is_bulk_raw": is_total_list
                 })
 
         total_rem = len(remaining_items)
@@ -159,13 +180,15 @@ async def get_trigger_messages(
             "free": 0,
             "template": 0,
             "private_note": trigger.total_private_notes or 0,
-            "remaining": max(0, total_c - proc_num)
+            "remaining": max(0, total_c - proc_num),
+            "total": len(raw_contacts)
         }
         return {
             "items": paginated_rem,
             "counts": counts,
             "total": total_rem,
-            "failure_reasons": sorted(list(unique_reasons_remaining))
+            "failure_reasons": sorted(list(unique_reasons_remaining)),
+            "available_tags": count_tags(tab_tags)
         }
 
     base_query = db.query(models.MessageStatus).filter(models.MessageStatus.trigger_id == trigger_id)
@@ -250,6 +273,14 @@ async def get_trigger_messages(
         elif status_filter == 'private_note':
             base_query = base_query.filter(models.MessageStatus.private_note_posted == True)
 
+    # Etiquetas presentes na aba atual (antes de busca/DDI/DDD/etiqueta) para montar o filtro
+    tab_tags_by_suffix = {}
+    for (tab_phone,) in base_query.with_entities(models.MessageStatus.phone_number).distinct().all():
+        tab_suf = phone_suffix(tab_phone) or str(tab_phone or "")
+        if tab_suf and tab_suf not in tab_tags_by_suffix:
+            tab_tags_by_suffix[tab_suf] = tags_for_phone(client_tags_map, tab_phone)
+    available_tags = count_tags(tab_tags_by_suffix.values())
+
     if failure_reason and failure_reason != 'all':
         if status_filter == 'retrying':
             base_query = base_query.filter(or_(
@@ -309,6 +340,11 @@ async def get_trigger_messages(
                     models.MessageStatus.phone_number.like(f"{clean_ddd}%")
                 ))
 
+    if tag_filter.active:
+        candidate_phones = [row[0] for row in base_query.with_entities(models.MessageStatus.phone_number).distinct().all()]
+        matched_phones = [p for p in candidate_phones if tag_filter.matches(tags_for_phone(client_tags_map, p))]
+        base_query = base_query.filter(models.MessageStatus.phone_number.in_(matched_phones))
+
     if trigger.is_bulk:
         subquery = base_query.with_entities(func.max(models.MessageStatus.id)).group_by(models.MessageStatus.phone_number)
         base_query = db.query(models.MessageStatus).filter(models.MessageStatus.id.in_(subquery))
@@ -318,7 +354,7 @@ async def get_trigger_messages(
     
     # Fallback virtual para quando não há registros no MessageStatus (por ex: disparos de funil antigos ou em lote em andamento)
     virtual_items = []
-    if total == 0 and trigger.is_bulk:
+    if total == 0 and trigger.is_bulk and not tag_filter.active:
         children = db.query(models.ScheduledTrigger).filter(models.ScheduledTrigger.parent_id == trigger_id).all()
         if children:
             for child in children:
@@ -451,29 +487,6 @@ async def get_trigger_messages(
                     name = c.get('{{1}}') or c.get('1') or c.get('nome') or c.get('name') or c.get('full_name') or c.get('contact_name') or ""
                     if clean_p: contacts_map[clean_p] = name
 
-    # Extrair os sufixos de telefone dos itens da página atual para buscar tags apenas deles
-    target_items = virtual_items if len(virtual_items) > 0 else items
-    page_phone_suffixes = set()
-    for item in target_items:
-        p = item.get("phone_number") if isinstance(item, dict) else getattr(item, "phone_number", None)
-        if p:
-            clean_p = "".join(filter(str.isdigit, str(p)))
-            if clean_p:
-                page_phone_suffixes.add(clean_p[-8:] if len(clean_p) >= 8 else clean_p)
-
-    lead_tags_map = {}
-    if page_phone_suffixes:
-        like_conds = [models.WebhookLead.phone.like(f"%{suf}") for suf in page_phone_suffixes]
-        leads = db.query(models.WebhookLead.phone, models.WebhookLead.tags).filter(
-            models.WebhookLead.client_id == client_id,
-            or_(*like_conds)
-        ).all()
-        for lead_phone, tags in leads:
-            if lead_phone:
-                clean_p = "".join(filter(str.isdigit, str(lead_phone)))
-                last8 = clean_p[-8:] if len(clean_p) >= 8 else clean_p
-                if last8:
-                    lead_tags_map[last8] = tags
 
     serialized_items = []
     if len(virtual_items) > 0:
@@ -487,8 +500,7 @@ async def get_trigger_messages(
             if convo_id and account_id: item.chatwoot_url = f"{base_url}/app/accounts/{account_id}/conversations/{convo_id}"
             else: item.chatwoot_url = None
             
-            last8 = clean_item_p[-8:] if len(clean_item_p) >= 8 else clean_item_p
-            lead_tags = lead_tags_map.get(last8) if last8 else None
+            lead_tags = ", ".join(tags_for_phone(client_tags_map, item.phone_number)) or None
 
             item_dict = {
                 "id": item.id,
@@ -607,7 +619,7 @@ async def get_trigger_messages(
                 "remaining": 0,
             }
 
-    return {"items": serialized_items, "counts": counts, "total": total, "failure_reasons": unique_reasons, "failure_reason_counts": failure_reason_counts}
+    return {"items": serialized_items, "counts": counts, "total": total, "failure_reasons": unique_reasons, "failure_reason_counts": failure_reason_counts, "available_tags": available_tags}
 
 @router.get("/{trigger_id}/failures-csv", summary="Exportar Falhas CSV")
 def export_failures_csv(

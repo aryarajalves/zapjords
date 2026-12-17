@@ -10,6 +10,7 @@ export function useContactsModalPagination({
     contactsFilter,
     contactsTypeFilter,
     contactsErrorFilter,
+    tagKey = '',
     setSelectedPhones,
     setContactsSearchPhone,
     setContactsFilterDdi,
@@ -49,7 +50,7 @@ export function useContactsModalPagination({
             if (setContactsFilterDdi) setContactsFilterDdi('');
             if (setContactsFilterDdd) setContactsFilterDdd('');
         }
-    }, [contactsModal?.isOpen, contactsFilter, contactsTypeFilter, contactsErrorFilter]);
+    }, [contactsModal?.isOpen, contactsFilter, contactsTypeFilter, contactsErrorFilter, tagKey]);
 
     useEffect(() => {
         if (!contactsModal?.isOpen && setContactsErrorFilter) {

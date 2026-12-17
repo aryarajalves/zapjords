@@ -232,6 +232,7 @@ export const useTriggerHistory = (refreshKey, initialTriggerType = 'bulk') => {
         contactsFilterDdi, setContactsFilterDdi,
         contactsFilterDdd, setContactsFilterDdd,
         contactsDdiOptions, contactsDddOptions,
+        contactsTagFilters,
         loadingContacts,
         contactsPage, setContactsPage,
         contactsPerPage, setContactsPerPage,
@@ -280,6 +281,7 @@ export const useTriggerHistory = (refreshKey, initialTriggerType = 'bulk') => {
         contactsFilterDdi, setContactsFilterDdi,
         contactsFilterDdd, setContactsFilterDdd,
         contactsDdiOptions, contactsDddOptions,
+        contactsTagFilters,
         sortBy, setSortBy
     };
 };

@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { getAvailableDdiDdd } from '../../../../utils/dddInfo';
+import { appendTagParams, getContactPhone, tagFiltersKey } from '../contactsModal/contactUtils';
 
 export function useTriggerContactsLoader({
     activeClient,
@@ -22,6 +23,22 @@ export function useTriggerContactsLoader({
     const [contactsPage, setContactsPage] = useState(1);
     const [contactsPerPage, setContactsPerPage] = useState(20);
     const [contactsTotal, setContactsTotal] = useState(0);
+    const [contactsTags, setContactsTags] = useState([]);
+    const [contactsExcludedTags, setContactsExcludedTags] = useState([]);
+    const [contactsTagMode, setContactsTagMode] = useState('OR');
+    const [contactsAvailableTags, setContactsAvailableTags] = useState([]);
+
+    const contactsTagFilters = {
+        tags: contactsTags, setTags: setContactsTags,
+        excludedTags: contactsExcludedTags, setExcludedTags: setContactsExcludedTags,
+        tagMode: contactsTagMode, setTagMode: setContactsTagMode,
+        availableTags: contactsAvailableTags
+    };
+    const resetTagFilters = () => {
+        setContactsTags([]);
+        setContactsExcludedTags([]);
+        setContactsTagMode('OR');
+    };
 
     const fetchTriggerContacts = async () => {
         if (!contactsModal?.triggerId) return;
@@ -31,53 +48,18 @@ export function useTriggerContactsLoader({
             const params = new URLSearchParams();
 
             if (contactsFilter === 'total') {
+                // Opções de DDI/DDD vêm da lista completa do disparo (os itens já chegam paginados e com etiquetas)
                 const resT = await fetchWithAuth(`${API_URL}/triggers/${contactsModal.triggerId}`, {}, activeClient?.id);
                 if (resT.ok) {
                     const trig = await resT.json();
-                    const raw = trig.contacts_list || [];
-
-                    const allFormatted = raw.map(c => {
-                        const phone = typeof c === 'string' ? c : (c.phone || c.whatsapp || c.telefone || c.contact_phone || c.phone_number || c.number || c.meta?.sender?.phone_number || '');
-                        const name = typeof c === 'object' ? (c.nome || c.name || c.full_name || c.contact_name || c.meta?.sender?.name || c['{{1}}'] || c['1'] || '') : '';
-                        return {
-                            phone_number: phone,
-                            contact_name: name,
-                            status: 'pending',
-                            timestamp: trig.created_at,
-                            is_bulk_raw: true
-                        };
-                    });
-
                     const cleanSearch = contactsSearchPhone ? contactsSearchPhone.replace(/\D/g, '') : '';
-                    const cleanDdi = contactsFilterDdi ? contactsFilterDdi.replace(/\D/g, '') : '';
-                    const cleanDdd = contactsFilterDdd ? contactsFilterDdd.replace(/\D/g, '') : '';
-
-                    const filtered = allFormatted.filter(c => {
-                        const digits = (c.phone_number || '').replace(/\D/g, '');
-                        if (cleanSearch && !digits.includes(cleanSearch)) return false;
-                        if (cleanDdi && !digits.startsWith(cleanDdi)) return false;
-                        if (cleanDdd && !(digits.startsWith(`55${cleanDdd}`) || digits.startsWith(cleanDdd))) return false;
-                        return true;
-                    });
-
-                    const start = (contactsPage - 1) * contactsPerPage;
-                    const paginated = filtered.slice(start, start + contactsPerPage);
-
+                    const allPhones = (trig.contacts_list || []).map(getContactPhone).filter(Boolean);
                     const optionsSource = cleanSearch
-                        ? allFormatted.filter(c => (c.phone_number || '').replace(/\D/g, '').includes(cleanSearch))
-                        : allFormatted;
-                    const { ddis, ddds } = getAvailableDdiDdd(optionsSource.map(c => c.phone_number));
+                        ? allPhones.filter(p => String(p).replace(/\D/g, '').includes(cleanSearch))
+                        : allPhones;
+                    const { ddis, ddds } = getAvailableDdiDdd(optionsSource);
                     if (!contactsFilterDdi) setContactsDdiOptions(ddis);
                     if (!contactsFilterDdd) setContactsDddOptions(ddds);
-
-                    setContactsTotal(filtered.length);
-                    setContactsModal(prev => ({
-                        ...prev,
-                        contacts: paginated,
-                        counts: { total: filtered.length }
-                    }));
-                    setLoadingContacts(false);
-                    return;
                 }
             }
 
@@ -89,7 +71,8 @@ export function useTriggerContactsLoader({
             if (contactsSearchPhone) params.append('search_phone', contactsSearchPhone);
             if (contactsFilterDdi) params.append('filter_ddi', contactsFilterDdi);
             if (contactsFilterDdd) params.append('filter_ddd', contactsFilterDdd);
-            
+            appendTagParams(params, contactsTagFilters);
+
             params.append('limit', contactsPerPage);
             params.append('skip', (contactsPage - 1) * contactsPerPage);
             const queryString = params.toString();
@@ -106,11 +89,14 @@ export function useTriggerContactsLoader({
                     failureReasons: data.failure_reasons || [],
                     failureReasonCounts: data.failure_reason_counts || {}
                 }));
+                setContactsAvailableTags(data.available_tags || []);
 
-                const phones = (data.items || []).map(i => i.phone_number || i.phone).filter(Boolean);
-                const { ddis, ddds } = getAvailableDdiDdd(phones);
-                if (!contactsFilterDdi) setContactsDdiOptions(ddis);
-                if (!contactsFilterDdd) setContactsDddOptions(ddds);
+                if (contactsFilter !== 'total') {
+                    const phones = (data.items || []).map(i => i.phone_number || i.phone).filter(Boolean);
+                    const { ddis, ddds } = getAvailableDdiDdd(phones);
+                    if (!contactsFilterDdi) setContactsDdiOptions(ddis);
+                    if (!contactsFilterDdd) setContactsDddOptions(ddds);
+                }
 
                 if (data.counts && setTriggers) {
                     const countsPatch = {
@@ -145,6 +131,7 @@ export function useTriggerContactsLoader({
         contactsSearchPhone,
         contactsFilterDdi,
         contactsFilterDdd,
+        tagFiltersKey(contactsTagFilters),
         contactsModal?.isOpen,
         contactsModal?.triggerId,
         contactsPage,
@@ -172,6 +159,8 @@ export function useTriggerContactsLoader({
         setContactsPage(1);
         setContactsPerPage(20);
         setContactsErrorFilter('all');
+        resetTagFilters();
+        setContactsAvailableTags([]);
         const label = filterLabels[initialFilter];
         setContactsModal({
             isOpen: true,
@@ -198,6 +187,7 @@ export function useTriggerContactsLoader({
         contactsPage, setContactsPage,
         contactsPerPage, setContactsPerPage,
         contactsTotal, setContactsTotal,
+        contactsTagFilters,
         fetchTriggerContacts,
         handleViewContacts
     };

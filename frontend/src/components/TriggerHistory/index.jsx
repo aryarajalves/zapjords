@@ -37,6 +37,7 @@ const TriggerHistoryOrchestrator = ({ refreshKey, onNavigateToBulk, onNavigateTo
         contactsFilterDdi, setContactsFilterDdi,
         contactsFilterDdd, setContactsFilterDdd,
         contactsDdiOptions, contactsDddOptions,
+        contactsTagFilters,
         sortBy, setSortBy
     } = useTriggerHistory(refreshKey, initialTriggerTypeProp);
 
@@ -157,6 +158,7 @@ const TriggerHistoryOrchestrator = ({ refreshKey, onNavigateToBulk, onNavigateTo
                     setContactsFilterDdd={setContactsFilterDdd}
                     contactsDdiOptions={contactsDdiOptions}
                     contactsDddOptions={contactsDddOptions}
+                    contactsTagFilters={contactsTagFilters}
                 />
             </ErrorBoundary>
 

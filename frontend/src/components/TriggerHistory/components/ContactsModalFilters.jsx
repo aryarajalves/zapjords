@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatDddOption, formatDdiOption } from '../../../utils/dddInfo';
+import FilterTagDropdown from '../../../pages/WebhookLeads/components/Filters/FilterTagDropdown';
 
 // Abas do modal que exibem o dropdown de tipo de erro/motivo
 export const ERROR_FILTER_TABS = ['failed', 'blocked', 'remaining', 'retrying'];
@@ -35,8 +36,14 @@ export default function ContactsModalFilters({
   setContactsFilterDdd,
   contactsDdiOptions = [],
   contactsDddOptions = [],
+  contactsTagFilters,
   setPage
 }) {
+  const availableTags = contactsTagFilters?.availableTags || [];
+  const tagNames = availableTags.map(t => t.name);
+  const tagCounts = Object.fromEntries(availableTags.map(t => [t.name, t.count]));
+  const hasActiveTagFilter = (contactsTagFilters?.tags?.length || 0) + (contactsTagFilters?.excludedTags?.length || 0) > 0;
+
   return (
     <>
       {/* Header */}
@@ -129,6 +136,23 @@ export default function ContactsModalFilters({
             ))}
           </select>
         </div>
+
+        {contactsTagFilters && (tagNames.length > 0 || hasActiveTagFilter) && (
+          <div className="w-[170px] relative" data-testid="contacts-modal-tag-filter">
+            <FilterTagDropdown
+              compact
+              buttonId="contacts-modal-tag-filter-btn"
+              selectedTags={contactsTagFilters.tags}
+              setSelectedTags={(v) => { contactsTagFilters.setTags(v); setPage(1); }}
+              tagMode={contactsTagFilters.tagMode}
+              setTagMode={(v) => { contactsTagFilters.setTagMode(v); setPage(1); }}
+              excludedTags={contactsTagFilters.excludedTags}
+              setExcludedTags={(v) => { contactsTagFilters.setExcludedTags(v); setPage(1); }}
+              availableTags={tagNames}
+              tagCounts={tagCounts}
+            />
+          </div>
+        )}
       </div>
     </>
   );

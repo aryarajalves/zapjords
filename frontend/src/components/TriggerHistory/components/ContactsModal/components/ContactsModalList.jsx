@@ -29,7 +29,7 @@ export default function ContactsModalList({
   const contacts = contactsModal?.contacts || [];
 
   return (
-    <div className="p-0 overflow-y-auto flex-1 bg-gray-50 dark:bg-gray-900/30 min-h-[300px]">
+    <div className="p-0 overflow-y-auto overflow-x-hidden flex-1 bg-gray-50 dark:bg-gray-900/30 min-h-[300px]">
       {contacts.length > 0 && (
         <ContactsBulkActionBar
           displayContacts={displayContacts}

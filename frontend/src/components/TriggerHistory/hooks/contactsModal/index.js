@@ -2,7 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
-import { getContactPhone } from './contactUtils';
+import { appendTagParams, getContactPhone, tagFiltersKey } from './contactUtils';
 import { useContactsModalPagination } from './useContactsModalPagination';
 import { useContactsSelection } from './useContactsSelection';
 import { useContactsActions } from './useContactsActions';
@@ -35,8 +35,11 @@ export const useContactsModalLogic = ({
     contactsFilterDdi,
     setContactsFilterDdi,
     contactsFilterDdd,
-    setContactsFilterDdd
+    setContactsFilterDdd,
+    contactsTagFilters
 }) => {
+    const tagKey = tagFiltersKey(contactsTagFilters);
+
     // 1. Paginação e contagem
     const pagination = useContactsModalPagination({
         contactsModal,
@@ -48,6 +51,7 @@ export const useContactsModalLogic = ({
         contactsFilter,
         contactsTypeFilter,
         contactsErrorFilter,
+        tagKey,
         setContactsSearchPhone,
         setContactsFilterDdi,
         setContactsFilterDdd,
@@ -71,49 +75,31 @@ export const useContactsModalLogic = ({
         if (!contactsModal.triggerId) return [];
         selection.setLoadingAllTarget(true);
         try {
-            let allContacts = [];
-            if (contactsFilter === 'total') {
-                const resT = await fetchWithAuth(`${API_URL}/triggers/${contactsModal.triggerId}`, {}, activeClient?.id);
-                if (resT.ok) {
-                    const trig = await resT.json();
-                    const raw = trig.contacts_list || [];
-                    allContacts = raw.map(c => {
-                        const phone = typeof c === 'string' ? c : (c.phone || c.whatsapp || c.telefone || c.contact_phone || c.phone_number || c.number || c.meta?.sender?.phone_number || '');
-                        const name = typeof c === 'object' ? (c.nome || c.name || c.full_name || c.contact_name || c.meta?.sender?.name || c['{{1}}'] || c['1'] || '') : '';
-                        return {
-                            phone_number: phone,
-                            contact_name: name,
-                            status: 'pending',
-                            timestamp: trig.created_at,
-                            is_bulk_raw: true
-                        };
-                    });
-                }
-            } else {
-                let url = `${API_URL}/triggers/${contactsModal.triggerId}/messages`;
-                const params = new URLSearchParams();
-                if (contactsFilter !== 'all') params.append('status_filter', contactsFilter);
-                if (contactsTypeFilter !== 'all') params.append('message_type', contactsTypeFilter);
-                if (['failed', 'blocked', 'retrying', 'remaining'].includes(contactsFilter) && contactsErrorFilter !== 'all') {
-                    params.append('failure_reason', contactsErrorFilter);
-                }
-                if (contactsSearchPhone) params.append('search_phone', contactsSearchPhone);
-                if (contactsFilterDdi) params.append('filter_ddi', contactsFilterDdi);
-                if (contactsFilterDdd) params.append('filter_ddd', contactsFilterDdd);
-                
-                const pageSize = 500;
-                const maxPages = 200;
-                for (let p = 0; p < maxPages; p++) {
-                    params.set('limit', pageSize);
-                    params.set('skip', p * pageSize);
-                    const res = await fetchWithAuth(`${url}?${params.toString()}`, {}, activeClient?.id);
-                    if (!res.ok) break;
-                    const data = await res.json();
-                    const batch = data.items || [];
-                    allContacts.push(...batch);
-                    if (batch.length < pageSize || allContacts.length >= (data.total || 0)) {
-                        break;
-                    }
+            const allContacts = [];
+            let url = `${API_URL}/triggers/${contactsModal.triggerId}/messages`;
+            const params = new URLSearchParams();
+            if (contactsFilter !== 'all') params.append('status_filter', contactsFilter);
+            if (contactsTypeFilter !== 'all') params.append('message_type', contactsTypeFilter);
+            if (['failed', 'blocked', 'retrying', 'remaining'].includes(contactsFilter) && contactsErrorFilter !== 'all') {
+                params.append('failure_reason', contactsErrorFilter);
+            }
+            if (contactsSearchPhone) params.append('search_phone', contactsSearchPhone);
+            if (contactsFilterDdi) params.append('filter_ddi', contactsFilterDdi);
+            if (contactsFilterDdd) params.append('filter_ddd', contactsFilterDdd);
+            appendTagParams(params, contactsTagFilters);
+
+            const pageSize = 500;
+            const maxPages = 200;
+            for (let p = 0; p < maxPages; p++) {
+                params.set('limit', pageSize);
+                params.set('skip', p * pageSize);
+                const res = await fetchWithAuth(`${url}?${params.toString()}`, {}, activeClient?.id);
+                if (!res.ok) break;
+                const data = await res.json();
+                const batch = data.items || [];
+                allContacts.push(...batch);
+                if (batch.length < pageSize || allContacts.length >= (data.total || 0)) {
+                    break;
                 }
             }
             return allContacts;
@@ -132,6 +118,7 @@ export const useContactsModalLogic = ({
         contactsSearchPhone,
         contactsFilterDdi,
         contactsFilterDdd,
+        tagKey,
         activeClient?.id
     ]);
 
@@ -167,6 +154,7 @@ export const useContactsModalLogic = ({
         contactsErrorFilter,
         contactsFilterDdi,
         contactsFilterDdd,
+        tagKey,
         setSelectedPhones
     ]);
 

@@ -100,7 +100,7 @@ const ContactRow = ({
                             return (
                                 <div className="flex flex-wrap gap-1 items-center">
                                     {visibleTags.map((t, tagIdx) => (
-                                        <span key={tagIdx} className="text-[9px] font-black uppercase tracking-tighter bg-emerald-500/10 text-emerald-500 px-1.5 py-0.5 rounded border border-emerald-500/20 font-sans">
+                                        <span key={tagIdx} title={t} className="text-[9px] font-black uppercase tracking-tighter bg-emerald-500/10 text-emerald-500 px-1.5 py-0.5 rounded border border-emerald-500/20 font-sans max-w-[120px] truncate">
                                             {t}
                                         </span>
                                     ))}
@@ -109,7 +109,7 @@ const ContactRow = ({
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setTagsExpanded(true); }}
                                             className="text-[9px] font-black uppercase tracking-tighter bg-slate-500/10 text-slate-400 hover:text-white hover:bg-slate-500/30 px-1.5 py-0.5 rounded border border-slate-500/20 font-sans flex items-center gap-0.5 transition-colors"
-                                            title="Ver todas as etiquetas"
+                                            title={`Ver todas as etiquetas: ${allTags.slice(MAX_TAGS_VISIBLE).join(', ')}`}
                                         >
                                             <FiMaximize2 size={9} />
                                             +{hiddenCount}
