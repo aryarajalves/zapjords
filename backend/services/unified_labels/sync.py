@@ -200,7 +200,10 @@ def _run(session: Session):
     Lead, Convo = models.WebhookLead, models.ChatConversation
     new_leads, dirty_leads = _collect_changes(session, Lead, "tags")
     new_convos, dirty_convos = _collect_changes(session, Convo, "labels")
-    if not (new_leads or dirty_leads or new_convos or dirty_convos):
+    # Herança: todo cadastro novo, mesmo sem etiqueta (conversa sempre nasce vazia)
+    pull_leads = [o for o in session.new if isinstance(o, Lead) and o.phone]
+    pull_convos = [o for o in session.new if isinstance(o, Convo) and o.phone]
+    if not (new_leads or dirty_leads or new_convos or dirty_convos or pull_leads or pull_convos):
         return
 
     old_tags = _fetch_old_values(session, Lead, Lead.tags, [o.id for o in dirty_leads])
@@ -216,8 +219,8 @@ def _run(session: Session):
                        clean_conversation_labels(old_labels.get(convo.id)), _convo_names(convo))
 
     # Novos cadastros herdam o que o outro lado já tem
-    _pull_existing(session, [o for o in new_leads if o.phone], Convo, _convo_names, _lead_names, _set_lead_tags)
-    _pull_existing(session, [o for o in new_convos if o.phone], Lead, _lead_names, _convo_names, _set_convo_labels)
+    _pull_existing(session, pull_leads, Convo, _convo_names, _lead_names, _set_lead_tags)
+    _pull_existing(session, pull_convos, Lead, _lead_names, _convo_names, _set_convo_labels)
 
     if lead_diffs:
         _apply_to_targets(session, lead_diffs, Convo, _convo_names, _set_convo_labels)
