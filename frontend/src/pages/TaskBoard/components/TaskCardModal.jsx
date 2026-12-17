@@ -18,6 +18,7 @@ import {
 import TaskCardChecklistSection from './TaskCardChecklistSection';
 import TaskCardCommentsSection from './TaskCardCommentsSection';
 import TaskCardImagesSection from './TaskCardImagesSection';
+import TaskSearchSelect from './TaskSearchSelect';
 
 export default function TaskCardModal({
   isOpen,
@@ -225,23 +226,15 @@ export default function TaskCardModal({
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1">Prioridade</label>
-              <select value={priority} onChange={(e) => setPriority(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white">
-                {Object.entries(PRIORITIES).map(([k, cfg]) => <option key={k} value={k}>{cfg.label}</option>)}
-              </select>
+              <TaskSearchSelect ariaLabel="Prioridade" value={priority} onChange={setPriority} options={Object.entries(PRIORITIES).map(([k, cfg]) => ({ value: k, label: cfg.label }))} />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1">Responsável</label>
-              <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white">
-                <option value="">Sem responsável</option>
-                {teamMembers.map((m) => <option key={m.id} value={String(m.id)}>{m.name}</option>)}
-              </select>
+              <TaskSearchSelect ariaLabel="Responsável" value={assigneeId} onChange={setAssigneeId} options={[{ value: '', label: 'Sem responsável' }, ...teamMembers.map((m) => ({ value: String(m.id), label: m.name }))]} />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1">Ferramenta</label>
-              <select value={toolId} onChange={(e) => setToolId(e.target.value)} aria-label="Ferramenta" className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white">
-                <option value="">Sem ferramenta</option>
-                {tools.map((t) => <option key={t.id} value={String(t.id)}>{t.name}</option>)}
-              </select>
+              <TaskSearchSelect ariaLabel="Ferramenta" value={toolId} onChange={setToolId} options={[{ value: '', label: 'Sem ferramenta' }, ...tools.map((t) => ({ value: String(t.id), label: t.name }))]} />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-300 mb-1">Estimativa (h / min)</label>

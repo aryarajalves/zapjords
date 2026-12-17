@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FiCheckSquare, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { FiCheck, FiCheckSquare, FiCopy, FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { toast } from 'react-hot-toast';
+
+const MAX_ITEM_LENGTH = 200;
 
 function GripIcon() {
   return (
@@ -31,6 +34,54 @@ export default function TaskCardChecklistSection({
   const textareaRef = useRef(null);
   const [draggedIdx, setDraggedIdx] = useState(null);
   const [dropTarget, setDropTarget] = useState(null); // { index, position: 'before' | 'after' }
+  const [editingIdx, setEditingIdx] = useState(null);
+  const [editText, setEditText] = useState('');
+  const [copiedIdx, setCopiedIdx] = useState(null);
+  const copiedTimerRef = useRef(null);
+  const editRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
+
+  useEffect(() => {
+    const el = editRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [editText, editingIdx]);
+
+  const startEdit = (idx) => {
+    setEditingIdx(idx);
+    setEditText(checklist[idx]?.text || '');
+  };
+
+  const cancelEdit = () => {
+    setEditingIdx(null);
+    setEditText('');
+  };
+
+  const saveEdit = () => {
+    if (editingIdx === null) return;
+    const text = editText.trim().slice(0, MAX_ITEM_LENGTH);
+    if (!text) {
+      toast.error('O item não pode ficar vazio.');
+      return;
+    }
+    const idx = editingIdx;
+    setChecklist((p) => p.map((x, i) => (i === idx ? { ...x, text } : x)));
+    cancelEdit();
+  };
+
+  const handleCopy = async (idx, text) => {
+    try {
+      await navigator.clipboard.writeText(text || '');
+      setCopiedIdx(idx);
+      clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopiedIdx(null), 1500);
+      toast.success('Texto copiado!');
+    } catch {
+      toast.error('Não foi possível copiar o texto.');
+    }
+  };
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -47,6 +98,7 @@ export default function TaskCardChecklistSection({
   };
 
   const handleDragStart = (e, idx) => {
+    cancelEdit();
     setDraggedIdx(idx);
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = 'move';
@@ -120,6 +172,7 @@ export default function TaskCardChecklistSection({
       <div className="space-y-1.5" data-testid="checklist-items-list">
         {checklist.map((item, idx) => {
           const isDragging = draggedIdx === idx;
+          const isEditing = editingIdx === idx;
           const indicator =
             dropTarget && dropTarget.index === idx && draggedIdx !== idx
               ? dropTarget.position
@@ -128,7 +181,7 @@ export default function TaskCardChecklistSection({
           return (
             <div
               key={item.id || idx}
-              draggable
+              draggable={!isEditing}
               onDragStart={(e) => handleDragStart(e, idx)}
               onDragOver={(e) => handleDragOver(e, idx)}
               onDrop={(e) => handleDrop(e, idx)}
@@ -158,6 +211,37 @@ export default function TaskCardChecklistSection({
                 <GripIcon />
               </span>
 
+              {isEditing ? (
+                <div className="flex-1 min-w-0 space-y-1">
+                  <textarea
+                    ref={editRef}
+                    autoFocus
+                    rows={1}
+                    value={editText}
+                    maxLength={MAX_ITEM_LENGTH}
+                    onChange={(e) => setEditText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        saveEdit();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        cancelEdit();
+                      }
+                    }}
+                    data-testid={`checklist-edit-textarea-${idx}`}
+                    className="w-full px-2 py-1 rounded-lg bg-slate-900 border border-blue-500 text-xs text-white leading-relaxed resize-none overflow-y-auto max-h-36 whitespace-pre-wrap break-words [overflow-wrap:anywhere] focus:outline-none"
+                  />
+                  <div className="flex items-center justify-between text-[10px] px-0.5">
+                    <span className="text-slate-500">Enter salva · Esc cancela · Shift+Enter quebra linha</span>
+                    <span className={editText.length >= MAX_ITEM_LENGTH ? 'font-semibold text-rose-400' : 'text-slate-500'}>
+                      {editText.length}/{MAX_ITEM_LENGTH}
+                    </span>
+                  </div>
+                </div>
+              ) : (
               <label className="flex items-start gap-2 text-xs text-slate-200 cursor-pointer flex-1 min-w-0">
                 <input
                   type="checkbox"
@@ -175,10 +259,39 @@ export default function TaskCardChecklistSection({
                   {item.text}
                 </span>
               </label>
+              )}
+
+              {!isEditing && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(idx, item.text)}
+                    aria-label={`Copiar item ${item.text}`}
+                    title={copiedIdx === idx ? 'Copiado!' : 'Copiar texto'}
+                    className={`mt-0.5 cursor-pointer shrink-0 ${
+                      copiedIdx === idx ? 'text-emerald-400' : 'text-slate-400 hover:text-blue-400'
+                    }`}
+                  >
+                    {copiedIdx === idx ? <FiCheck size={12} /> : <FiCopy size={12} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startEdit(idx)}
+                    aria-label={`Editar item ${item.text}`}
+                    title="Editar texto"
+                    className="mt-0.5 text-slate-400 hover:text-amber-400 cursor-pointer shrink-0"
+                  >
+                    <FiEdit2 size={12} />
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
-                onClick={() => setChecklist((p) => p.filter((_, i) => i !== idx))}
+                onClick={() => {
+                  cancelEdit();
+                  setChecklist((p) => p.filter((_, i) => i !== idx));
+                }}
                 aria-label={`Remover item ${item.text}`}
                 className="mt-0.5 text-slate-400 hover:text-rose-400 cursor-pointer shrink-0"
               >
