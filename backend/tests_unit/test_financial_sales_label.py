@@ -25,7 +25,7 @@ async def test_get_financial_sales_with_label_filter():
 
     res = get_financial_sales(
         label="VIP",
-        x_client_id=1,
+        client_id=1,
         current_user=mock_user,
         db=mock_db
     )
