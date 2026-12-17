@@ -92,6 +92,8 @@ export function isSafeButtonToClick(btn) {
   return true;
 }
 
+const IFRAME_LOAD_TIMEOUT_MS = 60000;
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -148,16 +150,33 @@ export async function runBackgroundUiAudit({ onProgress, onScreenComplete } = {}
   try {
     document.body.appendChild(iframe);
 
+    // Em dev (Vite) o iframe baixa centenas de módulos e o onload pode passar de 15s.
+    // Libera assim que a barra lateral aparecer ou o onload disparar (o que vier primeiro).
     await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Tempo esgotado ao carregar aplicação em segundo plano.')), 15000);
-      iframe.onload = () => {
+      let done = false;
+      const finish = (fn, arg) => {
+        if (done) return;
+        done = true;
         clearTimeout(timeout);
-        resolve();
+        clearInterval(poll);
+        fn(arg);
       };
-      iframe.onerror = () => {
-        clearTimeout(timeout);
-        reject(new Error('Falha ao carregar iframe de auditoria.'));
-      };
+      const timeout = setTimeout(
+        () => finish(reject, new Error('Tempo esgotado ao carregar aplicação em segundo plano.')),
+        IFRAME_LOAD_TIMEOUT_MS,
+      );
+      const poll = setInterval(() => {
+        try {
+          const d = iframe.contentDocument;
+          if (d?.querySelector('[data-audit-nav-item], [data-testid^="nav-item-"], [data-testid^="nav-category-toggle-"]')) {
+            finish(resolve);
+          }
+        } catch {
+          // contentDocument ainda indisponível
+        }
+      }, 250);
+      iframe.onload = () => finish(resolve);
+      iframe.onerror = () => finish(reject, new Error('Falha ao carregar iframe de auditoria.'));
     });
 
     const win = iframe.contentWindow;
