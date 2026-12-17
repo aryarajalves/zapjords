@@ -41,9 +41,25 @@ describe('ChatListFilters - Ordenação de Conversas', () => {
         visibleCount: 15
     };
 
-    it('renderiza o botão "Ordem" na barra de filtros', () => {
+    it('renderiza "Ordem" dentro do dropdown "Mais opções"', () => {
         render(<ChatListFilters {...defaultProps} />);
+        expect(screen.queryByText('Ordem')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('filter-more-options'));
         expect(screen.getByText('Ordem')).toBeInTheDocument();
+    });
+
+    it('seleciona um filtro do dropdown "Mais opções" e fecha o menu', () => {
+        const setActiveFilterTabMock = vi.fn();
+        render(<ChatListFilters {...defaultProps} setActiveFilterTab={setActiveFilterTabMock} />);
+        fireEvent.click(screen.getByTestId('filter-more-options'));
+        fireEvent.click(screen.getByText('Data'));
+        expect(setActiveFilterTabMock).toHaveBeenCalled();
+        expect(screen.queryByTestId('chat-more-filters-menu')).not.toBeInTheDocument();
+    });
+
+    it('mostra a contagem de filtros ativos no botão "Mais opções"', () => {
+        render(<ChatListFilters {...defaultProps} filterBlockStatus="blocked" orderBy="name_asc" />);
+        expect(screen.getByText('Mais opções (2)')).toBeInTheDocument();
     });
 
     it('abre o painel de ordenação quando activeFilterTab é "ordem"', () => {
@@ -79,6 +95,8 @@ describe('ChatListFilters - Ordenação de Conversas', () => {
         render(<ChatListFilters {...defaultProps} />);
         expect(screen.getByText('Marcador')).toBeInTheDocument();
         expect(screen.getByText('Status')).toBeInTheDocument();
+        expect(screen.getByText('Mais opções')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('filter-more-options'));
         expect(screen.getByText('Bloqueio')).toBeInTheDocument();
         expect(screen.getByText('Data')).toBeInTheDocument();
         expect(screen.getByText('Ordem')).toBeInTheDocument();

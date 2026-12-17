@@ -16,6 +16,7 @@ import { IoCheckmarkDone, IoMailUnreadOutline } from 'react-icons/io5';
 import { getFirstName } from '../../../utils/nameFormatter';
 import ConversationLabelsList from './ConversationLabelsList';
 import ActiveChatMoreActionsMenu from './ActiveChatMoreActionsMenu';
+import HotLeadBadge from './HotLeadBadge';
 
 export default function ActiveChatHeader({
     selectedConvo,
@@ -102,6 +103,8 @@ export default function ActiveChatHeader({
                         >
                             {selectedConvo.phone}
                         </span>
+
+                        <HotLeadBadge phone={selectedConvo.phone} />
 
                         {!showRightSidebar && (
                             <span

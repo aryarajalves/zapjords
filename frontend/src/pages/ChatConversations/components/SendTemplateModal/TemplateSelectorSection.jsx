@@ -1,4 +1,6 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+
 import { FiSearch, FiChevronDown, FiCheck, FiX } from 'react-icons/fi';
 
 export default function TemplateSelectorSection({
@@ -10,12 +12,24 @@ export default function TemplateSelectorSection({
   const [searchQuery, setSearchQuery] = useState('');
   const containerRef = useRef(null);
   const searchInputRef = useRef(null);
+  const triggerRef = useRef(null);
+  const dropdownRef = useRef(null);
+  const [pos, setPos] = useState(null);
+
+  // Lista flutua via portal (fixed) para não ficar presa/cortada dentro do modal
+  const updatePos = useCallback(() => {
+    if (!triggerRef.current) return;
+    const r = triggerRef.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom;
+    const up = below < 340 && r.top > below;
+    const maxHeight = Math.max(160, Math.min(360, (up ? r.top : below) - 24));
+    setPos({ left: r.left, width: r.width, up, maxHeight, top: r.bottom + 6, bottom: window.innerHeight - r.top + 6 });
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
+      if (containerRef.current?.contains(e.target) || dropdownRef.current?.contains(e.target)) return;
+      setIsOpen(false);
     };
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -29,6 +43,18 @@ export default function TemplateSelectorSection({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    updatePos();
+    const onScroll = (e) => { if (!dropdownRef.current?.contains(e.target)) updatePos(); };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', updatePos);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', updatePos);
+    };
+  }, [isOpen, updatePos]);
 
   useEffect(() => {
     if (isOpen && searchInputRef.current) {
@@ -61,6 +87,7 @@ export default function TemplateSelectorSection({
 
       <div className="relative">
         <button
+          ref={triggerRef}
           type="button"
           role="combobox"
           aria-expanded={isOpen}
@@ -103,8 +130,12 @@ export default function TemplateSelectorSection({
           </div>
         </button>
 
-        {isOpen && (
-          <div className="absolute left-0 right-0 mt-1.5 z-50 bg-[#0f172a] border border-white/15 rounded-xl shadow-2xl overflow-hidden">
+        {isOpen && pos && createPortal(
+          <div
+            ref={dropdownRef}
+            className="fixed z-[10000] flex flex-col bg-[#0f172a] border border-white/15 rounded-xl shadow-2xl overflow-hidden"
+            style={{ left: pos.left, width: pos.width, maxHeight: pos.maxHeight, ...(pos.up ? { bottom: pos.bottom } : { top: pos.top }) }}
+          >
             <div className="p-2 border-b border-white/10 bg-[#0b1120]">
               <div className="relative flex items-center">
                 <FiSearch size={14} className="absolute left-3 text-gray-400 pointer-events-none" />
@@ -129,7 +160,7 @@ export default function TemplateSelectorSection({
               </div>
             </div>
 
-            <ul role="listbox" className="max-h-60 overflow-y-auto divide-y divide-white/5">
+            <ul role="listbox" className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-white/5">
               {filteredTemplates.length === 0 ? (
                 <li className="px-4 py-6 text-center text-xs text-gray-400">
                   Nenhum template encontrado para "{searchQuery}".
@@ -170,7 +201,8 @@ export default function TemplateSelectorSection({
                 })
               )}
             </ul>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
     </div>

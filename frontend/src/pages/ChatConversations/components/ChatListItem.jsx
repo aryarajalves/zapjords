@@ -3,6 +3,7 @@ import { FiUser, FiSlash, FiClock, FiArchive, FiTag } from 'react-icons/fi';
 import { BsPinAngleFill, BsExclamationCircleFill } from 'react-icons/bs';
 import { getFirstName } from '../../../utils/nameFormatter';
 import ConversationLabelsList from './ConversationLabelsList';
+import HotLeadBadge from './HotLeadBadge';
 
 export default function ChatListItem({
     convo,
@@ -54,7 +55,8 @@ export default function ChatListItem({
                         <h4 className="font-semibold text-sm text-gray-800 dark:text-gray-200 truncate pr-2 flex items-center gap-1.5">
                             {convo.pinned && <BsPinAngleFill className="text-blue-500 rotate-45 shrink-0" size={12} title="Fixada" />}
                             {convo.urgent && <BsExclamationCircleFill className="text-red-500 shrink-0 animate-pulse" size={12} title="Urgente" />}
-                            {convo.contact_name ? getFirstName(convo.contact_name) : convo.phone}
+                            <span className="truncate">{convo.contact_name ? getFirstName(convo.contact_name) : convo.phone}</span>
+                            <HotLeadBadge phone={convo.phone} compact />
                         </h4>
                         <span className="text-[10px] text-gray-400 shrink-0">{formatTime(convo.last_message_at)}</span>
                     </div>

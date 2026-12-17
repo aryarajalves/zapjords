@@ -62,7 +62,7 @@ export default function SendTemplateModal({
         <SendTemplateModalHeader onClose={onClose} retryMessage={retryMessage} />
 
         {/* Conteúdo do Modal */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-gray-400 gap-3">
               <FiRefreshCw className="animate-spin text-blue-500" size={24} />

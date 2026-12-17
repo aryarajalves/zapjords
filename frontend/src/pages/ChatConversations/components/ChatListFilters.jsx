@@ -1,8 +1,9 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { FiSearch, FiTag, FiRefreshCw, FiSlash, FiCalendar, FiClock, FiSliders, FiChevronLeft, FiChevronRight, FiCheckCircle } from 'react-icons/fi';
+import React from 'react';
+import { FiSearch, FiTag, FiRefreshCw, FiSlash, FiCalendar, FiClock, FiSliders, FiCheckCircle } from 'react-icons/fi';
 import ChatLabelFilterDropdown from './ChatLabelFilterDropdown';
 import ChatStatusFilterPopover from './ChatStatusFilterPopover';
 import ChatOrderFilterPopover from './ChatOrderFilterPopover';
+import ChatMoreFiltersMenu from './ChatMoreFiltersMenu';
 
 export default function ChatListFilters({
     activeTab,
@@ -58,49 +59,43 @@ export default function ChatListFilters({
     visibleCount = 0,
     onLabelDropdownOpenChange
 }) {
-    const filtersContainerRef = useRef(null);
-    const [canScrollLeft, setCanScrollLeft] = useState(false);
-    const [canScrollRight, setCanScrollRight] = useState(false);
-
-    const checkScroll = useCallback(() => {
-        const el = filtersContainerRef.current;
-        if (!el) return;
-        setCanScrollLeft(el.scrollLeft > 4);
-        setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-    }, []);
-
-    useEffect(() => {
-        const timer = setTimeout(checkScroll, 100);
-        window.addEventListener('resize', checkScroll);
-        return () => {
-            clearTimeout(timer);
-            window.removeEventListener('resize', checkScroll);
-        };
-    }, [checkScroll]);
-
-    const scrollFilters = (direction) => {
-        const el = filtersContainerRef.current;
-        if (!el) return;
-        const amount = direction === 'left' ? -180 : 180;
-        el.scrollBy({ left: amount, behavior: 'smooth' });
-        setTimeout(checkScroll, 250);
-    };
-
-    const handleFilterTabClick = (fKey, e) => {
+    const handleFilterTabClick = (fKey) => {
         setActiveFilterTab(prev => prev === fKey ? null : fKey);
-        if (e && typeof e.currentTarget?.scrollIntoView === 'function') {
-            e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-            setTimeout(checkScroll, 300);
-        }
     };
 
-    const handleWheel = (e) => {
-        if (filtersContainerRef.current && e.deltaY !== 0 && !e.shiftKey) {
-            e.preventDefault();
-            filtersContainerRef.current.scrollLeft += e.deltaY;
-            checkScroll();
-        }
-    };
+    const activeStatusCount = [
+        filterWindowOpen,
+        filterTemplate24h,
+        filterUnread,
+        filterHasNote,
+        filterUrgent,
+        filterHasReplied,
+        filterHasActiveFunnel,
+        filterLastMessageRead,
+        filterLastMessageUnread,
+        filterNoPipeline,
+        !!filterNotInPipelineId,
+        filterInPipeline,
+        !!filterPipelineId,
+        !!filterPipelineStageId
+    ].filter(Boolean).length;
+
+    const primaryTabs = [
+        { key: 'marcador', label: 'Marcador', icon: FiTag, active: !!(selectedLabelFilter && (typeof selectedLabelFilter === 'string' ? selectedLabelFilter : selectedLabelFilter.labels?.length > 0)) },
+        { key: 'status', label: activeStatusCount > 0 ? `Status (${activeStatusCount})` : 'Status', icon: FiRefreshCw, active: activeStatusCount > 0 }
+    ];
+
+    const moreTabs = [
+        {
+            key: 'bloqueio',
+            label: filterBlockStatus === 'unblocked' ? 'Não Bloqueados' : filterBlockStatus === 'blocked' ? 'Bloqueados' : filterBlockStatus === 'resting' ? 'Em Repouso' : 'Bloqueio',
+            icon: filterBlockStatus === 'unblocked' ? FiCheckCircle : FiSlash,
+            active: !!filterBlockStatus
+        },
+        { key: 'data', label: 'Data', icon: FiCalendar, active: !!filterStartDate || !!filterEndDate },
+        { key: 'ordem', label: 'Ordem', icon: FiSliders, active: !!orderBy && orderBy !== 'recent' }
+    ];
+
 
     return (
         <>
@@ -144,93 +139,36 @@ export default function ChatListFilters({
                 </div>
             </div>
 
-            {/* Filtros extra com scroll horizontal suave */}
+            {/* Barra de filtros: 2 principais + dropdown "Mais opções" com os demais */}
             <div className="border-b border-gray-200 dark:border-white/5 bg-gray-50/10 dark:bg-black/10 relative">
-                <div className="flex items-center px-2 py-2 gap-1 relative">
-                    {canScrollLeft && (
+                <div className="flex items-center px-3.5 py-3.5 gap-1.5">
+                    {primaryTabs.map(f => (
                         <button
-                            onClick={() => scrollFilters('left')}
-                            className="shrink-0 p-1.5 rounded-lg bg-white dark:bg-[#1e293b] text-gray-600 dark:text-gray-300 shadow-sm border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-slate-700 transition"
-                            title="Rolar filtros para esquerda"
-                            type="button"
+                            key={f.key}
+                            data-testid={`filter-tab-${f.key}`}
+                            onClick={() => handleFilterTabClick(f.key)}
+                            className={`relative shrink-0 min-w-max flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-all ${
+                                activeFilterTab === f.key
+                                    ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                                    : f.active
+                                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/35 hover:border-blue-500/50'
+                                    : 'bg-white dark:bg-[#1e293b] text-gray-500 dark:text-gray-400 border-gray-200 dark:border-white/5 hover:border-gray-300 dark:hover:border-white/10'
+                            }`}
                         >
-                            <FiChevronLeft size={13} />
+                            <f.icon size={12} className="shrink-0" /> <span>{f.label}</span>
+                            {f.active && (
+                                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-white dark:ring-[#111827] shadow-sm" />
+                            )}
                         </button>
-                    )}
-
-                    <div
-                        ref={filtersContainerRef}
-                        onScroll={checkScroll}
-                        onWheel={handleWheel}
-                        className="flex items-center px-1.5 py-1.5 gap-1.5 overflow-x-auto no-scrollbar scroll-smooth flex-1"
-                        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-                    >
-                        {(() => {
-                            const activeStatusCount = [
-                                filterWindowOpen,
-                                filterTemplate24h,
-                                filterUnread,
-                                filterHasNote,
-                                filterUrgent,
-                                filterHasReplied,
-                                filterHasActiveFunnel,
-                                filterLastMessageRead,
-                                filterLastMessageUnread,
-                                filterNoPipeline,
-                                !!filterNotInPipelineId,
-                                filterInPipeline,
-                                !!filterPipelineId,
-                                !!filterPipelineStageId
-                            ].filter(Boolean).length;
-
-                            const filterTabs = [
-                                { key: 'marcador', label: 'Marcador', icon: FiTag, active: !!(selectedLabelFilter && (typeof selectedLabelFilter === 'string' ? selectedLabelFilter : selectedLabelFilter.labels?.length > 0)) },
-                                { key: 'status', label: activeStatusCount > 0 ? `Status (${activeStatusCount})` : 'Status', icon: FiRefreshCw, active: activeStatusCount > 0 },
-                                { 
-                                    key: 'bloqueio', 
-                                    label: filterBlockStatus === 'unblocked' ? 'Não Bloqueados' : filterBlockStatus === 'blocked' ? 'Bloqueados' : filterBlockStatus === 'resting' ? 'Em Repouso' : 'Bloqueio', 
-                                    icon: filterBlockStatus === 'unblocked' ? FiCheckCircle : FiSlash, 
-                                    active: !!filterBlockStatus 
-                                },
-                                { key: 'data', label: 'Data', icon: FiCalendar, active: !!filterStartDate || !!filterEndDate },
-                                { key: 'ordem', label: 'Ordem', icon: FiSliders, active: !!orderBy && orderBy !== 'recent' }
-                            ];
-
-                            return filterTabs.map(f => (
-                                <button
-                                    key={f.key}
-                                    data-testid={`filter-tab-${f.key}`}
-                                    onClick={e => handleFilterTabClick(f.key, e)}
-                                    className={`relative shrink-0 min-w-max flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-all ${
-                                        activeFilterTab === f.key
-                                            ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
-                                            : f.active
-                                            ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/35 hover:border-blue-500/50'
-                                            : 'bg-white dark:bg-[#1e293b] text-gray-500 dark:text-gray-400 border-gray-200 dark:border-white/5 hover:border-gray-300 dark:hover:border-white/10'
-                                    }`}
-                                >
-                                    <f.icon size={12} className="shrink-0" /> <span>{f.label}</span>
-                                    {f.active && (
-                                        <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-white dark:ring-[#111827] shadow-sm" />
-                                    )}
-                                </button>
-                            ));
-                        })()}
-                        <span className="shrink-0 ml-1 bg-blue-500/20 text-blue-400 text-[10px] font-bold px-2 py-1 rounded-full whitespace-nowrap">
-                            {visibleCount}
-                        </span>
-                    </div>
-
-                    {canScrollRight && (
-                        <button
-                            onClick={() => scrollFilters('right')}
-                            className="shrink-0 p-1.5 rounded-lg bg-white dark:bg-[#1e293b] text-gray-600 dark:text-gray-300 shadow-sm border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-slate-700 transition"
-                            title="Rolar filtros para direita"
-                            type="button"
-                        >
-                            <FiChevronRight size={13} />
-                        </button>
-                    )}
+                    ))}
+                    <ChatMoreFiltersMenu
+                        tabs={moreTabs}
+                        activeFilterTab={activeFilterTab}
+                        onSelect={handleFilterTabClick}
+                    />
+                    <span className="shrink-0 ml-auto bg-blue-500/20 text-blue-400 text-[10px] font-bold px-2 py-1 rounded-full whitespace-nowrap">
+                        {visibleCount}
+                    </span>
                 </div>
 
                 {activeFilterTab === 'marcador' && (

@@ -2,6 +2,9 @@ import { useEffect } from 'react';
 import { WS_URL } from '../../../config';
 import { isTokenExpired, handleSessionExpired } from '../../../utils/tokenUtils';
 import { appendOrUpdateMessage } from '../utils/messageDeduplicator';
+import { HOT_LEADS_CHANGED_EVENT, useHotLeadMapLoader } from './hotLeadsStore';
+
+const HOT_LEAD_EVENTS = ['new_hot_lead', 'hot_lead_updated', 'hot_lead_deleted'];
 
 export function useChatWebSocketSync({
   activeClient,
@@ -12,6 +15,9 @@ export function useChatWebSocketSync({
   setShouldScrollToBottom,
   loadConversationMedia
 }) {
+  // Selo 🔥 de Lead Quente na lista e no cabeçalho
+  useHotLeadMapLoader(activeClient?.id);
+
   useEffect(() => {
     if (!activeClient?.id) return;
 
@@ -38,6 +44,11 @@ export function useChatWebSocketSync({
             const payload = data.data || data.payload || data;
 
             if (payload?.client_id && String(payload.client_id) !== String(activeClient.id)) {
+              return;
+            }
+
+            if (HOT_LEAD_EVENTS.includes(evtName)) {
+              window.dispatchEvent(new CustomEvent(HOT_LEADS_CHANGED_EVENT, { detail: { event: evtName, data: payload } }));
               return;
             }
 
