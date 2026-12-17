@@ -41,6 +41,8 @@ export function useIntegrations(activeClient) {
       const res = await fetchWithAuth(`${API_URL}/webhook-integrations?t=${Date.now()}`, {}, activeClient.id);
       if (res.ok) {
         setIntegrations(await res.json());
+      } else if (!isSilent) {
+        toast.error('Erro ao carregar integrações');
       }
     } catch (err) {
       console.error(err);

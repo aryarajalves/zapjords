@@ -92,6 +92,21 @@ class WebhookEventMappingBase(BaseModel):
     
     is_active: Optional[bool] = Field(True, description="Indica se o mapeamento está ativo")
 
+    @field_validator('ab_test_config', mode='before')
+    @classmethod
+    def parse_ab_test_config(cls, v):
+        # Dados antigos podem ter o JSON salvo como string (ou outro tipo):
+        # converte string JSON em dict e descarta o que não for dict, para não quebrar a listagem.
+        if v is None or isinstance(v, dict):
+            return v
+        if isinstance(v, str) and v.strip():
+            try:
+                parsed = json.loads(v)
+                return parsed if isinstance(parsed, dict) else None
+            except ValueError:
+                return None
+        return None
+
     @field_validator('product_name', mode='before')
     @classmethod
     def normalize_product_name_filter(cls, v):
