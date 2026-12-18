@@ -35,7 +35,7 @@ describe('KanbanColumn - Reordenação de Colunas por Arraste', () => {
         const badgeHandle = screen.getByTestId('column-drag-handle-14');
         expect(badgeHandle).toBeInTheDocument();
         expect(badgeHandle).toHaveAttribute('draggable', 'true');
-        expect(badgeHandle).toHaveTextContent('5 (50%)');
+        expect(badgeHandle).toHaveTextContent('5');
     });
 
     it('deve disparar onStageDragStart e preencher stageId no dataTransfer ao iniciar o arraste pelo badge', () => {

@@ -131,4 +131,33 @@ describe('TriggerBulkMetrics - Botão Restam', () => {
 
         expect(screen.getByRole('button', { name: /restam 0/i })).toBeInTheDocument();
     });
+
+    it('inclui cancelled_count no cálculo de Restam e exibe badge de cancelados quando > 0', () => {
+        const handleViewContacts = vi.fn();
+        const trigger = {
+            id: 7562,
+            is_bulk: true,
+            total_contacts: 3390,
+            total_sent: 1933,
+            total_failed: 937,
+            total_delivered: 1901,
+            total_read: 1450,
+            total_interactions: 494,
+            total_blocked: 0,
+            total_skipped: 0,
+            retrying_count: 10,
+            cancelled_count: 510
+        };
+
+        render(
+            <TriggerBulkMetrics
+                trigger={trigger}
+                triggerWithActions={trigger}
+                handleViewContacts={handleViewContacts}
+            />
+        );
+
+        expect(screen.getByRole('button', { name: /restam 0/i })).toBeInTheDocument();
+        expect(screen.getByTestId('metric-cancelled-count')).toHaveTextContent('510');
+    });
 });

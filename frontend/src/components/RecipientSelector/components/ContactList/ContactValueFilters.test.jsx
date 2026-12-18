@@ -209,13 +209,38 @@ describe('Tabela compacta e modo expandido', () => {
     expect(screen.getByTitle('Cadastrado')).toBeInTheDocument();
     expect(screen.getByTitle('Janela de 24h aberta')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Desbloquear contato/i }));
-    expect(unblock).toHaveBeenCalledWith('5511999990011');
+    expect(unblock).toHaveBeenCalledWith('5511999990011', false);
 
     fireEvent.click(screen.getByRole('button', { name: /Expandir tabela/i }));
     expect(screen.getByRole('button', { name: /Recolher tabela/i })).toBeInTheDocument();
     expect(screen.getByText('5511999990010')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('button', { name: /Expandir tabela/i })).toBeInTheDocument();
+  });
+
+  it('diferencia cadeado de bloqueio temporário (Descanso) e permite desbloquear', () => {
+    const unblock = vi.fn();
+    const contacts = [
+      { phone: '5522981820807', status: 'new', is_blocked: true, is_resting: true, vars: { '1': 'Renata' } },
+    ];
+    render(
+      <ContactTable
+        displayedContacts={contacts}
+        filteredContacts={contacts}
+        activeVarColumns={[{ key: '1', label: '{{1}}' }]}
+        showValidation={true}
+        removeContact={vi.fn()}
+        unblockContact={unblock}
+        setDisplayLimit={vi.fn()}
+        setVariableFilters={vi.fn()}
+        setContacts={vi.fn()}
+      />
+    );
+
+    const tempBtn = screen.getByRole('button', { name: /Desbloquear bloqueio temporário/i });
+    expect(tempBtn).toHaveAttribute('title', 'Bloqueio temporário (Descanso): clique para desbloquear');
+    fireEvent.click(tempBtn);
+    expect(unblock).toHaveBeenCalledWith('5522981820807', true);
   });
 });
 

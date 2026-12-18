@@ -1,6 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useBlockedImport } from './useBlockedImport';
+import { useBlockedImport, autoDetectBlockedColumns } from './useBlockedImport';
 import { fetchWithAuth } from '../../../../AuthContext';
 
 vi.mock('../../../../AuthContext', () => ({
@@ -90,5 +90,14 @@ describe('useBlockedImport hook', () => {
         );
         expect(fetchBlockedContacts).toHaveBeenCalled();
         expect(result.current.showColumnSelector).toBe(false);
+    });
+
+    it('autoDetectBlockedColumns detecta País + DDD + Telefone na ordem exata [DDI, DDD, Telefone] e Nome', () => {
+        const headers = ['Nome', 'Email', 'DDD', 'Telefone', 'País'];
+        const nonEmptyIndices = [0, 1, 2, 3, 4];
+
+        const { phoneCols, nameIdx } = autoDetectBlockedColumns(headers, nonEmptyIndices);
+        expect(phoneCols).toEqual([4, 2, 3]);
+        expect(nameIdx).toBe(0);
     });
 });

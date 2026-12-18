@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime, timezone, timedelta
 import zoneinfo
 from core.logger import setup_logger
-from services.utils.bulk_helpers import render_template_body, sanitize_template_components, extract_body_from_components
+from services.utils.bulk_helpers import render_template_body, sanitize_template_components
 
 logger = setup_logger(__name__)
 BRAZIL_TZ = zoneinfo.ZoneInfo("America/Sao_Paulo")
@@ -21,159 +21,6 @@ def _extract_header_media(components: list):
                         if url:
                             return (media_type, url)
     return None
-
-
-async def _post_send(chatwoot, phone: str, contact_name: str, conversation_id, note_content: str, chatwoot_label, trigger_id: int = None, wamid: str = None, contact_labels = None, is_bulk: bool = None):
-    """Após envio bem-sucedido: garante conversa, envia nota privada e aplica etiquetas."""
-    try:
-        # Sincronização de Etiquetas no Contato (estritamente no perfil do lead/contato, NUNCA na conversa)
-        if contact_labels and trigger_id:
-            try:
-                from database import SessionLocal
-                import models
-                from services.contact_label_service import sync_contact_dispatch_labels
-                async with _BULK_DB_SEMAPHORE:
-                    with SessionLocal() as db_lbl:
-                        c_id = getattr(chatwoot, "client_id", None)
-                        if not c_id:
-                            trg_tmp = db_lbl.query(models.ScheduledTrigger).get(trigger_id)
-                            c_id = trg_tmp.client_id if trg_tmp else None
-                        if c_id:
-                            await sync_contact_dispatch_labels(
-                                db=db_lbl,
-                                client_id=c_id,
-                                phone=phone,
-                                raw_contact_labels=contact_labels,
-                                contact_name=contact_name,
-                                chatwoot_client=chatwoot
-                            )
-            except Exception as e_lbl_sync:
-                logger.error(f"❌ [BULK] Erro ao sincronizar etiquetas do contato para {phone}: {e_lbl_sync}")
-        # 1. Verificar se é disparo em massa (bulk) antes de resolver ou criar conversa
-        if is_bulk is None:
-            is_bulk = False
-            if trigger_id:
-                from database import SessionLocal
-                import models
-                async with _BULK_DB_SEMAPHORE:
-                    db_trig = SessionLocal()
-                    try:
-                        trigger = db_trig.query(models.ScheduledTrigger).get(trigger_id)
-                        if trigger:
-                            if trigger.is_bulk:
-                                is_bulk = True
-                            elif trigger.parent_id:
-                                parent_trigger = db_trig.query(models.ScheduledTrigger).get(trigger.parent_id)
-                                if parent_trigger and parent_trigger.is_bulk:
-                                    is_bulk = True
-                    except Exception as e_trig:
-                        logger.error(f"❌ [BULK] Erro ao verificar se trigger #{trigger_id} é bulk: {e_trig}")
-                    finally:
-                        db_trig.close()
-
-        # Em disparo em massa sem etiquetas de conversa (chatwoot_label), notas privadas são ignoradas pela regra de negócio
-        if is_bulk and not chatwoot_label:
-            return
-
-        resolved_conv_id = conversation_id
-        if not resolved_conv_id:
-            # Se for bulk, NÃO criamos a conversa de forma proativa. 
-            # Tentamos apenas localizar uma conversa existente.
-            if is_bulk:
-                logger.info(f"⏭️ [BULK] Pós-envio detectou disparo em massa para Trigger #{trigger_id}. Buscando apenas conversa existente para {phone}...")
-                try:
-                    existing_conv = await chatwoot.find_existing_conversation(phone)
-                    if existing_conv:
-                        resolved_conv_id = existing_conv.get("conversation_id")
-                        logger.info(f"✅ [BULK] Encontrou conversa existente {resolved_conv_id} para {phone}.")
-                except Exception as e_find:
-                    logger.warning(f"⚠️ [BULK] Erro ao buscar conversa existente para {phone}: {e_find}")
-            else:
-                try:
-                    inbox_id = None
-                    cfg_inbox_id = chatwoot.settings.get("CHATWOOT_SELECTED_INBOX_ID")
-                    if cfg_inbox_id and str(cfg_inbox_id).isdigit():
-                        inbox_id = int(cfg_inbox_id)
-                    conv = await chatwoot.ensure_conversation(phone, contact_name or "", inbox_id=inbox_id)
-                    if conv:
-                        resolved_conv_id = conv.get("conversation_id")
-                except Exception as e_conv:
-                    logger.warning(f"⚠️ [BULK] Não foi possível resolver conversa para {phone}: {e_conv}")
-
-        if not resolved_conv_id:
-            if is_bulk:
-                logger.info(f"⏭️ [BULK] Conversa não existente para {phone} no disparo em massa #{trigger_id}. Pulando nota e etiquetas (conforme regra de negócio).")
-            else:
-                logger.warning(f"⚠️ [BULK] Conversa não encontrada para {phone}, pulando nota e etiquetas")
-            return
-
-        # Nota privada com o conteúdo da mensagem enviada
-        if note_content:
-            if is_bulk:
-                logger.info(f"⏭️ [BULK] Disparo em massa detectado para Trigger #{trigger_id}. Ignorando envio de nota privada.")
-                if trigger_id:
-                    from database import SessionLocal
-                    import models
-                    db = SessionLocal()
-                    try:
-                        clean_phone = "".join(filter(str.isdigit, str(phone)))
-                        msg_rec = db.query(models.MessageStatus).filter(
-                            models.MessageStatus.trigger_id == trigger_id,
-                            models.MessageStatus.phone_number.like(f"%{clean_phone[-10:]}")
-                        ).first()
-                        if msg_rec:
-                            msg_rec.private_note_posted = False
-                            msg_rec.chatwoot_conversation_id = resolved_conv_id
-                            db.commit()
-                    except Exception as e_db:
-                        logger.error(f"❌ [BULK-POST-SEND] Erro ao atualizar status no banco: {e_db}")
-                    finally:
-                        db.close()
-            else:
-                logger.info(f"📝 [BULK] Enfileirando nota privada na conversa {resolved_conv_id} via RabbitMQ")
-                from rabbitmq_client import rabbitmq
-                await rabbitmq.publish("chatwoot_private_messages", {
-                    "client_id": chatwoot.client_id,
-                    "phone": phone,
-                    "message": note_content,
-                    "trigger_id": trigger_id,
-                    "conversation_id": resolved_conv_id,
-                    "delay": 5
-                })
-                
-                if trigger_id:
-                    from database import SessionLocal
-                    import models
-                    db = SessionLocal()
-                    try:
-                        clean_phone = "".join(filter(str.isdigit, str(phone)))
-                        msg_rec = db.query(models.MessageStatus).filter(
-                            models.MessageStatus.trigger_id == trigger_id,
-                            models.MessageStatus.phone_number.like(f"%{clean_phone[-10:]}")
-                        ).first()
-                        if msg_rec:
-                            msg_rec.private_note_posted = True
-                            msg_rec.chatwoot_conversation_id = resolved_conv_id
-                            db.commit()
-                            logger.info(f"✅ [BULK-POST-SEND] Marcou private_note_posted como True para {phone} no Trigger {trigger_id}")
-                        else:
-                            logger.warning(f"⚠️ [BULK-POST-SEND] Registro MessageStatus não encontrado para {phone} no Trigger {trigger_id}")
-                    except Exception as e_db:
-                        logger.error(f"❌ [BULK-POST-SEND] Erro ao atualizar private_note_posted no banco: {e_db}")
-                    finally:
-                        db.close()
-
-        # Etiquetas (se configuradas)
-        if chatwoot_label:
-            from core.utils import robust_extract_labels
-            clean_labels = robust_extract_labels(chatwoot_label)
-            if clean_labels:
-                logger.info(f"🏷️ [BULK] Aplicando etiquetas {clean_labels} na conversa {resolved_conv_id}")
-                await chatwoot.add_label_to_conversation(resolved_conv_id, clean_labels)
-
-    except Exception as e:
-        logger.error(f"❌ [BULK] Erro no pós-envio para {phone}: {e}")
-
 
 
 async def send_smart_message(
@@ -308,12 +155,6 @@ async def send_smart_message(
                                 with SessionLocal() as db_rec:
                                     record_template_dispatch(db_rec, chatwoot.client_id, phone, template_name, trigger_id)
 
-                        free_wamid = None
-                        if isinstance(res, dict):
-                            msgs = res.get("messages") or []
-                            if msgs: free_wamid = msgs[0].get("id")
-                            if not free_wamid: free_wamid = res.get("id")
-                        asyncio.create_task(_post_send(chatwoot, phone, contact_name, conversation_id, free_text, chatwoot_label, trigger_id, wamid=free_wamid, contact_labels=contact_labels, is_bulk=is_bulk))
                         return {"result": res, "type": "FREE_MESSAGE", "success": True}
 
                     err_msg = str(res.get("detail", "")).lower() if isinstance(res, dict) else str(res).lower()
@@ -336,23 +177,6 @@ async def send_smart_message(
                         with SessionLocal() as db_rec:
                             record_template_dispatch(db_rec, chatwoot.client_id, phone, template_name, trigger_id)
 
-                # Prioridade 1: Renderizar o body do cache com as variáveis do contato
-                if template_body_cache:
-                    note_content = render_template_body(template_body_cache, clean_components, contact_name=contact_name)
-                else:
-                    # Prioridade 2: Extrair diretamente dos components preenchidos (já têm valores reais)
-                    note_content = extract_body_from_components(clean_components)
-                    if note_content:
-                        logger.info(f"📝 [Smart Send] Conteúdo extraído dos components para nota: {note_content[:80]}")
-                    else:
-                        # Fallback final: apenas se não houver body nem components utilizáveis
-                        note_content = f"[Template: {template_name}]"
-                        logger.warning(f"⚠️ [Smart Send] Não foi possível extrair conteúdo do template '{template_name}'. Usando nome como fallback.")
-                tpl_wamid = None
-                if isinstance(res, dict):
-                    msgs = res.get("messages") or []
-                    if msgs: tpl_wamid = msgs[0].get("id")
-                asyncio.create_task(_post_send(chatwoot, phone, contact_name, conversation_id, note_content, chatwoot_label, trigger_id, wamid=tpl_wamid, contact_labels=contact_labels, is_bulk=is_bulk))
                 return {"result": res, "type": "TEMPLATE"}
 
 

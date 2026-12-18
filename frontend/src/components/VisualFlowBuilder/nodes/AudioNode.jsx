@@ -5,7 +5,6 @@ import { toast } from 'react-hot-toast';
 import { useClient } from '../../../contexts/ClientContext';
 import { API_URL } from '../../../config';
 import NodeHeader from '../components/NodeHeader';
-import VariableSelector from '../components/VariableSelector';
 import ConfirmModal from '../../ConfirmModal';
 import { PortalContext } from '../index';
 
@@ -128,19 +127,6 @@ const AudioNode = ({ id, data }) => {
                                     <input
                                         type="checkbox"
                                         className="sr-only peer"
-                                        checked={data.sendPrivateNote || false}
-                                        onChange={(e) => data.onChange(id, { ...data, sendPrivateNote: e.target.checked })}
-                                    />
-                                    <div className="w-8 h-4 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all dark:border-gray-600 peer-checked:bg-cyan-600"></div>
-                                </div>
-                                <span className="text-[10px] font-bold text-gray-500 uppercase group-hover/toggle:text-cyan-600 transition-colors">Enviar Nota Privada?</span>
-                            </label>
-
-                            <label className="flex items-center gap-2 cursor-pointer select-none group/toggle">
-                                <div className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        className="sr-only peer"
                                         checked={data.onlyBusinessHours || false}
                                         onChange={(e) => data.onChange(id, { onlyBusinessHours: e.target.checked })}
                                     />
@@ -168,22 +154,6 @@ const AudioNode = ({ id, data }) => {
                             </label>
                         </div>
 
-                        {data.sendPrivateNote && (
-                            <div className="mt-1">
-                                <div className="flex justify-between items-center mb-1">
-                                    <span className="text-[9px] font-bold text-gray-400 uppercase">Nota Privada</span>
-                                    <VariableSelector onSelect={(v) => data.onChange(id, { ...data, privateNoteContent: (data.privateNoteContent || '') + v })} />
-                                </div>
-                                <textarea
-                                    className="w-full text-xs p-2 rounded border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none nodrag nopan nowheel"
-                                    rows={3}
-                                    placeholder="Conteúdo da nota privada..."
-                                    value={data.privateNoteContent || ''}
-                                    onChange={(e) => data.onChange(id, { ...data, privateNoteContent: e.target.value })}
-                                    onWheel={(e) => e.stopPropagation()}
-                                />
-                            </div>
-                        )}
                     </div>
                 </div>
             ) : (

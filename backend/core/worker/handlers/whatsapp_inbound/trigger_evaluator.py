@@ -108,10 +108,7 @@ async def evaluate_suspended_funnel_resume(
                     error_message = f"O CPF enviado está inválido pois possui {len(nums)} dígitos, mas um CPF deve ter exatamente 11 dígitos. Por favor, envie os 11 dígitos do seu CPF. 😊"
 
             logger.info(f"❌ [WA-RESUME-INPUT] Entrada inválida. Enviando mensagem de erro: {error_message}")
-            if resolved_convo_id and int(resolved_convo_id) > 0:
-                await cw.send_message(resolved_convo_id, error_message)
-            else:
-                await cw.send_text_official(from_phone, error_message)
+            await cw.send_text_official(from_phone, error_message)
             return True
 
     elif node_type in ["message", "messageNode"]:
@@ -198,25 +195,6 @@ def evaluate_auto_reply(
             wa_client = WhatsAppClient(client_id=target_cid)
             await wa_client.send_text_official(from_phone, auto_reply_message)
             logger.info(f"🤖 [AUTO-REPLY] Auto-reply enviado para {from_phone} após {delay_seconds}s")
-
-            # Sincronização Chatwoot
-            try:
-                from config_loader import get_setting
-                from chatwoot_client import ChatwootClient
-                inbox_id_str = get_setting("CHATWOOT_SELECTED_INBOX_ID", client_id=target_cid)
-                effective_inbox_id = int(inbox_id_str) if (inbox_id_str and str(inbox_id_str).isdigit()) else None
-
-                cw_client = ChatwootClient(client_id=target_cid)
-                convo_res = await cw_client.ensure_conversation(
-                    contact_phone=from_phone,
-                    contact_name=contacts_map.get(raw_from, "Contato"),
-                    inbox_id=effective_inbox_id
-                )
-                convo_id = convo_res.get("conversation_id") if convo_res else None
-                if convo_id:
-                    await cw_client.send_message(convo_id, auto_reply_message, message_type="outgoing")
-            except Exception as e_sync:
-                logger.error(f"❌ [AUTO-REPLY] Erro ao sincronizar auto-reply no Chatwoot: {e_sync}")
 
             # Sincronização Chat Local
             db_local = None

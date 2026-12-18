@@ -7,7 +7,6 @@ from core.deps import get_db
 from core.logger import setup_logger
 from services.webhook_processing_service import recalculate_webhook_stats_logic
 from core.utils import extract_value_by_path, format_phone, find_phone_in_payload, find_name_in_payload
-from chatwoot_client import ChatwootClient
 from sqlalchemy import text
 
 logger = setup_logger(__name__)
@@ -81,9 +80,6 @@ async def retry_webhook_event(event_id: int, db: Session = Depends(get_db)):
              country = country_or_path
 
         clean_phone = format_phone(raw_phone, country)
-        chatwoot = ChatwootClient(client_id=webhook.client_id)
-        conv_res = await chatwoot.ensure_conversation(clean_phone, name)
-        convo_id = conv_res.get("conversation_id") if conv_res else None
 
         final_funnel_id = webhook.funnel_id
         conditional = mapping.get("conditional_routing")
@@ -122,7 +118,7 @@ async def retry_webhook_event(event_id: int, db: Session = Depends(get_db)):
                         break
 
         trigger = models.ScheduledTrigger(
-            client_id=webhook.client_id, funnel_id=final_funnel_id, conversation_id=convo_id,
+            client_id=webhook.client_id, funnel_id=final_funnel_id, conversation_id=None,
             contact_phone=clean_phone, contact_name=str(name) if name else None,
             status='queued', template_components=custom_vars, scheduled_time=datetime.now(timezone.utc)
         )

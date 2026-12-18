@@ -57,7 +57,7 @@ class SystemMonitor:
         """Retorna o total de mensagens pendentes nas filas do RabbitMQ"""
         try:
             total_messages = 0
-            queues = ["zapvoice_bulk_sends", "whatsapp_events", "zapvoice_funnel_executions", "chatwoot_private_messages"]
+            queues = ["zapvoice_bulk_sends", "whatsapp_events", "zapvoice_funnel_executions"]
             
             if not rabbitmq.channel or rabbitmq.channel.is_closed:
                 await rabbitmq.connect()

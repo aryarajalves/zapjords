@@ -120,4 +120,20 @@ describe('Modularização de StressTestConfigForm', () => {
     fireEvent.change(select, { target: { value: 'international' } });
     expect(setPhoneRegion).toHaveBeenCalledWith('international');
   });
+
+  it('deve renderizar o campo % na Fila (Meta) — Celular desligado e atualizar o valor', () => {
+    const setSimulatedMetaQueuePercent = vi.fn();
+    render(
+      <StressTestConfigForm
+        {...defaultProps}
+        simulatedMetaQueuePercent={0}
+        setSimulatedMetaQueuePercent={setSimulatedMetaQueuePercent}
+      />
+    );
+    const input = screen.getByTestId('stress-meta-queue-pct-input');
+    expect(input).toBeInTheDocument();
+    expect(input.value).toBe('0');
+    fireEvent.change(input, { target: { value: '25' } });
+    expect(setSimulatedMetaQueuePercent).toHaveBeenCalledWith(25);
+  });
 });

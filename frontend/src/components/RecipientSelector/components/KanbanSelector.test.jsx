@@ -11,8 +11,8 @@ describe('KanbanSelector (Multi-Pipeline & Multi-Stage)', () => {
             name: 'Funil Perpétuo',
             deals_count: 10,
             stages: [
-                { id: 101, name: 'Lead' },
-                { id: 102, name: 'Boleto' }
+                { id: 101, name: 'Lead', deals_count: 8 },
+                { id: 102, name: 'Boleto', deals_count: 2 }
             ]
         },
         {
@@ -20,8 +20,8 @@ describe('KanbanSelector (Multi-Pipeline & Multi-Stage)', () => {
             name: 'Mentoria High Ticket',
             deals_count: 5,
             stages: [
-                { id: 201, name: 'Aplicação' },
-                { id: 202, name: 'Fechamento' }
+                { id: 201, name: 'Aplicação', deals_count: 4 },
+                { id: 202, name: 'Fechamento', deals_count: 1 }
             ]
         }
     ];
@@ -103,5 +103,23 @@ describe('KanbanSelector (Multi-Pipeline & Multi-Stage)', () => {
 
         fireEvent.click(screen.getByText('Carregar Contatos do Kanban'));
         expect(onLoad).toHaveBeenCalled();
+    });
+
+    it('deve exibir a contagem de cards por coluna e o total estimado para o filtro selecionado', async () => {
+        render(
+            <KanbanSelector
+                activeClient={{ id: 1 }}
+                selectedPipelines={[1]}
+                setSelectedPipelines={vi.fn()}
+                selectedStages={[102]}
+                setSelectedStages={vi.fn()}
+                onLoadContacts={vi.fn()}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('2 cards')).toBeInTheDocument();
+            expect(screen.getByText('2 cards selecionados')).toBeInTheDocument();
+        });
     });
 });

@@ -17,6 +17,7 @@ from services.scheduler.cleanup_tasks import (
     run_old_message_status_purge,
     run_all_database_purges,
 )
+from services.scheduler.deadline_check import run_dispatch_deadline_check
 from services.scheduler.recurring_processor import (
     resolve_lead_variables,
     process_calendar_reminders,
@@ -50,6 +51,7 @@ __all__ = [
     "run_webhook_events_purge",
     "run_old_message_status_purge",
     "run_all_database_purges",
+    "run_dispatch_deadline_check",
     "resolve_lead_variables",
     "process_calendar_reminders",
     "process_recurring_triggers",
@@ -112,7 +114,14 @@ async def scheduler_task():
                 # Trigger em Massa (Template ou Funil)
                 if trigger.is_bulk:
                     if trigger.is_followup:
-                        from services.followup_service import qualify_followup_contacts
+                        from services.followup_service import (
+                            qualify_followup_contacts, previous_step_unfinished, postpone_followup_step
+                        )
+                        if previous_step_unfinished(db, trigger):
+                            new_time = postpone_followup_step(trigger, now_utc)
+                            db.commit()
+                            logger.info(f"⏳ [FOLLOW-UP #{trigger.id}] Etapa anterior ainda em andamento. Adiado para {new_time.isoformat()}.")
+                            continue
                         qualified_contacts = qualify_followup_contacts(db, trigger)
                         if not qualified_contacts:
                             trigger.status = "completed"
@@ -169,6 +178,7 @@ async def scheduler_task():
             # Rodar limpezas e processamentos periódicos de forma protegida
             try:
                 await run_bulk_crash_detection()          # a cada minuto — detecta bulk travado por queda do servidor
+                await run_dispatch_deadline_check()       # a cada minuto — aborta o que passou do prazo limite / 24h (sai cedo se não houver nada)
                 await run_closed_window_label_cleanup()   # a cada minuto — remove etiquetas se janela 24h estiver fechada
                 await run_history_cleanup()
                 await run_stale_triggers_cleanup()

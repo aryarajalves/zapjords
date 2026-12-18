@@ -1,10 +1,23 @@
-import React from 'react';
-import { FiRefreshCw, FiUser, FiCalendar, FiShield, FiWifi } from 'react-icons/fi';
+import React, { useMemo } from 'react';
+import { FiRefreshCw, FiUser, FiCalendar, FiShield, FiWifi, FiTag, FiCpu } from 'react-icons/fi';
+import SearchableDropdown from './SearchableDropdown';
+
+const ACTOR_TYPES = [
+  { id: 'all', label: 'Toda a Equipe' },
+  { id: 'human', label: 'Humanos' },
+  { id: 'ai', label: 'Agente IA' },
+];
 
 export default function PerformanceHeader({
   sellers = [],
   selectedSellerId,
   onSelectSeller,
+  actorType = 'all',
+  onSelectActorType,
+  aiLabel = '',
+  availableLabels = [],
+  savingAiLabel = false,
+  onSaveAiLabel,
   period,
   onSelectPeriod,
   onRefresh,
@@ -15,8 +28,28 @@ export default function PerformanceHeader({
   onStartDateChange,
   onEndDateChange,
 }) {
+  const sellerOptions = useMemo(() => {
+    const base = [{ value: '', label: 'Todos', sublabel: 'Toda a equipe humana' }];
+    return base.concat(
+      sellers.map((s) => ({
+        value: String(s.id),
+        label: s.full_name,
+        sublabel: s.role,
+      }))
+    );
+  }, [sellers]);
+
+  const labelOptions = useMemo(() => {
+    const base = [{ value: '', label: 'Nenhuma (IA desativada)' }];
+    const list = [...availableLabels];
+    if (aiLabel && !list.includes(aiLabel)) {
+      list.unshift(aiLabel);
+    }
+    return base.concat(list.map((lbl) => ({ value: lbl, label: lbl })));
+  }, [availableLabels, aiLabel]);
+
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/60 dark:bg-[#131b2e]/60 backdrop-blur-md p-5 shadow-sm">
+    <div className="flex flex-col gap-4 rounded-2xl border border-gray-200/80 dark:border-white/10 bg-white/60 dark:bg-[#131b2e]/60 backdrop-blur-md p-5 shadow-sm">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -41,7 +74,7 @@ export default function PerformanceHeader({
             </span>
           </div>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Acompanhe em tempo real os contatos conversados e o volume de mensagens de cada vendedor.
+            Acompanhe atendimentos, volume de mensagens e tempos de resposta da equipe humana e do Agente de IA.
           </p>
         </div>
 
@@ -56,29 +89,78 @@ export default function PerformanceHeader({
         </button>
       </div>
 
-      {/* Barra de Filtros: Vendedor e Período */}
-      <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-gray-100 dark:border-white/5">
-        {/* Seletor de Vendedor */}
-        <div className="flex items-center gap-2 min-w-[220px]">
-          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 flex items-center gap-1">
-            <FiUser size={14} /> Vendedor:
-          </span>
-          <select
-            value={selectedSellerId || ''}
-            onChange={(e) => onSelectSeller(e.target.value ? Number(e.target.value) : null)}
-            data-testid="seller-select"
-            className="flex-1 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#1a233a] px-3 py-1.5 text-sm text-gray-800 dark:text-gray-100 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="">Toda a Equipe</option>
-            {sellers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.full_name} ({s.role})
-              </option>
-            ))}
-          </select>
+      {/* Barra de Filtros */}
+      <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-gray-100 dark:border-white/5">
+        {/* Tipo: Toda a Equipe / Humanos / Agente IA */}
+        <div className="flex items-center gap-1 rounded-xl bg-gray-100 dark:bg-white/5 p-1">
+          {ACTOR_TYPES.map((item) => {
+            const isActive = actorType === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectActorType && onSelectActorType(item.id)}
+                data-testid={`actor-type-btn-${item.id}`}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 ${
+                  isActive
+                    ? item.id === 'ai'
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : 'bg-blue-600 text-white shadow-sm'
+                    : 'text-gray-600 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-white/10'
+                }`}
+              >
+                {item.id === 'ai' && <FiCpu size={12} />}
+                {item.label}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Botões de Período */}
+        {/* Dropdown com busca: Vendedor */}
+        {actorType !== 'ai' && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 flex items-center gap-1 whitespace-nowrap">
+              <FiUser size={13} /> Vendedor:
+            </span>
+            <SearchableDropdown
+              value={selectedSellerId ? String(selectedSellerId) : ''}
+              options={sellerOptions}
+              placeholder="Todos"
+              searchPlaceholder="Buscar vendedor..."
+              emptyText="Nenhum vendedor encontrado."
+              onChange={(val) => onSelectSeller(val ? Number(val) : null)}
+              accentColor="blue"
+              testId="seller-select"
+              widthClass="w-[175px]"
+            />
+          </div>
+        )}
+
+        {/* Dropdown com busca: Etiqueta IA */}
+        {onSaveAiLabel && (
+          <div className="flex items-center gap-1.5">
+            <span
+              className="text-xs font-semibold text-purple-500 dark:text-purple-400 flex items-center gap-1 whitespace-nowrap"
+              title="Conversas que possuírem esta etiqueta terão todas as mensagens enviadas contabilizadas como Agente de IA."
+            >
+              <FiTag size={13} /> Etiqueta IA:
+            </span>
+            <SearchableDropdown
+              value={aiLabel || ''}
+              options={labelOptions}
+              placeholder="Nenhuma (IA desativada)"
+              searchPlaceholder="Filtrar etiqueta..."
+              emptyText="Nenhuma etiqueta encontrada."
+              onChange={(val) => onSaveAiLabel(val || null)}
+              disabled={savingAiLabel}
+              accentColor="purple"
+              testId="ai-label-select"
+              widthClass="w-[180px]"
+            />
+          </div>
+        )}
+
+        {/* Período */}
         <div className="flex flex-wrap items-center gap-1.5 ml-auto">
           <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 mr-1 flex items-center gap-1">
             <FiCalendar size={14} /> Período:

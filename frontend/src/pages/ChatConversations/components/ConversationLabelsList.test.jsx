@@ -143,6 +143,25 @@ describe('ConversationLabelsList Unit Tests', () => {
         expect(screen.getByTestId('conversation-labels-modal')).toBeDefined();
     });
 
+    it('com openModalOnLabelClick=false, clique na etiqueta segue para o pai (abre a conversa) sem popup', () => {
+        const parentOnClick = vi.fn();
+        render(
+            <div onClick={parentOnClick}>
+                <ConversationLabelsList
+                    labels={['tag1']}
+                    getLabelColor={mockGetColor}
+                    openModalOnLabelClick={false}
+                    onRemoveLabel={vi.fn()}
+                    onAddLabel={vi.fn()}
+                />
+            </div>
+        );
+        fireEvent.click(screen.getByText(/tag1/));
+        expect(parentOnClick).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('conversation-labels-modal')).toBeNull();
+        expect(screen.getByTestId('conversation-labels-list').getAttribute('title')).toBeNull();
+    });
+
     it('remove etiqueta só após confirmar no popup', async () => {
         const onRemoveLabel = vi.fn().mockResolvedValue(true);
         render(

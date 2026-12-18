@@ -14,7 +14,6 @@ import {
 } from 'react-icons/bs';
 import { IoCheckmarkDone, IoMailUnreadOutline } from 'react-icons/io5';
 import { getFirstName } from '../../../utils/nameFormatter';
-import ConversationLabelsList from './ConversationLabelsList';
 import ActiveChatMoreActionsMenu from './ActiveChatMoreActionsMenu';
 import HotLeadBadge from './HotLeadBadge';
 
@@ -27,8 +26,6 @@ export default function ActiveChatHeader({
     handleTogglePin,
     handleToggleUrgent,
     handleUnblockContact,
-    onRemoveLabel,
-    onAddLabel,
     setShowFunnelModal,
     exportConversationToDoc,
     activeClientId,
@@ -125,16 +122,6 @@ export default function ActiveChatHeader({
                             </span>
                         )}
                     </div>
-
-                    <ConversationLabelsList
-                        labels={selectedConvo.labels}
-                        getLabelColor={engine?.getLabelColor}
-                        contactName={selectedConvo.contact_name || selectedConvo.phone}
-                        variant="header"
-                        className="mt-1.5"
-                        onRemoveLabel={onRemoveLabel}
-                        onAddLabel={onAddLabel}
-                    />
                 </div>
             </div>
 

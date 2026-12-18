@@ -93,4 +93,29 @@ describe('FollowUpTemplateSelect Component Tests', () => {
         fireEvent.click(screen.getByText('template_criado_por_ultimo'));
         expect(onSelect).toHaveBeenCalledWith('template_criado_por_ultimo', 'pt_BR');
     });
+
+    it('exibe templates bloqueados (em uso no disparo ou em outra etapa) mas impede seleção', () => {
+        const onSelect = vi.fn();
+        render(
+            <FollowUpTemplateSelect
+                templates={mockTemplates}
+                selectedTemplateName=""
+                onSelectTemplate={onSelect}
+                blockedTemplates={{
+                    template_fixado_importante: 'Em uso no disparo',
+                    template_criado_por_ultimo: 'Em uso na Etapa #1'
+                }}
+            />
+        );
+
+        fireEvent.click(screen.getByText(/selecione o template/i));
+
+        expect(screen.getByText(/Em uso no disparo/i)).toBeInTheDocument();
+        expect(screen.getByText(/Em uso na Etapa #1/i)).toBeInTheDocument();
+
+        const pinnedBtn = screen.getByTitle('Em uso no disparo');
+        expect(pinnedBtn).toBeDisabled();
+        fireEvent.click(pinnedBtn);
+        expect(onSelect).not.toHaveBeenCalled();
+    });
 });

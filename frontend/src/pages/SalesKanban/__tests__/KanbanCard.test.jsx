@@ -60,7 +60,6 @@ describe('KanbanCard Component', () => {
         );
 
         expect(screen.getByText('Mentoria Elite')).toBeInTheDocument();
-        expect(screen.getByText('Kiwify')).toBeInTheDocument();
     });
 
     it('dispara onEdit ao clicar no card para ver todas as informações', () => {

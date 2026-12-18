@@ -19,7 +19,7 @@ export default function TriggerActionButtons({
     Array.isArray(triggerWithActions.execution_history) && triggerWithActions.execution_history.some(log => log.node_id);
 
   const totalContacts = triggerWithActions.total_contacts || (triggerWithActions.contacts_list?.length) || 0;
-  const processedNum = (triggerWithActions.total_sent || 0) + (triggerWithActions.total_failed || 0) + (triggerWithActions.total_skipped || 0) + (triggerWithActions.total_blocked || 0) + (triggerWithActions.retrying_count || 0);
+  const processedNum = (triggerWithActions.total_sent || 0) + (triggerWithActions.total_failed || 0) + (triggerWithActions.total_skipped || 0) + (triggerWithActions.total_blocked || 0) + (triggerWithActions.retrying_count || 0) + (triggerWithActions.cancelled_count || 0);
   const processedArr = triggerWithActions.processed_contacts?.length || 0;
   const processedContacts = Math.max(processedArr, processedNum);
   const remainingContacts = Math.max(0, totalContacts - processedContacts);

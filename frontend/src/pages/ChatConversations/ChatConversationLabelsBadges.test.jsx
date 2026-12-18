@@ -5,7 +5,7 @@ import ActiveChatHeader from './components/ActiveChatHeader';
 import SystemMessageBubble from './components/SystemMessageBubble';
 
 describe('ChatConversations - Badges de Marcadores e Etiquetas', () => {
-    it('ActiveChatHeader deve renderizar badges de etiquetas quando a conversa possuir labels', () => {
+    it('ActiveChatHeader não exibe as etiquetas no cabeçalho mesmo quando a conversa possui labels', () => {
         const selectedConvo = {
             id: 28015,
             phone: '5585998259497',
@@ -40,11 +40,9 @@ describe('ChatConversations - Badges de Marcadores e Etiquetas', () => {
             />
         );
 
-        const container = screen.getByTestId('chat-header-labels');
-        expect(container).toBeInTheDocument();
-        expect(screen.getByText('lead_bussola')).toBeInTheDocument();
-        expect(screen.getByText('vip_cliente')).toBeInTheDocument();
-        expect(mockGetLabelColor).toHaveBeenCalledWith('lead_bussola');
+        expect(screen.queryByTestId('chat-header-labels')).not.toBeInTheDocument();
+        expect(screen.queryByText('lead_bussola')).not.toBeInTheDocument();
+        expect(screen.queryByText('vip_cliente')).not.toBeInTheDocument();
     });
 
     it('ActiveChatHeader não deve renderizar container de badges quando não houver labels', () => {

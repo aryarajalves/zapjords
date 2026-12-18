@@ -21,6 +21,7 @@ export default function StressTest({
     numberOfContacts, setNumberOfContacts, delaySeconds, setDelaySeconds,
     concurrencyLimit, setConcurrencyLimit, pricingCategory, setPricingCategory,
     phoneRegion, setPhoneRegion,
+    simulatedMetaQueuePercent, setSimulatedMetaQueuePercent,
     interactionFunnelId, setInteractionFunnelId, blockFunnelId, setBlockFunnelId,
     abTestEnabled, setAbTestEnabled, abVariants, setAbVariants,
     abSimulateBlockMode, setAbSimulateBlockMode, abSimulateBlockAfter, setAbSimulateBlockAfter,
@@ -133,6 +134,8 @@ export default function StressTest({
           setPricingCategory={setPricingCategory}
           phoneRegion={phoneRegion}
           setPhoneRegion={setPhoneRegion}
+          simulatedMetaQueuePercent={simulatedMetaQueuePercent}
+          setSimulatedMetaQueuePercent={setSimulatedMetaQueuePercent}
           interactionFunnelId={interactionFunnelId}
           setInteractionFunnelId={setInteractionFunnelId}
           blockFunnelId={blockFunnelId}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveCountryToDdi } from '../../../../utils/countryDdiMap';
 import {
     ColumnSelectorHeader,
     Step1ColumnMapping,
@@ -27,7 +28,9 @@ const ColumnSelectorModal = ({
     nameColumn = '',
     setNameColumn,
     emailColumn = '',
-    setEmailColumn
+    setEmailColumn,
+    defaultDdi = '55',
+    setDefaultDdi
 }) => {
     const [step, setStep] = useState(1);
 
@@ -52,6 +55,37 @@ const ColumnSelectorModal = ({
         });
     };
 
+    const handleUpdatePhoneCols = (nextOrder) => {
+        setColumnMapping(prev => {
+            const next = { ...prev };
+            Object.keys(next).forEach(k => {
+                if (['phone', 'ddd', 'ddi'].includes(next[k])) {
+                    next[k] = 'ignore';
+                }
+            });
+            if (nextOrder.length === 1) {
+                next[String(nextOrder[0])] = 'phone';
+            } else if (nextOrder.length === 2) {
+                const firstIdx = nextOrder[0];
+                const header = String(csvData?.headers?.[firstIdx] || '').toLowerCase();
+                const sample = String(csvData?.rows?.[0]?.[firstIdx] || '').trim();
+                const isCountryOrDdi =
+                    header.includes('ddi') ||
+                    header.includes('país') ||
+                    header.includes('pais') ||
+                    header.includes('country') ||
+                    Boolean(resolveCountryToDdi(sample));
+                next[String(firstIdx)] = isCountryOrDdi ? 'ddi' : 'ddd';
+                next[String(nextOrder[1])] = 'phone';
+            } else if (nextOrder.length >= 3) {
+                next[String(nextOrder[0])] = 'ddi';
+                next[String(nextOrder[1])] = 'ddd';
+                next[String(nextOrder[2])] = 'phone';
+            }
+            return next;
+        });
+    };
+
     const handleNextStep = () => {
         if (validateStep1(columnMapping, csvData)) {
             setStep(2);
@@ -69,7 +103,7 @@ const ColumnSelectorModal = ({
 
     return createPortal(
         <div className="fixed inset-0 z-[10000] bg-black/90 backdrop-blur-xl flex items-center justify-center p-6 animate-in fade-in duration-300">
-            <div className="bg-[#0d1117] w-full max-w-2xl rounded-[2rem] border border-white/8 shadow-2xl flex flex-col relative">
+            <div className="bg-[#0d1117] w-full max-w-4xl rounded-[2rem] border border-white/8 shadow-2xl flex flex-col relative">
                 <ColumnSelectorHeader step={step} onClose={onClose} />
 
                 {step === 1 && (
@@ -77,7 +111,10 @@ const ColumnSelectorModal = ({
                         csvData={csvData}
                         columnMapping={columnMapping}
                         templateVariables={templateVariables}
+                        defaultDdi={defaultDdi}
+                        setDefaultDdi={setDefaultDdi}
                         onSelect={handleSelect}
+                        onUpdatePhoneCols={handleUpdatePhoneCols}
                         onClear={() => setColumnMapping({})}
                         onContinue={handleNextStep}
                     />

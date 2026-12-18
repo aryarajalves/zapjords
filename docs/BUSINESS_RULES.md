@@ -23,12 +23,10 @@ Este documento centraliza as definições de comportamento do sistema e os requi
 - Se um novo evento chega para o mesmo contato (ex: "Compra Aprovada"), o sistema é capaz de cancelar execuções pendentes/enfileiradas de eventos anteriores configurados (ex: "Carrinho Abandonado", "Pix Gerado", "Cartão Recusado") respeitando o filtro de produto.
 - **Bloqueio de 24h para Templates Cancelados**: Além de cancelar mensagens pendentes, a Interrupção Inteligente bloqueia os templates configurados nos gatilhos cancelados (principais e follow-up) para aquele contato específico pelo período de 24 horas (`ContactTemplateHistory`), impedindo que novos webhooks, funis ou disparos enviem esses templates para o contato durante essa janela.
 
-### 4. Integração com Chatwoot (CRM)
-- [x] **Fluxo de Sincronização de Notas/Etiquetas**:
-    - **Delay Inteligente**: Aguardar 5 segundos apenas após a confirmação de que o template chegou ao WhatsApp do contato (uma única vez).
-    - **Busca/Criação**: Localizar a última conversa ou criar uma nova se não existir.
-    - **Gestão de Etiquetas**: Sempre adicionar novas etiquetas às existentes (modo Append), preservando o histórico do contato.
-    - **Nota Privada**: Postar o conteúdo do disparo como Nota Privada se configurado na UI. *Nota: Para disparos em massa, nenhuma nota privada deve ser enviada (desativado completamente).*
+### 4. Integração com Chatwoot (CRM) — removida em 17/12/2026
+- O Chatwoot não é mais usado. O sistema não faz nenhuma chamada a ele (notas privadas, etiquetas de conversa/contato, busca ou criação de conversa, sincronização de mensagens). Conversas, etiquetas e notas ficam só no Chat Local e no contato do ZapVoice.
+- A janela de 24h é verificada só pelo cache local (`ContactWindow`), alimentado pelas mensagens recebidas da Meta.
+- Saíram da interface: a aba Chatwoot das Configurações, os nós de funil "Etiqueta do Chatwoot" e "Atualizar contato" e a opção "nota privada" do nó de áudio. O nó "Ações de CRM" com a plataforma Atendimento continua, agindo no Chat Local.
 
 ### 5. Gestão de Blacklist e Retentativas
 - **Isolamento de Blacklist**: A lista de contatos bloqueados é 100% isolada por cliente (`client_id`), sem compartilhamento global.
@@ -45,8 +43,7 @@ Este documento centraliza as definições de comportamento do sistema e os requi
 ### 8. Hierarquia e Interação de Funis
 - **Gatilho por Botão**: Todo clique em botão de template (independente se o envio foi via Disparo em Massa ou Integração Webhook) que corresponda a uma palavra-chave de um funil deve iniciar a automação correspondente.
 - **Rastreamento de Interação**: O clique é detectado pelo handler de WhatsApp (Meta), que marca a mensagem como "Interagida" e incrementa o contador de **Interações (👆)** no disparo pai.
-- **Processamento via Chatwoot**: Para garantir a estabilidade da conversa e a disponibilidade dos IDs (`conversation_id`, `account_id`), o disparo efetivo do funil filho é realizado pelo webhook de entrada do Chatwoot (`message_created`).
-- **Delay de Segurança**: O sistema aplica um delay obrigatório de **7 segundos** (via Background Task) após o recebimento do webhook do Chatwoot antes de iniciar a execução do funil.
+- **Processamento**: o funil filho é disparado a partir do clique recebido pela Meta (o antigo processamento via webhook do Chatwoot foi removido em 17/12/2026).
 - **Vínculo Hierárquico (`parent_id`)**: O funil filho é criado vinculando o `trigger_id` do disparo original. 
 - **UX no Histórico**: 
     - Funis filhos são ocultados da listagem principal para evitar poluição visual.
@@ -91,7 +88,7 @@ Este documento centraliza as definições de comportamento do sistema e os requi
   - **Copiar**: "Adicionar Y junto de X nesses lugares" (vem desmarcada). Só muda campos que aceitam várias etiquetas; onde só cabe uma (ex.: etiqueta de atendimento humano, gatilho de coluna do CRM, público por etiqueta), X continua.
 - **Pastas de etiquetas**: servem só para organizar (um nível, sem subpastas). Uma etiqueta pode estar em várias pastas; excluir a pasta não exclui as etiquetas. Nome da pasta com até 25 caracteres e único por cliente. Ao mover X → Y na transferência, Y entra nas pastas de X. Nos seletores (filtro de contatos, etiquetar em massa, público dos disparos) as etiquetas aparecem agrupadas por pasta, com "Sem pasta" no fim, e dá para marcar a pasta inteira.
 - **Segmentação Local x Atendimento (nós de funil)**: continuam existindo como opções, mas a etiqueta aplicada por qualquer uma delas vale para contato e conversa. A Segmentação Local segue sendo a responsável pela Blacklist local; o Atendimento segue cuidando de nome, notas privadas e responsável da conversa.
-- **Etiquetas do contato no Disparo em Massa (`contact_labels`)**: aplicadas no contato e, pelo cadastro único, também nas conversas do mesmo telefone. Cada etiqueta respeita o teto de 25 caracteres.
+- **Etiquetas do contato no Disparo em Massa (`contact_labels`)**: aplicadas no contato e, pelo cadastro único, também nas conversas do mesmo telefone. Cada etiqueta respeita o teto de 25 caracteres. **Momento (decisão de 17/12/2026)**: a etiqueta só é aplicada quando a Meta confirma a entrega ou a leitura da mensagem (status `delivered`/`read`), no contato do ZapVoice (o Chatwoot foi removido). Ao enfileirar ou quando a Meta só aceita o envio, nada é aplicado; contatos cuja mensagem falhou não são etiquetados.
 
 ### 14. Política de Cobrança e Franquia da Meta Cloud API (Vigência 01/10/2026)
 - **Franquia de 1.000 Mensagens Gratuitas de Serviço**: Cada cliente/número possui uma cota mensal de 1.000 mensagens de serviço (atendimento SAC/chat livre) gratuitas. A contagem zera no primeiro dia de cada mês.
@@ -439,13 +436,26 @@ As perguntas iniciais sobre regras de negócio foram todas respondidas e integra
 - **Critério Rígido de Qualificação de Contatos**:
   - Quando a etapa do follow-up é acionada, o sistema consulta a lista do disparo pai e **SOMENTE qualifica contatos cuja mensagem anterior foi entregue com sucesso** (status delivered ou 
 ead).
+  - **Etapa anterior como referência**: a etapa #1 confere a entrega do disparo pai; a etapa #N (N ≥ 2) confere a entrega da etapa #N-1. Se a etapa anterior foi cancelada inteira, vale o disparo pai.
   - Contatos cujo disparo anterior falhou (ailed), números inválidos ou contatos que entraram na lista de bloqueio (BlockedContact) são sumariamente descartados.
 - **Critérios Exclusivos de Interrupção / Cancelamento**:
   - O envio de follow-up para um contato é cancelado **exclusivamente** nas seguintes condições:
     1. **Clique em Botão do Template**: O contato clicou em qualquer botão do template anterior (seja botão de interação com funil ou botão de bloqueio, registrado via MessageStatus.is_interaction == True ou webhook utton_reply).
     2. **Etiqueta de Parada (Stop Tag)**: O contato possui uma das etiquetas de interrupção configuradas no disparo, verificada tanto nas etiquetas da conversa (ChatConversation.labels) quanto nas etiquetas do lead (WebhookLead.tags).
-    3. **Cancelamento Manual**: O operador cancelou manualmente a etapa inteira do follow-up (pelo Histórico de Disparos) ou cancelou o follow-up de um lead individual (pelo modal de contatos do histórico ou pelo Chat de atendimento).
-  - *Mensagens de texto/áudio simples sem clique em botão e sem etiqueta de parada NÃO cancelam o follow-up automaticamente*.
+    3. **Resposta do Contato** *(desde 17/12/2026)*: o contato mandou qualquer mensagem (texto, áudio, mídia, botão) depois de receber o disparo da sequência. O cancelamento acontece na hora em que a mensagem chega (o contato vai para a lista de exclusão dos follow-ups pendentes das sequências que ele recebeu) e é conferido de novo quando cada etapa começa (mensagem do contato no chat depois do envio do disparo pai). Reação com emoji não conta como mensagem.
+    4. **Cancelamento Manual**: O operador cancelou manualmente a etapa inteira do follow-up (pelo Histórico de Disparos) ou cancelou o follow-up de um lead individual (pelo modal de contatos do histórico ou pelo Chat de atendimento).
+  - *Antes de 17/12/2026 mensagens de texto/áudio NÃO cancelavam o follow-up; a regra mudou a pedido do usuário e agora qualquer mensagem do contato cancela*.
+  - O clique em botão cancela o contato **somente nos follow-ups da mesma sequência** (mesmo disparo pai). Follow-ups de outras campanhas continuam valendo. O cancelamento manual de um lead pelo Chat continua cancelando todas as sequências do contato.
+- **Etapa espera a anterior terminar** *(17/12/2026)*: se na hora da etapa #N a etapa #N-1 ainda estiver na fila, enviando ou pausada, a etapa #N é adiada em 10 minutos (respeitando o horário comercial), para nunca qualificar contatos antes da entrega da etapa anterior ser conhecida.
+- **Horário Comercial da Sequência** *(17/12/2026)*:
+  - Opcional, desligado por padrão. O operador define início, fim (horário de Brasília) e os dias da semana permitidos (todos marcados por padrão). Vale para todas as etapas da sequência.
+  - Quando a etapa é criada, se o horário calculado cair fora da faixa ou num dia não marcado, ela é empurrada para a próxima abertura (ex.: 9h–18h, etapa calculada para 20h → sai às 9h do próximo dia permitido). Dentro da faixa, nada muda.
+  - Fim precisa ser depois do início (faixa que vira a meia-noite não é aceita) e pelo menos um dia precisa estar marcado.
+  - O horário comercial controla só o início da etapa: um envio que começou dentro da faixa termina mesmo se passar do fim.
+- **Identificação do Template na Etapa** *(17/12/2026)*: o seletor de template do follow-up mostra ícones de mídia no cabeçalho, quantidade de botões e quantidade de variáveis (detalhes no tooltip), e a etapa mostra a prévia do template escolhido no estilo balão do WhatsApp.
+- **Follow-up em Disparo Recorrente**:
+  - As etapas configuradas ficam salvas na recorrência (`recurring_triggers.followups`) e são recriadas a cada execução, vinculadas àquela execução.
+  - Etapas de intervalo relativo contam a partir de cada execução. Etapas de data/hora fixa só são criadas enquanto a data ainda não passou; depois disso são ignoradas (com aviso no log).
 - **Visibilidade e Rastreamento no Histórico de Disparos**:
   - Cada etapa de follow-up que for agendada/executada é gerada como um disparo independente na tabela scheduled_triggers vinculado pelo parent_id, sendo listada no Histórico de Disparos com badge descritivo claro [Follow-up #N].
 

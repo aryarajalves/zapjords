@@ -8,6 +8,7 @@ const ConfirmationDialog = ({
     title,
     message,
     confirmText,
+    cancelText = 'Cancelar',
     confirmColorClass = 'bg-rose-600 hover:bg-rose-500',
     icon = '⚠️',
     loading = false,
@@ -55,7 +56,7 @@ const ConfirmationDialog = ({
                         className="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition font-medium"
                         disabled={loading}
                     >
-                        Cancelar
+                        {cancelText}
                     </button>
                     <button
                         onClick={onConfirm}

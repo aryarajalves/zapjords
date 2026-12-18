@@ -30,12 +30,15 @@ class TaskChecklistItemSchema(BaseModel):
     id: str = Field(..., min_length=1, max_length=60)
     text: str = Field(..., min_length=1, max_length=200)
     done: bool = False
+    in_progress: bool = False
 
 
 class TaskAttachmentSchema(BaseModel):
     id: str = Field(..., min_length=1, max_length=60)
     name: str = Field(..., min_length=1, max_length=120)
     url: str = Field(..., min_length=1, max_length=1000, pattern=r"^((https?://[^\s]+)|(/static/uploads/[^\s]+))$")
+    resolved: bool = False
+    checklist_item_id: Optional[str] = Field(default=None, max_length=60)
 
 
 class TaskColumnCreate(BaseModel):

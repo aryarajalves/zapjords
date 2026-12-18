@@ -6,7 +6,7 @@ from ..utils import apply_vars
 from ..logging import log_node_execution
 from ..sync import wait_for_delivery_sync
 from ..events import publish_node_external_event
-from services.window_manager import get_best_conversation
+from services.window_manager import is_window_open_strict
 
 logger = setup_logger("FunnelEngine.Nodes.Template")
 
@@ -23,22 +23,13 @@ async def handle_template_node(db, trigger, node, chatwoot, conversation_id, con
     fallback_sent = False
 
     if check_window:
-        if chatwoot_contact_id and conversation_id and int(conversation_id) > 0:
-            resolved_convo_id = conversation_id
-        else:
-            resolved_convo_id = await get_best_conversation(trigger.client_id, contact_phone, conversation_id, db, chatwoot)
-
-        if resolved_convo_id != conversation_id:
-            conversation_id = resolved_convo_id
-            trigger.conversation_id = resolved_convo_id
-            db.commit()
-        
-        window_open = await chatwoot.is_within_24h_window(conversation_id)
+        # Janela de 24h verificada pelo cache local (ContactWindow); Chatwoot foi desativado
+        window_open = await is_window_open_strict(trigger.client_id, contact_phone, conversation_id, db)
         if window_open and fallback_msg and fallback_msg.strip():
             log_node_execution(db, trigger, current_node_id, "processing", "Sessão aberta: Enviando Fallback...")
             try:
                 if fallback_buttons: res = await chatwoot.send_interactive_buttons(contact_phone, fallback_msg, fallback_buttons)
-                else: res = await chatwoot.send_message(conversation_id, fallback_msg)
+                else: res = await chatwoot.send_text_official(contact_phone, fallback_msg)
                 
                 fb_msg_id = None
                 if isinstance(res, dict):

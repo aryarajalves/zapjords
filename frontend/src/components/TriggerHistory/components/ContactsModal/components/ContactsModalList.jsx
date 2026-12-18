@@ -22,6 +22,8 @@ export default function ContactsModalList({
   loadingRest,
   setIsConfirmBlockOpen,
   loadingBlock,
+  handleOpenCancelQueueConfirm,
+  loadingCancelQueue,
   isSelected,
   toggleSelectOne,
   setExplainError
@@ -50,6 +52,8 @@ export default function ContactsModalList({
           loadingRest={loadingRest}
           setIsConfirmBlockOpen={setIsConfirmBlockOpen}
           loadingBlock={loadingBlock}
+          handleOpenCancelQueueConfirm={handleOpenCancelQueueConfirm}
+          loadingCancelQueue={loadingCancelQueue}
         />
       )}
 
@@ -62,6 +66,8 @@ export default function ContactsModalList({
             onToggleSelect={() => toggleSelectOne(contact)}
             isTemplate={contactsModal?.isTemplate}
             onExplainError={setExplainError}
+            isQueueView={contactsFilter === 'queue'}
+            onCancelQueueContact={handleOpenCancelQueueConfirm}
           />
         ))}
 

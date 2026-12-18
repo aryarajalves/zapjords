@@ -1,5 +1,10 @@
-import React, { useState, useMemo } from 'react';
-import { FiTrello, FiPlus, FiDollarSign, FiCheckCircle, FiSearch, FiEdit2, FiTag, FiColumns, FiPackage, FiTrendingUp, FiMinimize2, FiMaximize2, FiTrash2, FiMessageSquare } from 'react-icons/fi';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import {
+    FiTrello, FiPlus, FiDollarSign, FiCheckCircle, FiSearch, FiEdit2,
+    FiTag, FiColumns, FiPackage, FiTrendingUp, FiMinimize2, FiMaximize2,
+    FiTrash2, FiMessageSquare, FiMoreHorizontal, FiSliders
+} from 'react-icons/fi';
 import { computeBoardWindowAndUnreadStats } from '../utils/kanbanApiActions';
 import { KanbanSortSelect } from './KanbanSortSelect';
 
@@ -16,7 +21,26 @@ export function KanbanHeader({
     onOpenProducts, productsCount = 0
 }) {
     const selectedPipeline = pipelines.find(p => p.id === selectedPipelineId);
-    const [showMetrics, setShowMetrics] = useState(() => localStorage.getItem('kanban_show_metrics') !== 'false');
+    // Métricas recolhidas por padrão para priorizar a altura das colunas do Kanban
+    const [showMetrics, setShowMetrics] = useState(() => localStorage.getItem('kanban_show_metrics') === 'true');
+    const [moreOpen, setMoreOpen] = useState(false);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [moreCoords, setMoreCoords] = useState({ bottom: 0, right: 0 });
+    const [filtersCoords, setFiltersCoords] = useState({ bottom: 0, right: 0 });
+    const moreBtnRef = useRef(null);
+    const filtersBtnRef = useRef(null);
+
+    useEffect(() => {
+        if (!moreOpen && !filtersOpen) return undefined;
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                setMoreOpen(false);
+                setFiltersOpen(false);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [moreOpen, filtersOpen]);
 
     const toggleMetrics = () => {
         setShowMetrics(prev => {
@@ -40,9 +64,32 @@ export function KanbanHeader({
         };
     }, [boardData]);
 
+    const activeFiltersCount =
+        (filterWindowOpenOnly ? 1 : 0) +
+        (filterUnreadOnly ? 1 : 0) +
+        (filterProduct && filterProduct !== 'all' ? 1 : 0);
+
+    const openMoreMenu = () => {
+        if (!moreOpen && moreBtnRef.current) {
+            const rect = moreBtnRef.current.getBoundingClientRect();
+            setMoreCoords({ bottom: rect.bottom, right: rect.right });
+        }
+        setFiltersOpen(false);
+        setMoreOpen(p => !p);
+    };
+
+    const openFiltersMenu = () => {
+        if (!filtersOpen && filtersBtnRef.current) {
+            const rect = filtersBtnRef.current.getBoundingClientRect();
+            setFiltersCoords({ bottom: rect.bottom, right: rect.right });
+        }
+        setMoreOpen(false);
+        setFiltersOpen(p => !p);
+    };
+
     return (
         <div className="space-y-2 mb-2">
-            {/* Linha 1: Título Compacto e Ações Principais */}
+            {/* Linha 1: Título + Seletor de Pipeline + Nova Oportunidade + Mais opções */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-blue-600/10 border border-blue-500/20 text-blue-400 shadow-inner">
@@ -64,18 +111,7 @@ export function KanbanHeader({
                     </div>
                 </div>
 
-                {/* Seletor de Pipeline e Botões */}
                 <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                        type="button"
-                        onClick={toggleMetrics}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-slate-800/80 hover:bg-slate-700/80 text-cyan-300 border border-cyan-500/20 hover:border-cyan-500/40 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm"
-                        title={showMetrics ? 'Recolher métricas numéricas para expandir a altura visível das colunas' : 'Exibir métricas do funil'}
-                    >
-                        {showMetrics ? <FiMinimize2 size={13} /> : <FiMaximize2 size={13} />}
-                        <span>{showMetrics ? 'Recolher Métricas' : 'Ver Métricas'}</span>
-                    </button>
-
                     <div className="relative">
                         <select
                             data-testid="kanban-pipeline-select"
@@ -92,63 +128,6 @@ export function KanbanHeader({
                         <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">▼</div>
                     </div>
 
-                    {selectedPipeline && (
-                        <div className="flex items-center gap-1">
-                            <button
-                                type="button"
-                                onClick={() => onOpenEditPipeline(selectedPipeline)}
-                                title="Editar Pipeline do Produto"
-                                className="p-2 bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 border border-white/10 rounded-xl transition-all cursor-pointer"
-                            >
-                                <FiEdit2 size={14} />
-                            </button>
-                            {onDeletePipeline && (
-                                <button
-                                    type="button"
-                                    onClick={() => onDeletePipeline(selectedPipeline)}
-                                    title={`Excluir Pipeline "${selectedPipeline.name}"`}
-                                    className="p-2 bg-slate-800/80 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20 rounded-xl transition-all cursor-pointer"
-                                >
-                                    <FiTrash2 size={14} />
-                                </button>
-                            )}
-                        </div>
-                    )}
-
-                    <button
-                        type="button"
-                        onClick={onOpenNewPipeline}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-slate-800/80 hover:bg-slate-700/80 text-blue-400 border border-blue-500/20 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                    >
-                        <FiPlus size={13} />
-                        <span>Novo Pipeline</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={onOpenNewStage}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-slate-800/80 hover:bg-slate-700/80 text-emerald-400 border border-emerald-500/20 rounded-xl text-xs font-bold transition-all cursor-pointer hover:border-emerald-500/40"
-                        title="Criar nova coluna / estágio no CRM"
-                    >
-                        <FiColumns size={13} />
-                        <span>+ Nova Coluna</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={onOpenProducts}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-slate-800/80 hover:bg-slate-700/80 text-amber-400 border border-amber-500/20 hover:border-amber-500/40 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                        title="Gerenciar catálogo de produtos e valores da empresa"
-                    >
-                        <FiPackage size={13} />
-                        <span>Produtos</span>
-                        {productsCount > 0 && (
-                            <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500/15 text-amber-300 font-black">
-                                {productsCount}
-                            </span>
-                        )}
-                    </button>
-
                     <button
                         type="button"
                         onClick={() => onOpenNewDeal(null)}
@@ -157,12 +136,118 @@ export function KanbanHeader({
                         <FiPlus size={14} />
                         <span>Nova Oportunidade</span>
                     </button>
+
+                    <button
+                        ref={moreBtnRef}
+                        type="button"
+                        data-testid="kanban-header-more-btn"
+                        onClick={openMoreMenu}
+                        aria-haspopup="menu"
+                        aria-expanded={moreOpen}
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            moreOpen
+                                ? 'bg-blue-600/20 text-blue-300 border-blue-500/40'
+                                : 'bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border-white/10'
+                        }`}
+                    >
+                        <FiMoreHorizontal size={14} />
+                        <span>Mais opções</span>
+                    </button>
+
+                    {moreOpen && createPortal(
+                        <>
+                            <div className="fixed inset-0 z-[99999]" onClick={() => setMoreOpen(false)} />
+                            <div
+                                role="menu"
+                                data-testid="kanban-header-more-menu"
+                                className="fixed bg-slate-900 border border-white/10 rounded-xl shadow-2xl z-[100000] p-1.5 space-y-1"
+                                style={{
+                                    right: Math.max(8, window.innerWidth - moreCoords.right),
+                                    top: moreCoords.bottom + 6,
+                                    minWidth: 220,
+                                }}
+                            >
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setMoreOpen(false); toggleMetrics(); }}
+                                    className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-cyan-300 hover:bg-white/5 flex items-center gap-2 text-left cursor-pointer"
+                                >
+                                    {showMetrics ? <FiMinimize2 size={13} /> : <FiMaximize2 size={13} />}
+                                    <span>{showMetrics ? 'Recolher Métricas' : 'Ver Métricas'}</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setMoreOpen(false); onOpenProducts(); }}
+                                    className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-amber-300 hover:bg-white/5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <FiPackage size={13} />
+                                        <span>Produtos</span>
+                                    </span>
+                                    {productsCount > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300 font-black">
+                                            {productsCount}
+                                        </span>
+                                    )}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setMoreOpen(false); onOpenNewStage(); }}
+                                    className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-white/5 flex items-center gap-2 text-left cursor-pointer"
+                                >
+                                    <FiColumns size={13} />
+                                    <span>+ Nova Coluna</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setMoreOpen(false); onOpenNewPipeline(); }}
+                                    className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-blue-300 hover:bg-white/5 flex items-center gap-2 text-left cursor-pointer"
+                                >
+                                    <FiPlus size={13} />
+                                    <span>Novo Pipeline</span>
+                                </button>
+
+                                {selectedPipeline && (
+                                    <div className="border-t border-white/10 pt-1 mt-1 space-y-1">
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => { setMoreOpen(false); onOpenEditPipeline(selectedPipeline); }}
+                                            className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-white/5 flex items-center gap-2 text-left cursor-pointer"
+                                        >
+                                            <FiEdit2 size={13} />
+                                            <span>Editar Pipeline</span>
+                                        </button>
+                                        {onDeletePipeline && (
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => { setMoreOpen(false); onDeletePipeline(selectedPipeline); }}
+                                                className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/15 flex items-center gap-2 text-left cursor-pointer"
+                                            >
+                                                <FiTrash2 size={13} />
+                                                <span>Excluir Pipeline</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </>,
+                        document.body
+                    )}
                 </div>
             </div>
 
-            {/* Linha 2: Resumo Financeiro & Taxa de Conversão Compactos */}
+            {/* Linha 2 (Opcional / Recolhida por padrão): Resumo Financeiro & Taxa de Conversão */}
             {showMetrics && (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 transition-all">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 transition-all" data-testid="kanban-metrics-grid">
                     <div className="bg-slate-900/60 border border-white/5 rounded-xl px-3 py-2 flex items-center justify-between">
                         <div>
                             <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Total em Negociação</span>
@@ -204,7 +289,7 @@ export function KanbanHeader({
                 </div>
             )}
 
-            {/* Linha 3: Barra de Progresso do Funil, Métrica Geral de Janela 24h, Filtros Rápidos e Busca */}
+            {/* Linha 3: Barra de Distribuição + Filtros em Dropdown + Ordenação + Busca */}
             <div className="bg-slate-900/50 border border-white/5 rounded-xl p-2.5 space-y-1.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -224,77 +309,109 @@ export function KanbanHeader({
                         </span>
                     </div>
 
-                    {/* Filtros Rápidos (Janela 24h + Não Lidas) e Busca */}
                     <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                        {onToggleFilterWindowOpen && (
-                            <button
-                                type="button"
-                                data-testid="kanban-filter-window-24h-btn"
-                                onClick={onToggleFilterWindowOpen}
-                                title="Filtrar apenas leads que estão com a janela de 24h aberta"
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1.5 border transition-all cursor-pointer whitespace-nowrap ${
-                                    filterWindowOpenOnly
-                                        ? 'bg-emerald-600 text-white border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
-                                        : 'bg-slate-950/60 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
-                                }`}
-                            >
-                                <span className={`w-1.5 h-1.5 rounded-full ${filterWindowOpenOnly ? 'bg-white' : 'bg-emerald-400 animate-pulse'}`} />
-                                <span>Janela 24h ({liveWindowAndUnread.windowOpenCount})</span>
-                            </button>
-                        )}
+                        <button
+                            ref={filtersBtnRef}
+                            type="button"
+                            data-testid="kanban-filters-dropdown-btn"
+                            onClick={openFiltersMenu}
+                            aria-haspopup="menu"
+                            aria-expanded={filtersOpen}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1.5 border transition-all cursor-pointer whitespace-nowrap ${
+                                activeFiltersCount > 0 || filtersOpen
+                                    ? 'bg-indigo-600/25 text-indigo-300 border-indigo-400/50'
+                                    : 'bg-slate-950/60 text-slate-300 border-white/10 hover:border-indigo-400/40 hover:text-white'
+                            }`}
+                        >
+                            <FiSliders size={11} />
+                            <span>Filtros{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}</span>
+                        </button>
 
-                        {onToggleFilterUnread && (
-                            <button
-                                type="button"
-                                data-testid="kanban-filter-unread-btn"
-                                onClick={onToggleFilterUnread}
-                                title="Filtrar apenas leads com mensagens não lidas para o seu usuário"
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1.5 border transition-all cursor-pointer whitespace-nowrap ${
-                                    filterUnreadOnly
-                                        ? 'bg-emerald-600 text-white border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
-                                        : 'bg-slate-950/60 text-slate-300 border-white/10 hover:border-emerald-500/30 hover:text-emerald-300'
-                                }`}
-                            >
-                                <FiMessageSquare size={11} />
-                                <span>Não lidas ({liveWindowAndUnread.unreadDealsCount})</span>
-                            </button>
-                        )}
-
-                        {onFilterProductChange && (
-                            <div className="relative">
-                                <select
-                                    data-testid="kanban-filter-product-select"
-                                    value={filterProduct || 'all'}
-                                    onChange={(e) => onFilterProductChange(e.target.value)}
-                                    title="Filtrar contatos por atribuição ou tipo de produto"
-                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer appearance-none pr-6 ${
-                                        filterProduct && filterProduct !== 'all'
-                                            ? 'bg-amber-600 text-white border-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
-                                            : 'bg-slate-950/60 text-slate-300 border-white/10 hover:border-amber-500/30 hover:text-amber-300'
-                                    }`}
+                        {filtersOpen && createPortal(
+                            <>
+                                <div className="fixed inset-0 z-[99999]" onClick={() => setFiltersOpen(false)} />
+                                <div
+                                    role="menu"
+                                    data-testid="kanban-filters-dropdown-menu"
+                                    className="fixed bg-slate-900 border border-white/10 rounded-xl shadow-2xl z-[100000] p-2 space-y-2"
+                                    style={{
+                                        right: Math.max(8, window.innerWidth - filtersCoords.right),
+                                        top: filtersCoords.bottom + 6,
+                                        minWidth: 245,
+                                    }}
                                 >
-                                    <option value="all" className="bg-slate-900 text-white">📦 Todos os produtos</option>
-                                    <option value="with_product" className="bg-slate-900 text-emerald-400">🏷️ Com produto ({liveWindowAndUnread.countWithProduct})</option>
-                                    <option value="without_product" className="bg-slate-900 text-amber-400">🚫 Sem produto ({liveWindowAndUnread.countWithoutProduct})</option>
-                                    {products && products.length > 0 && (
-                                        <optgroup label="Por tipo de produto" className="bg-slate-900 text-slate-400">
-                                            {products.map(p => (
-                                                <option key={p.id} value={`prod_${p.id}`} className="bg-slate-900 text-white">
-                                                    {p.name}
-                                                </option>
-                                            ))}
-                                        </optgroup>
+                                    {onToggleFilterWindowOpen && (
+                                        <button
+                                            type="button"
+                                            data-testid="kanban-filter-window-24h-btn"
+                                            onClick={onToggleFilterWindowOpen}
+                                            className={`w-full px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-between border transition-all cursor-pointer ${
+                                                filterWindowOpenOnly
+                                                    ? 'bg-emerald-600/25 text-emerald-300 border-emerald-500/40'
+                                                    : 'bg-slate-950/60 text-slate-300 border-white/5 hover:border-emerald-500/30'
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <span className={`w-2 h-2 rounded-full ${filterWindowOpenOnly ? 'bg-emerald-400' : 'bg-emerald-500/70'}`} />
+                                                <span>Janela 24h ({liveWindowAndUnread.windowOpenCount})</span>
+                                            </span>
+                                            {filterWindowOpenOnly && <span className="text-emerald-400 font-black">✓</span>}
+                                        </button>
                                     )}
-                                </select>
-                                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-1.5 text-slate-400 text-[8px]">
-                                    ▼
+
+                                    {onToggleFilterUnread && (
+                                        <button
+                                            type="button"
+                                            data-testid="kanban-filter-unread-btn"
+                                            onClick={onToggleFilterUnread}
+                                            className={`w-full px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-between border transition-all cursor-pointer ${
+                                                filterUnreadOnly
+                                                    ? 'bg-emerald-600/25 text-emerald-300 border-emerald-500/40'
+                                                    : 'bg-slate-950/60 text-slate-300 border-white/5 hover:border-emerald-500/30'
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <FiMessageSquare size={12} />
+                                                <span>Não lidas ({liveWindowAndUnread.unreadDealsCount})</span>
+                                            </span>
+                                            {filterUnreadOnly && <span className="text-emerald-400 font-black">✓</span>}
+                                        </button>
+                                    )}
+
+                                    {onFilterProductChange && (
+                                        <div className="space-y-1 pt-1 border-t border-white/10">
+                                            <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400 px-1">
+                                                Produto
+                                            </span>
+                                            <select
+                                                data-testid="kanban-filter-product-select"
+                                                value={filterProduct || 'all'}
+                                                onChange={(e) => onFilterProductChange(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold border border-white/10 bg-slate-950 text-white outline-none cursor-pointer"
+                                            >
+                                                <option value="all" className="bg-slate-900 text-white">📦 Todos os produtos</option>
+                                                <option value="with_product" className="bg-slate-900 text-emerald-400">🏷️ Com produto ({liveWindowAndUnread.countWithProduct})</option>
+                                                <option value="without_product" className="bg-slate-900 text-amber-400">🚫 Sem produto ({liveWindowAndUnread.countWithoutProduct})</option>
+                                                {products && products.length > 0 && (
+                                                    <optgroup label="Por tipo de produto" className="bg-slate-900 text-slate-400">
+                                                        {products.map(p => (
+                                                            <option key={p.id} value={`prod_${p.id}`} className="bg-slate-900 text-white">
+                                                                {p.name}
+                                                            </option>
+                                                        ))}
+                                                    </optgroup>
+                                                )}
+                                            </select>
+                                        </div>
+                                    )}
                                 </div>
-                            </div>
+                            </>,
+                            document.body
                         )}
 
                         <KanbanSortSelect value={sortBy} onChange={onSortChange} />
 
-                        <div className="relative w-full sm:w-56">
+                        <div className="relative w-full sm:w-52">
                             <FiSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
                             <input
                                 type="text"
@@ -317,7 +434,7 @@ export function KanbanHeader({
                 </div>
 
                 {/* Barra de Progresso Proporcional Fina */}
-                <div className="w-full h-2 rounded-full bg-slate-800/80 border border-white/10 overflow-hidden flex shadow-inner">
+                <div className="w-full h-1.5 rounded-full bg-slate-800/80 border border-white/10 overflow-hidden flex shadow-inner">
                     {boardData?.stages?.map((st) => {
                         const pct = st.percentage || 0;
                         if (pct <= 0) return null;
@@ -336,22 +453,6 @@ export function KanbanHeader({
                             Nenhum lead no funil ainda
                         </div>
                     )}
-                </div>
-
-                {/* Legendas das Fatias com Bolinhas Coloridas e Porcentagens Compactas */}
-                <div className="flex items-center gap-3 overflow-x-auto custom-scrollbar pt-0.5 flex-wrap">
-                    {boardData?.stages?.map((st) => {
-                        const dotBg = STAGE_BAR_COLORS[st.color] || 'bg-blue-500';
-                        const pct = st.percentage !== undefined ? st.percentage : 0;
-                        return (
-                            <div key={st.id} className="flex items-center gap-1.5 shrink-0 text-[11px]">
-                                <span className={`w-1.5 h-1.5 rounded-full ${dotBg}`} />
-                                <span className="font-bold text-slate-300">{st.name}:</span>
-                                <span className="font-mono font-black text-white">{pct}%</span>
-                                <span className="text-[10px] text-slate-500">({st.total_deals || 0})</span>
-                            </div>
-                        );
-                    })}
                 </div>
             </div>
         </div>

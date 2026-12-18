@@ -82,6 +82,43 @@ describe('TriggerActionButtons - Reenviar para Contatos Restantes', () => {
     expect(screen.queryByTitle(/Retomar Disparo/i)).toBeNull();
   });
 
+  it('não exibe botão de reenviar quando contatos restantes foram cancelados manualmente', () => {
+    const triggerWithCancelled = {
+      id: 7562,
+      is_bulk: true,
+      status: 'completed',
+      total_contacts: 3390,
+      total_sent: 1933,
+      total_failed: 937,
+      total_skipped: 0,
+      total_blocked: 0,
+      retrying_count: 10,
+      cancelled_count: 510
+    };
+
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <TriggerActionButtons
+              triggerWithActions={triggerWithCancelled}
+              handleStartNow={vi.fn()}
+              handleEditParams={vi.fn()}
+              handleViewPipeline={vi.fn()}
+              handleCancel={vi.fn()}
+              handleRetry={vi.fn()}
+              handleDelete={vi.fn()}
+              user={{ role: 'admin' }}
+            />
+          </tr>
+        </tbody>
+      </table>
+    );
+
+    expect(screen.queryByTitle(/contatos restantes/i)).toBeNull();
+    expect(screen.queryByTitle(/Retomar Disparo/i)).toBeNull();
+  });
+
   it('useTriggerActions.handleStartNow deve abrir confirmação específica quando houver contatos restantes', () => {
     const setModalConfig = vi.fn();
     const { result } = renderHook(() =>

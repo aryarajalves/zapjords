@@ -197,12 +197,19 @@ describe('SalesKanban Component Tests', () => {
             expect(screen.getByText(/Funil Curso Python/)).toBeInTheDocument();
         });
 
+        // Métricas começam recolhidas por padrão; abre via Mais opções -> Ver Métricas
+        expect(screen.queryByTestId('kanban-metrics-grid')).not.toBeInTheDocument();
+        if (!screen.queryByTestId('kanban-metrics-grid')) {
+            fireEvent.click(screen.getByTestId('kanban-header-more-btn'));
+            fireEvent.click(screen.getByText('Ver Métricas'));
+        }
+
         // Verifica métricas de total
         expect(screen.getByText('Total em Negociação')).toBeInTheDocument();
         expect(screen.getByText('Vendas Fechadas (Ganho)')).toBeInTheDocument();
     });
 
-    it('renderiza as colunas e os cards de oportunidade com seus canais de origem', async () => {
+    it('renderiza as colunas e os cards de oportunidade de forma enxuta', async () => {
         render(<SalesKanban onViewChange={vi.fn()} />);
 
         await waitFor(() => {
@@ -210,11 +217,9 @@ describe('SalesKanban Component Tests', () => {
             expect(screen.getByText('Fechado (Ganho)')).toBeInTheDocument();
         });
 
-        // Verifica os cards de lead e seus canais
+        // Verifica os cards de lead
         expect(screen.getByText('Carlos Oliveira')).toBeInTheDocument();
-        expect(screen.getByText('Kiwify')).toBeInTheDocument();
         expect(screen.getByText('Mariana Silva')).toBeInTheDocument();
-        expect(screen.getAllByText('WhatsApp').length).toBeGreaterThanOrEqual(1);
     });
 
     it('abre o modal de criar oportunidade com campo de Canal de Origem', async () => {
@@ -232,13 +237,14 @@ describe('SalesKanban Component Tests', () => {
         expect(screen.getByText('Canal de Origem')).toBeInTheDocument();
     });
 
-    it('abre o modal de novo funil ao clicar em "Novo Pipeline"', async () => {
+    it('abre o modal de novo funil ao clicar em "Novo Pipeline" dentro de Mais opções', async () => {
         render(<SalesKanban onViewChange={vi.fn()} />);
 
         await waitFor(() => {
-            expect(screen.getByText('Novo Pipeline')).toBeInTheDocument();
+            expect(screen.getByTestId('kanban-header-more-btn')).toBeInTheDocument();
         });
 
+        fireEvent.click(screen.getByTestId('kanban-header-more-btn'));
         const newPipelineBtn = screen.getByText('Novo Pipeline');
         fireEvent.click(newPipelineBtn);
 
@@ -251,13 +257,14 @@ describe('SalesKanban Component Tests', () => {
         expect(defaultValueInput.value).toBe('297.00');
     });
 
-    it('abre o modal de criar nova coluna ao clicar no botão "+ Nova Coluna"', async () => {
+    it('abre o modal de criar nova coluna ao clicar no botão "+ Nova Coluna" dentro de Mais opções', async () => {
         render(<SalesKanban onViewChange={vi.fn()} />);
 
         await waitFor(() => {
-            expect(screen.getByText('+ Nova Coluna')).toBeInTheDocument();
+            expect(screen.getByTestId('kanban-header-more-btn')).toBeInTheDocument();
         });
 
+        fireEvent.click(screen.getByTestId('kanban-header-more-btn'));
         const newStageBtn = screen.getByText('+ Nova Coluna');
         fireEvent.click(newStageBtn);
 
@@ -321,12 +328,17 @@ describe('SalesKanban Component Tests', () => {
         expect(screen.getByPlaceholderText('Descreva o motivo da desistência do lead...')).toBeInTheDocument();
     });
 
-    it('exibe o card de Taxa de Conversão, a barra de Distribuição do Funil e porcentagens nas colunas', async () => {
+    it('exibe o card de Taxa de Conversão ao expandir Métricas e a barra de Distribuição do Funil', async () => {
         render(<SalesKanban onViewChange={vi.fn()} />);
 
         await waitFor(() => {
             expect(screen.getByText('Carlos Oliveira')).toBeInTheDocument();
         });
+
+        if (!screen.queryByTestId('kanban-metrics-grid')) {
+            fireEvent.click(screen.getByTestId('kanban-header-more-btn'));
+            fireEvent.click(screen.getByText('Ver Métricas'));
+        }
 
         // Valida card de conversão
         expect(screen.getByText('Taxa de Conversão')).toBeInTheDocument();
@@ -337,9 +349,8 @@ describe('SalesKanban Component Tests', () => {
         expect(screen.getByText('Distribuição do Funil')).toBeInTheDocument();
         expect(screen.getByText('3 leads totais')).toBeInTheDocument();
 
-        // Valida badges de porcentagem nas colunas (ex: 1 (33.3%))
-        const columnBadges = screen.getAllByText('1 (33.3%)');
-        expect(columnBadges.length).toBeGreaterThan(0);
+        // Valida badges de contagem nas colunas
+        expect(screen.getByTestId('column-drag-handle-10').textContent).toContain('1');
     });
 
     it('permite selecionar cards individuais e exibe a barra de ações em massa', async () => {
@@ -564,7 +575,8 @@ describe('SalesKanban Component Tests', () => {
         expect(stage10WindowStats).toBeInTheDocument();
         expect(stage10WindowStats.textContent).toContain('1/1 (100%)');
 
-        // Filtra apenas cards com Janela 24h Aberta
+        // Abre o dropdown de Filtros e filtra apenas cards com Janela 24h Aberta
+        fireEvent.click(screen.getByTestId('kanban-filters-dropdown-btn'));
         const filterWindowBtn = screen.getByTestId('kanban-filter-window-24h-btn');
         fireEvent.click(filterWindowBtn);
 
@@ -600,6 +612,7 @@ describe('SalesKanban Component Tests', () => {
             expect(screen.getByText('Mariana Silva')).toBeInTheDocument();
         });
 
+        fireEvent.click(screen.getByTestId('kanban-filters-dropdown-btn'));
         const productSelect = screen.getByTestId('kanban-filter-product-select');
         expect(productSelect).toBeInTheDocument();
 

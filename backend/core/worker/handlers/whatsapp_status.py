@@ -3,7 +3,6 @@ import models
 from core.logger import setup_logger
 from datetime import datetime, timezone, timedelta
 from sqlalchemy import text, or_
-from services.discovery import discover_or_create_chatwoot_conversation
 from config_loader import get_setting
 from core.utils import robust_extract_labels
 from services.utils.contact_name_helpers import is_generic_or_phone_name, find_best_contact_name_for_phone, resolve_and_update_conversation_name
@@ -237,73 +236,21 @@ async def _run_deferred_post_delivery(trigger_id, message_id, status, msg_id, ph
             except Exception as e_chat_sync:
                 logger.error(f"❌ [CHAT-LOCAL-POST-DELIVERY] Erro ao sincronizar template localmente pós-entrega: {e_chat_sync}")
 
-        is_bulk = False
-        if trigger and trigger.is_bulk:
-            is_bulk = True
-        elif trigger and trigger.parent_id:
-            parent_trigger = db.query(models.ScheduledTrigger).get(trigger.parent_id)
-            if parent_trigger and parent_trigger.is_bulk:
-                is_bulk = True
-
-        # Garante aplicação de etiquetas do contato pós-entrega
-        if trigger and getattr(trigger, "contact_labels", None):
+        # Etiquetas do contato (contact_labels) só entram após entrega/leitura confirmada,
+        # para que contatos cuja mensagem falhou nunca sejam etiquetados. Só no contato local
+        # (o cadastro único replica nas conversas do Chat Local); o Chatwoot não é mais usado.
+        if trigger and getattr(trigger, "contact_labels", None) and status in ("delivered", "read"):
             try:
                 from services.contact_label_service import apply_contact_labels_locally
+                individual_name = getattr(message_record, "contact_name", None) or trigger.contact_name
                 apply_contact_labels_locally(
                     db=db, client_id=trigger.client_id, phone=phone,
-                    raw_labels=trigger.contact_labels, contact_name=trigger.contact_name
+                    raw_labels=trigger.contact_labels, contact_name=individual_name
                 )
+                logger.info(f"🏷️ [POST_DELIVERY] Etiquetas do contato aplicadas após '{status}' (Trigger {trigger_id}, {phone})")
             except Exception as e_cl:
-                logger.error(f"❌ [POST_DELIVERY] Erro ao aplicar etiquetas no contato: {e_cl}")
+                logger.error(f"❌ [POST_DELIVERY] Erro ao aplicar etiquetas no contato (Trigger {trigger_id}, {phone}): {e_cl}")
 
-        if is_bulk:
-            logger.info(f"⏭️ [DEFERRED_POST_DELIVERY] Trigger #{trigger_id} é um disparo em massa. Ignorando envio de nota privada.")
-            return
-
-        note_text = message_record.pending_private_note
-        has_pending_note = bool(note_text and not message_record.private_note_posted)
-        has_chatwoot_labels = bool(trigger and trigger.chatwoot_label)
-
-        if (has_pending_note or has_chatwoot_labels):
-            logger.info(f"📝 [DEFERRED_POST_DELIVERY] Sincronizando Chatwoot para {phone} pós-entrega (Trigger {trigger_id})")
-            
-            disc = await discover_or_create_chatwoot_conversation(
-                client_id=trigger.client_id if trigger else (int(message_record.var1) if message_record.var1 else None),
-                phone=phone,
-                name=(trigger.contact_name if trigger else None) or message_record.contact_name or phone
-            )
-            
-            if disc and disc.get("conversation_id"):
-                conversation_id = disc["conversation_id"]
-                cw = wah.ChatwootClient(client_id=trigger.client_id if trigger else (int(message_record.var1) if message_record.var1 else None))
-                # 1. Enviar nota privada se pendente
-                if has_pending_note:
-                    try:
-                        await cw.send_private_note(conversation_id, note_text)
-                        message_record.private_note_posted = True
-                        message_record.chatwoot_conversation_id = conversation_id
-                        message_record.chatwoot_account_id = disc.get("account_id")
-                        if trigger:
-                            trigger.conversation_id = conversation_id
-                        db.commit()
-                        logger.info(f"✅ [DEFERRED_POST_DELIVERY] Nota privada postada com sucesso na conversa Chatwoot {conversation_id}")
-                    except Exception as cw_err:
-                        logger.error(f"❌ [DEFERRED_POST_DELIVERY] Erro ao enviar nota privada para a conversa Chatwoot {conversation_id}: {cw_err}")
-                # 2. Aplicar etiquetas no Chatwoot se existirem
-                if has_chatwoot_labels:
-                    try:
-                        clean_labels = robust_extract_labels(trigger.chatwoot_label)
-                        if clean_labels:
-                            await cw.add_label_to_conversation(conversation_id, clean_labels)
-                            if trigger:
-                                trigger.conversation_id = conversation_id
-                            db.commit()
-                            logger.info(f"🏷️ [DEFERRED_POST_DELIVERY] Etiquetas {clean_labels} aplicadas na conversa Chatwoot {conversation_id}")
-                    except Exception as cw_lbl_err:
-                        logger.error(f"❌ [DEFERRED_POST_DELIVERY] Erro ao aplicar etiquetas no Chatwoot {conversation_id}: {cw_lbl_err}")
-            else:
-                logger.warning(f"⚠️ [DEFERRED_POST_DELIVERY] Não foi possível encontrar/criar conversa no Chatwoot para {phone}")
-                
     except Exception as e:
         logger.error(f"❌ Erro no processamento adiado (Trigger {trigger_id}): {e}")
     finally:
@@ -353,6 +300,14 @@ async def handle_whatsapp_statuses(db, statuses: list, value: dict):
                 if status_priority.get(status, 0) > status_priority.get(old_status, 0) or status == 'failed':
                     message_record.status = status
                     message_record.updated_at = datetime.now(timezone.utc)
+                    if old_status == 'failed' and status in ('delivered', 'read'):
+                        # Mensagem abortada pelo prazo/fallback de 24h que a Meta entregou depois
+                        # (aparelho voltou a ficar online): deixa de ser falha no painel.
+                        logger.info(
+                            f"📬 [LATE_DELIVERY] MessageStatus #{message_record.id} (trigger {message_record.trigger_id}) "
+                            f"marcada como falha foi entregue depois pela Meta. Motivo anterior: {message_record.failure_reason}"
+                        )
+                        message_record.failure_reason = None
                     trigger_delivered = False
                     is_first_charge = False
                     if status == 'failed':

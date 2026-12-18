@@ -139,14 +139,6 @@ async def execute_funnel(
             except Exception as e_local:
                 logger.error(f"❌ [ENGINE] Erro ao buscar ChatConversation local: {e_local}")
     
-    from core.engine.sync_utils import safe_chatwoot_sync
-    
-    effective_inbox_id = trigger.chatwoot_inbox_id
-    if not effective_inbox_id:
-        inbox_id_str = get_setting("CHATWOOT_SELECTED_INBOX_ID", client_id=trigger.client_id)
-        if inbox_id_str and str(inbox_id_str).isdigit():
-            effective_inbox_id = int(inbox_id_str)
-            
     # 1. Aplicar Etiquetas na conversa local (Chat Local)
     if trigger.chatwoot_label:
         try:

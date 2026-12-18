@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { FiPlus, FiTag, FiX, FiCheckCircle, FiShield, FiAlertTriangle, FiLayers } from 'react-icons/fi';
+import { FiPlus, FiTag, FiX, FiShield, FiLayers } from 'react-icons/fi';
 import FollowUpItem from './FollowUpItem';
+import FollowUpStepModal from './FollowUpStepModal';
+import { DEFAULT_FOLLOWUP_BUSINESS_HOURS } from '../utils/followupBusinessHours';
 
 export default function FollowUpSection({
     isFollowupEnabled = false,
@@ -9,48 +11,46 @@ export default function FollowUpSection({
     setFollowups,
     stopTags = [],
     setStopTags,
+    businessHours,
+    setBusinessHours,
     templates = [],
     funnels = [],
     chatwootLabels = [],
+    usedMainTemplates = [],
     stepNumber = '03'
 }) {
     const [tagInput, setTagInput] = useState('');
     const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
+    const [activeStepIndex, setActiveStepIndex] = useState(null);
+
+    const buildNewStep = (delayHours = 24) => ({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        template_name: '',
+        language: 'pt_BR',
+        schedule_type: 'relative',
+        relative_delay_hours: delayHours,
+        scheduled_time: null,
+        button_actions: {},
+        template_params: {},
+        business_hours: { ...DEFAULT_FOLLOWUP_BUSINESS_HOURS, days: [...DEFAULT_FOLLOWUP_BUSINESS_HOURS.days] }
+    });
 
     const handleToggle = () => {
         const nextState = !isFollowupEnabled;
         setIsFollowupEnabled(nextState);
         if (nextState && followups.length === 0) {
-            // Adiciona a primeira etapa padrão de 24h
-            setFollowups([
-                {
-                    id: Date.now(),
-                    template_name: '',
-                    language: 'pt_BR',
-                    schedule_type: 'relative',
-                    relative_delay_hours: 24,
-                    scheduled_time: null,
-                    button_actions: {}
-                }
-            ]);
+            setFollowups([buildNewStep(24)]);
+        }
+        if (!nextState) {
+            setActiveStepIndex(null);
         }
     };
 
     const handleAddStep = () => {
-        const nextStepNum = followups.length + 1;
         const prevHours = followups[followups.length - 1]?.relative_delay_hours || 24;
-        setFollowups(prev => [
-            ...prev,
-            {
-                id: Date.now(),
-                template_name: '',
-                language: 'pt_BR',
-                schedule_type: 'relative',
-                relative_delay_hours: prevHours + 24,
-                scheduled_time: null,
-                button_actions: {}
-            }
-        ]);
+        const nextIndex = followups.length;
+        setFollowups(prev => [...prev, buildNewStep(prevHours + 24)]);
+        setActiveStepIndex(nextIndex);
     };
 
     const handleUpdateStep = (index, updated) => {
@@ -61,8 +61,48 @@ export default function FollowUpSection({
         });
     };
 
+    const handleDuplicateStep = (index) => {
+        const source = followups[index];
+        if (!source) return;
+        const copy = {
+            ...source,
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            template_name: '',
+            button_actions: {},
+            template_params: {},
+            business_hours: source.business_hours
+                ? { ...source.business_hours, days: [...(source.business_hours.days || [])] }
+                : { ...DEFAULT_FOLLOWUP_BUSINESS_HOURS, days: [...DEFAULT_FOLLOWUP_BUSINESS_HOURS.days] }
+        };
+        setFollowups(prev => {
+            const next = [...prev];
+            next.splice(index + 1, 0, copy);
+            return next;
+        });
+        setActiveStepIndex(index + 1);
+    };
+
+    const getBlockedTemplatesForStep = (stepIndex) => {
+        const map = {};
+        (usedMainTemplates || []).forEach((name) => {
+            if (name) map[name] = 'Em uso no disparo';
+        });
+        (followups || []).forEach((fu, i) => {
+            if (i !== stepIndex && fu?.template_name && !map[fu.template_name]) {
+                map[fu.template_name] = `Em uso na Etapa #${i + 1}`;
+            }
+        });
+        return map;
+    };
+
     const handleRemoveStep = (index) => {
+        const remainingCount = followups.length - 1;
         setFollowups(prev => prev.filter((_, i) => i !== index));
+        if (remainingCount <= 0) {
+            setActiveStepIndex(null);
+        } else if (activeStepIndex !== null) {
+            setActiveStepIndex(Math.min(index, remainingCount - 1));
+        }
     };
 
     const handleAddStopTag = (tagToAdd) => {
@@ -119,7 +159,7 @@ export default function FollowUpSection({
 
             <p className="text-slate-400 text-xs font-medium leading-relaxed mb-6 relative z-10">
                 Configure envios automáticos para contatos que <strong className="text-white">receberam a mensagem</strong> anterior.
-                Caso o contato interaja, clique em um botão ou receba uma etiqueta de parada, o follow-up é cancelado automaticamente.
+                Se o contato responder qualquer mensagem, clicar em um botão ou receber uma etiqueta de parada, o follow-up é cancelado automaticamente.
             </p>
 
             {isFollowupEnabled && (
@@ -132,7 +172,8 @@ export default function FollowUpSection({
                         </div>
                         <ul className="text-[11px] text-slate-400 space-y-1 ml-5 list-disc">
                             <li><strong className="text-slate-200">Apenas recebidos:</strong> O follow-up só é enviado se a mensagem anterior foi entregue ou lida. Falhas são ignoradas.</li>
-                            <li><strong className="text-slate-200">Clique em Botão:</strong> Se o contato clicar em qualquer botão do template, os follow-ups são cancelados para ele.</li>
+                            <li><strong className="text-slate-200">Resposta do Contato:</strong> Se o contato mandar qualquer mensagem (texto, áudio, mídia) depois de receber o disparo, os follow-ups são cancelados para ele.</li>
+                            <li><strong className="text-slate-200">Clique em Botão:</strong> Se o contato clicar em qualquer botão do template, os follow-ups desse disparo são cancelados para ele.</li>
                             <li><strong className="text-slate-200">Etiqueta de Parada:</strong> Se o contato tiver ou receber uma das etiquetas abaixo, o follow-up é interrompido.</li>
                         </ul>
                     </div>
@@ -186,7 +227,7 @@ export default function FollowUpSection({
                                         className="fixed inset-0 z-40"
                                         onClick={() => setIsTagDropdownOpen(false)}
                                     />
-                                    <div className="absolute left-0 right-0 top-full mt-2 bg-slate-900 border border-white/10 rounded-2xl shadow-2xl z-50 max-h-56 overflow-y-auto p-2 space-y-1">
+                                    <div className="absolute left-0 right-0 top-full mt-2 bg-slate-900 border border-white/10 rounded-2xl shadow-2xl z-50 max-h-56 overflow-y-auto overflow-x-hidden p-2 space-y-1">
                                         {/* Opção para adicionar tag personalizada se digitou algo que não existe */}
                                         {tagInput.trim() && !filteredLabelOptions.some(opt => opt.toLowerCase() === tagInput.trim().toLowerCase()) && (
                                             <button
@@ -214,11 +255,11 @@ export default function FollowUpSection({
                                                 }}
                                                 className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:text-white hover:bg-white/5 flex items-center justify-between group transition-colors"
                                             >
-                                                <span className="flex items-center gap-2">
-                                                    <FiTag size={12} className="text-violet-400" />
-                                                    {labelName}
+                                                <span className="flex items-center gap-2 min-w-0 flex-1">
+                                                    <FiTag size={12} className="text-violet-400 shrink-0" />
+                                                    <span className="truncate">{labelName}</span>
                                                 </span>
-                                                <span className="text-[10px] text-slate-500 group-hover:text-violet-400 font-bold uppercase">
+                                                <span className="text-[10px] text-slate-500 group-hover:text-violet-400 font-bold uppercase shrink-0 ml-2">
                                                     + Adicionar
                                                 </span>
                                             </button>
@@ -262,54 +303,66 @@ export default function FollowUpSection({
                         )}
                     </div>
 
-                    {/* Lista de Etapas de Follow-up */}
-                    <div className="space-y-4 pt-4 border-t border-white/5">
+                    {/* Lista Compacta de Etapas de Follow-up */}
+                    <div className="space-y-3 pt-4 border-t border-white/5">
                         <div className="flex items-center justify-between">
                             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
                                 <FiLayers size={12} className="text-violet-400" />
                                 Etapas da Sequência ({followups.length})
                             </label>
-
-                            <button
-                                type="button"
-                                onClick={handleAddStep}
-                                className="px-3.5 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
-                            >
-                                <FiPlus size={13} />
-                                Adicionar Follow-up
-                            </button>
+                            <span className="text-[10px] text-slate-500 font-medium">
+                                Clique em uma etapa para editar e ver a prévia
+                            </span>
                         </div>
 
-                        {followups.map((fu, idx) => (
-                            <FollowUpItem
-                                key={fu.id || idx}
-                                followup={fu}
-                                index={idx}
-                                templates={templates}
-                                funnels={funnels}
-                                onUpdate={(updated) => handleUpdateStep(idx, updated)}
-                                onRemove={() => handleRemoveStep(idx)}
-                            />
-                        ))}
+                        <div className="space-y-2.5">
+                            {followups.map((fu, idx) => (
+                                <FollowUpItem
+                                    key={fu.id || idx}
+                                    followup={fu}
+                                    index={idx}
+                                    templates={templates}
+                                    onOpen={() => setActiveStepIndex(idx)}
+                                />
+                            ))}
+                        </div>
 
                         {followups.length === 0 && (
-                            <div className="text-center py-8 border border-dashed border-white/10 rounded-3xl p-6">
-                                <p className="text-xs text-slate-400 mb-3">
+                            <div className="text-center py-6 border border-dashed border-white/10 rounded-2xl p-5">
+                                <p className="text-xs text-slate-400">
                                     Nenhuma etapa de follow-up criada ainda.
                                 </p>
-                                <button
-                                    type="button"
-                                    onClick={handleAddStep}
-                                    className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold inline-flex items-center gap-2 transition-all shadow-lg shadow-violet-900/30"
-                                >
-                                    <FiPlus size={14} />
-                                    Adicionar Primeira Etapa
-                                </button>
                             </div>
                         )}
+
+                        <button
+                            type="button"
+                            data-testid="add-followup-step-btn"
+                            onClick={handleAddStep}
+                            className="w-full py-3 px-4 rounded-2xl bg-violet-600/15 hover:bg-violet-600/25 text-violet-300 border border-dashed border-violet-500/40 text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer"
+                        >
+                            <FiPlus size={14} />
+                            Adicionar follow-up
+                        </button>
                     </div>
                 </div>
             )}
+
+            <FollowUpStepModal
+                isOpen={activeStepIndex !== null && Boolean(followups[activeStepIndex])}
+                followup={activeStepIndex !== null ? followups[activeStepIndex] : null}
+                index={activeStepIndex ?? 0}
+                totalSteps={followups.length}
+                templates={templates}
+                funnels={funnels}
+                blockedTemplates={activeStepIndex !== null ? getBlockedTemplatesForStep(activeStepIndex) : {}}
+                onClose={() => setActiveStepIndex(null)}
+                onUpdate={(updated) => activeStepIndex !== null && handleUpdateStep(activeStepIndex, updated)}
+                onPrev={() => setActiveStepIndex(prev => (prev !== null && prev > 0 ? prev - 1 : prev))}
+                onNext={() => setActiveStepIndex(prev => (prev !== null && prev < followups.length - 1 ? prev + 1 : prev))}
+                onDuplicate={() => activeStepIndex !== null && handleDuplicateStep(activeStepIndex)}
+                onRemove={() => activeStepIndex !== null && handleRemoveStep(activeStepIndex)}
+            />
         </section>
     );
 }

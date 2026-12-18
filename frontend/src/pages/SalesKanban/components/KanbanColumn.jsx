@@ -239,7 +239,7 @@ export function KanbanColumn({
                         </h3>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1 shrink-0">
                         <span
                             draggable={true}
                             data-testid={`column-drag-handle-${stage.id}`}
@@ -249,7 +249,7 @@ export function KanbanColumn({
                             title={`${stage.total_deals || 0} leads (${stage.percentage !== undefined ? stage.percentage : 0}% do total) • Segure e arraste para reposicionar a coluna`}
                         >
                             <span className="opacity-50 text-[9px] select-none pointer-events-none">⠿</span>
-                            {stage.total_deals || 0} ({stage.percentage !== undefined ? stage.percentage : 0}%)
+                            {stage.total_deals || 0}
                         </span>
                         {onEditStage && (
                             <button
@@ -262,7 +262,7 @@ export function KanbanColumn({
                                 className="p-1 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-all cursor-pointer"
                                 title={`Editar coluna ${stage.name}`}
                             >
-                                <FiEdit2 size={12} />
+                                <FiEdit2 size={11} />
                             </button>
                         )}
                         <button
@@ -275,51 +275,48 @@ export function KanbanColumn({
                             className="p-1 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-all cursor-pointer"
                             title={`Adicionar oportunidade em ${stage.name}`}
                         >
-                            <FiPlus size={14} />
+                            <FiPlus size={13} />
                         </button>
                     </div>
                 </div>
 
-                <div className="text-[10px] font-bold text-slate-400 flex items-center justify-between">
-                    <span>Total da Etapa ({stage.percentage !== undefined ? stage.percentage : 0}%):</span>
-                    <span className="text-white font-mono">{formatCurrency(stage.total_value)}</span>
-                </div>
+                {/* Linha 2 compacta: Valor total + Janela 24h + badge Follow-up se houver */}
+                <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-400 pt-0.5">
+                    <span className="text-white font-mono truncate" title={`Total da Etapa (${stage.percentage !== undefined ? stage.percentage : 0}%)`}>
+                        {formatCurrency(stage.total_value)}
+                    </span>
 
-                <div
-                    data-testid={`stage-window-24h-stats-${stage.id}`}
-                    className="text-[10px] font-bold text-slate-400 flex items-center justify-between mt-1 pt-1 border-t border-white/5"
-                    title="Quantidade e porcentagem de contatos desta coluna com a janela de 24h do WhatsApp aberta"
-                >
-                    <span className="flex items-center gap-1.5 text-emerald-400">
-                        <span className={`w-1.5 h-1.5 rounded-full ${stageWindowStats.count > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'}`} />
-                        <span>Janela 24h Aberta:</span>
-                    </span>
-                    <span className="font-mono text-emerald-300 font-black">
-                        {stageWindowStats.count}/{stageDealsCount} ({stageWindowStats.percentage}%)
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                            data-testid={`stage-window-24h-stats-${stage.id}`}
+                            className="inline-flex items-center gap-1 font-mono text-emerald-300 font-black"
+                            title="Contatos desta coluna com janela de 24h do WhatsApp aberta"
+                        >
+                            <span className={`w-1.5 h-1.5 rounded-full ${stageWindowStats.count > 0 ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'}`} />
+                            <span>24h: {stageWindowStats.count}/{stageDealsCount} ({stageWindowStats.percentage}%)</span>
+                        </span>
+
+                        {stage.is_followup && (
+                            <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] font-black"
+                                title={`Follow-up configurado para ${stage.followup_delay_value || 3}${stage.followup_delay_unit === 'hours' ? 'h' : stage.followup_delay_unit === 'days' ? 'd' : 'm'}`}
+                            >
+                                <FiClock size={9} />
+                                {stage.followup_delay_value || 3}{stage.followup_delay_unit === 'hours' ? 'h' : stage.followup_delay_unit === 'days' ? 'd' : 'm'}
+                                {Boolean((liveFollowupOverdueCount ?? stage.followup_overdue_count) > 0) && (
+                                    <span data-testid={`stage-followup-badge-${stage.id}`} className="text-amber-200 animate-pulse">
+                                        · {(liveFollowupOverdueCount ?? stage.followup_overdue_count)} pend.
+                                    </span>
+                                )}
+                            </span>
+                        )}
+                    </div>
                 </div>
 
                 {stage.forward_to_pipeline_id && (
                     <div className="flex items-center gap-1 mt-1 pt-1 border-t border-white/5 text-[9px] font-bold text-emerald-400">
                         <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                         <span>Avança automaticamente para outro funil</span>
-                    </div>
-                )}
-
-                {stage.is_followup && (
-                    <div className="flex items-center justify-between gap-1 mt-1 pt-1 border-t border-white/5 text-[9px] font-bold">
-                        <div className="flex items-center gap-1 text-amber-300">
-                            <FiClock size={10} className="text-amber-400 shrink-0" />
-                            <span>Follow-up: {stage.followup_delay_value || 3}{stage.followup_delay_unit === 'hours' ? 'h' : stage.followup_delay_unit === 'days' ? 'd' : 'm'}</span>
-                        </div>
-                        {Boolean((liveFollowupOverdueCount ?? stage.followup_overdue_count) > 0) && (
-                            <span
-                                data-testid={`stage-followup-badge-${stage.id}`}
-                                className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[8px] font-black animate-pulse"
-                            >
-                                {(liveFollowupOverdueCount ?? stage.followup_overdue_count)} {(liveFollowupOverdueCount ?? stage.followup_overdue_count) === 1 ? 'pendente' : 'pendentes'}
-                            </span>
-                        )}
                     </div>
                 )}
             </div>

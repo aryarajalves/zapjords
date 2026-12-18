@@ -141,6 +141,15 @@ async def start_stress_test(
     processed_data = {}
     if simulated_error_reasons and isinstance(simulated_error_reasons, list):
         processed_data["simulated_error_reasons"] = simulated_error_reasons
+
+    raw_queue_pct = payload.get("simulated_meta_queue_percent")
+    if raw_queue_pct is not None and raw_queue_pct != "":
+        try:
+            queue_pct = max(0.0, min(100.0, float(raw_queue_pct)))
+            if queue_pct > 0:
+                processed_data["simulated_meta_queue_percent"] = queue_pct
+        except (TypeError, ValueError):
+            pass
     ab_simulate_block = payload.get("ab_simulate_block")
     if isinstance(ab_simulate_block, dict) and ab_simulate_block.get("mode") not in (None, "", "none"):
         processed_data["ab_simulate_block"] = ab_simulate_block

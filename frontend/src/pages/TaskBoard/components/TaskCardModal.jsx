@@ -56,6 +56,7 @@ export default function TaskCardModal({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState('');
+  const [highlightedCheckId, setHighlightedCheckId] = useState(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -164,7 +165,13 @@ export default function TaskCardModal({
       clear_tool: !toolId,
       labels,
       checklist,
-      attachments: attachments.map(({ id, name, url }) => ({ id, name, url })),
+      attachments: attachments.map(({ id, name, url, resolved, checklist_item_id }) => ({
+        id,
+        name,
+        url,
+        resolved: Boolean(resolved),
+        checklist_item_id: checklist_item_id || null,
+      })),
     });
   };
 
@@ -307,10 +314,26 @@ export default function TaskCardModal({
 
           <TaskCardChecklistSection
             checklist={checklist}
-            setChecklist={setChecklist}
+            setChecklist={(updater) => {
+              setChecklist((prev) => {
+                const next = typeof updater === 'function' ? updater(prev) : updater;
+                const doneById = new Map(next.map((c) => [c.id, Boolean(c.done)]));
+                setAttachments((prevAtts) =>
+                  prevAtts.map((att) =>
+                    att.checklist_item_id && doneById.has(att.checklist_item_id)
+                      ? { ...att, resolved: doneById.get(att.checklist_item_id) }
+                      : att
+                  )
+                );
+                return next;
+              });
+            }}
             newCheckText={newCheckText}
             setNewCheckText={setNewCheckText}
             onAddItem={handleAddCheckItem}
+            attachments={attachments}
+            highlightedCheckId={highlightedCheckId}
+            onHoverCheckId={setHighlightedCheckId}
           />
 
           <TaskCardImagesSection
@@ -318,6 +341,22 @@ export default function TaskCardModal({
             uploadingImage={uploadingImage}
             onImageFileChange={handleImageFileChange}
             onRemoveAttachment={(idx) => setAttachments((p) => p.filter((_, i) => i !== idx))}
+            onUpdateAttachment={(idx, patch) =>
+              setAttachments((p) =>
+                p.map((att, i) => {
+                  if (i !== idx) return att;
+                  const nextAtt = { ...att, ...patch };
+                  if (Object.prototype.hasOwnProperty.call(patch, 'checklist_item_id') && patch.checklist_item_id) {
+                    const linked = checklist.find((c) => c.id === patch.checklist_item_id);
+                    if (linked?.done) nextAtt.resolved = true;
+                  }
+                  return nextAtt;
+                })
+              )
+            }
+            checklist={checklist}
+            highlightedCheckId={highlightedCheckId}
+            onHoverCheckId={setHighlightedCheckId}
           />
 
           {card && (

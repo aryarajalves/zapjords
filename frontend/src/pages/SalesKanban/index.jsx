@@ -183,15 +183,6 @@ export default function SalesKanban({ onViewChange }) {
         }
     };
 
-    if (isLoading && !boardData) {
-        return (
-            <KanbanLoadingModal 
-                isOpen={true} 
-                pipelineName={pipelines?.find(p => p.id === selectedPipelineId)?.name} 
-            />
-        );
-    }
-
     return (
         <div className="flex-1 p-2 sm:p-3 flex flex-col h-full min-h-0 overflow-hidden">
             {/* Header com Seletor, Ações e Métricas */}

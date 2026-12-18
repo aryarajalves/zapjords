@@ -52,6 +52,14 @@ def list_pipelines(
         default_pipe = crm_service.get_or_create_default_pipeline(db, client_id)
         pipelines = [default_pipe]
 
+    stage_counts_rows = (
+        db.query(SalesDeal.stage_id, func.count(SalesDeal.id))
+        .filter(SalesDeal.client_id == client_id)
+        .group_by(SalesDeal.stage_id)
+        .all()
+    )
+    stage_counts_map = {stage_id: count for stage_id, count in stage_counts_rows if stage_id is not None}
+
     result = []
     for p in pipelines:
         stages_count = db.query(func.count(SalesPipelineStage.id)).filter(
@@ -95,6 +103,7 @@ def list_pipelines(
                     "is_followup": bool(getattr(s, "is_followup", False)),
                     "followup_delay_value": getattr(s, "followup_delay_value", 3) or 3,
                     "followup_delay_unit": getattr(s, "followup_delay_unit", "hours") or "hours",
+                    "deals_count": stage_counts_map.get(s.id, 0),
                     "created_at": s.created_at,
                     "updated_at": s.updated_at
                 }

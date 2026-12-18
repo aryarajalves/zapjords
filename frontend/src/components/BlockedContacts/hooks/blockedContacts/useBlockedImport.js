@@ -5,6 +5,30 @@ import { toast } from 'react-hot-toast';
 import { read, utils } from 'xlsx';
 import { mapCountryToCode } from '../../utils/blockedUtils';
 
+export const autoDetectBlockedColumns = (headers = [], nonEmptyIndices = []) => {
+    let ddiIdx;
+    let dddIdx;
+    let phoneIdx;
+    let nameIdx = -1;
+
+    nonEmptyIndices.forEach((idx) => {
+        const lower = String(headers[idx] || '').trim().toLowerCase();
+        if (!lower) return;
+        if (ddiIdx === undefined && (lower === 'ddi' || lower === 'país' || lower === 'pais' || lower === 'country' || lower.includes('ddi'))) {
+            ddiIdx = idx;
+        } else if (dddIdx === undefined && (lower === 'ddd' || lower.includes('código de área') || lower.includes('codigo de area'))) {
+            dddIdx = idx;
+        } else if (phoneIdx === undefined && (lower.includes('phone') || lower.includes('tel') || lower.includes('cel') || lower.includes('zap') || lower.includes('whats') || lower.includes('número') || lower.includes('numero'))) {
+            phoneIdx = idx;
+        } else if (nameIdx === -1 && (lower.includes('nome') || lower.includes('name'))) {
+            nameIdx = idx;
+        }
+    });
+
+    const phoneCols = [ddiIdx, dddIdx, phoneIdx].filter((v) => v !== undefined);
+    return { phoneCols, nameIdx };
+};
+
 /**
  * Hook para gerenciar importação via planilha (Excel/CSV) e mapeamento de colunas.
  */
@@ -56,6 +80,9 @@ export function useBlockedImport({
                         return acc;
                     }, []);
 
+                    const { phoneCols, nameIdx } = autoDetectBlockedColumns(headers, nonEmptyIndices);
+                    setSelectedPhoneCols(phoneCols);
+                    setSelectedNameCol(nameIdx);
                     setImportData({ headers, rows: dataRows, nonEmptyIndices });
                     setShowColumnSelector(true);
                 } catch (err) {
@@ -90,6 +117,9 @@ export function useBlockedImport({
                         return acc;
                     }, []);
 
+                    const { phoneCols, nameIdx } = autoDetectBlockedColumns(headers, nonEmptyIndices);
+                    setSelectedPhoneCols(phoneCols);
+                    setSelectedNameCol(nameIdx);
                     setImportData({ headers, rows: dataRows, nonEmptyIndices });
                     setShowColumnSelector(true);
                 } catch (err) {

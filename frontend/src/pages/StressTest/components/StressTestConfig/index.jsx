@@ -32,6 +32,8 @@ export default function StressTestConfigForm({
   setPricingCategory,
   phoneRegion,
   setPhoneRegion,
+  simulatedMetaQueuePercent = 0,
+  setSimulatedMetaQueuePercent,
   interactionFunnelId,
   setInteractionFunnelId,
   blockFunnelId,
@@ -159,6 +161,8 @@ export default function StressTestConfigForm({
             setConcurrencyLimit={setConcurrencyLimit}
             phoneRegion={phoneRegion}
             setPhoneRegion={setPhoneRegion}
+            simulatedMetaQueuePercent={simulatedMetaQueuePercent}
+            setSimulatedMetaQueuePercent={setSimulatedMetaQueuePercent}
             ALL_ERRORS={ALL_ERRORS}
             selectedErrors={selectedErrors}
             setSelectedErrors={setSelectedErrors}

@@ -292,6 +292,8 @@ async def trigger_bulk_template_for_conversations(
             delay_seconds=delay_seconds,
             concurrency_limit=concurrency_limit,
             button_actions=button_actions if button_actions else None,
+            contact_labels=contact_labels if contact_labels else None,
+            followups=(payload.get("followups") or None) if payload.get("is_followup_enabled") else None,
             frequency=frequency,
             days_of_week=days_of_week if days_of_week else None,
             day_of_month=day_of_month if day_of_month else None,

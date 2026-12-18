@@ -149,3 +149,46 @@ async def test_trigger_recurring_manual_resets_ab_state_and_attaches_utility_gua
     assert trig.ab_test_config["failover_events"] == []
     assert trig.processed_data["utility_guard"]["enabled"] is True
     assert set(trig.processed_data["utility_guard"]["guarded_templates"]) == {"tpl_u_1", "tpl_u_2"}
+
+
+@pytest.mark.asyncio
+async def test_create_recurring_paused_does_not_dispatch_or_trigger_in_scheduler(rec_db):
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import patch
+    from routers.schedules import create_recurring_schedule
+    from services.scheduler.recurring_processor import process_recurring_triggers
+
+    session, _ = rec_db
+    client = models.Client(name="Cliente Rec Pausado", is_active=True)
+    session.add(client)
+    session.commit()
+
+    payload = schemas.RecurringTriggerCreate(
+        frequency="weekly",
+        days_of_week=[{"day": 1, "time": "09:00"}],
+        scheduled_time="09:00",
+        template_name="tpl_pausado",
+        contacts_list=[{"phone": "5511999990001", "name": "Ana"}],
+        is_active=False,
+    )
+    fake_user = MagicMock(id=1, role="admin")
+    created = create_recurring_schedule(
+        rt_data=payload,
+        x_client_id=str(client.id),
+        db=session,
+        current_user=fake_user,
+    )
+
+    assert created.id is not None
+    assert created.is_active is False
+    # Nenhuma execução criada na hora
+    assert session.query(models.ScheduledTrigger).filter_by(recurring_trigger_id=created.id).count() == 0
+
+    # Mesmo se next_run_at já tiver passado, o scheduler NÃO deve disparar pois is_active == False
+    now_utc = datetime.now(timezone.utc)
+    created.next_run_at = now_utc - timedelta(minutes=5)
+    session.commit()
+
+    await process_recurring_triggers(session, now_utc)
+
+    assert session.query(models.ScheduledTrigger).filter_by(recurring_trigger_id=created.id).count() == 0

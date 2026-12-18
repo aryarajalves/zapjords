@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 from core.deps import get_db, get_current_user, get_validated_client_id
 from core.permissions import require_premium, require_user
-from models import BlockedContact, User
+from models import BlockedContact, RestingContact, User
 from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime
@@ -36,6 +36,7 @@ class BulkCheckRequest(BaseModel):
 
 class BulkCheckResponse(BaseModel):
     blocked_phones: List[str]
+    resting_phones: List[str] = []
 
 class BulkUnblockRequest(BaseModel):
     ids: List[int]
@@ -217,32 +218,36 @@ def check_bulk_blocked(
     
     # 2. Fetch active resting contacts
     now = datetime.utcnow()
-    from models import RestingContact
     resting_entries = db.query(RestingContact.phone).filter(
         RestingContact.client_id.in_(client_ids),
         RestingContact.expires_at > now
     ).all()
-    
-    # 3. Create a set of suffixes (last 8 digits) from the DB
-    blocked_suffixes = {b.phone[-8:] for b in blocked_entries if len(b.phone) >= 8}
-    for r in resting_entries:
-        if len(r.phone) >= 8:
-            blocked_suffixes.add(r.phone[-8:])
-    
+
+    # 3. Create sets of suffixes (last 8 digits) from the DB
+    permanent_suffixes = {b.phone[-8:] for b in blocked_entries if len(b.phone) >= 8}
+    resting_only_suffixes = {
+        r.phone[-8:] for r in resting_entries
+        if len(r.phone) >= 8 and r.phone[-8:] not in permanent_suffixes
+    }
+    blocked_suffixes = permanent_suffixes | resting_only_suffixes
+
     blocked_found = []
-    
+    resting_found = []
+
     # 4. Check input phones
     for original_phone in data.phones:
         # Normalize to get digits
         digits = "".join(filter(str.isdigit, original_phone))
-        
+
         if len(digits) >= 8:
             suffix = digits[-8:]
             if suffix in blocked_suffixes:
                 blocked_found.append(original_phone)
-    
+                if suffix in resting_only_suffixes:
+                    resting_found.append(original_phone)
+
     # Return the ORIGINAL strings sent by frontend so it can identify and remove them
-    return {"blocked_phones": blocked_found}
+    return {"blocked_phones": blocked_found, "resting_phones": resting_found}
 
 @router.delete("/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
 def unblock_contact(
@@ -293,12 +298,19 @@ def unblock_contact_by_phone(
         BlockedContact.client_id.in_(client_ids),
         BlockedContact.phone.like(f"%{suffix}")
     ).all()
-    
-    if not contacts:
+
+    resting_contacts = db.query(RestingContact).filter(
+        RestingContact.client_id.in_(client_ids),
+        RestingContact.phone.like(f"%{suffix}")
+    ).all()
+
+    if not contacts and not resting_contacts:
         raise HTTPException(status_code=404, detail="Contato não encontrado na lista de bloqueio.")
-        
+
     for c in contacts:
         db.delete(c)
+    for r in resting_contacts:
+        db.delete(r)
     db.commit()
     return None
 

@@ -1056,3 +1056,28 @@ def test_process_webhook_lead_for_crm_accepts_platform_and_kwargs(db_session):
     assert deal.value == 150.0
 
 
+def test_list_pipelines_returns_deals_count_per_stage():
+    from models import SalesDeal
+    db, client, user = setup_crm_test_db()
+
+    pipelines = list_pipelines(client_id=1, db=db, current_user=user)
+    pipe = pipelines[0]
+    stage_prospect = pipe["stages"][0]
+    stage_venda = pipe["stages"][3]
+
+    db.add_all([
+        SalesDeal(client_id=1, pipeline_id=pipe["id"], stage_id=stage_prospect["id"], contact_phone="5511900000001"),
+        SalesDeal(client_id=1, pipeline_id=pipe["id"], stage_id=stage_prospect["id"], contact_phone="5511900000002"),
+        SalesDeal(client_id=1, pipeline_id=pipe["id"], stage_id=stage_venda["id"], contact_phone="5511900000003"),
+    ])
+    db.commit()
+
+    updated_pipelines = list_pipelines(client_id=1, db=db, current_user=user)
+    stages_by_id = {s["id"]: s for s in updated_pipelines[0]["stages"]}
+
+    assert updated_pipelines[0]["deals_count"] == 3
+    assert stages_by_id[stage_prospect["id"]]["deals_count"] == 2
+    assert stages_by_id[stage_venda["id"]]["deals_count"] == 1
+    db.close()
+
+

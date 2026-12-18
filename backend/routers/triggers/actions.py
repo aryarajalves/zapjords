@@ -612,5 +612,105 @@ async def cancel_contact_followups(
     current_user: models.User = Depends(get_current_user)
 ):
     from services.followup_service import cancel_contact_from_pending_followups
-    count = cancel_contact_from_pending_followups(db, x_client_id, phone, reason="cancelado_manual_chat")
+    count = cancel_contact_from_pending_followups(db, x_client_id, phone, reason="cancelado_manual_chat", all_sequences=True)
     return {"message": f"{count} follow-ups cancelados para o contato", "cancelled_count": count}
+
+
+class CancelQueueContactsPayload(BaseModel):
+    phones: List[str] = Field(..., min_length=1, max_length=5000, description="Lista de telefones na Fila (Meta) para cancelar")
+
+
+@router.post("/{trigger_id}/cancel-queue-contacts", summary="Cancelar contatos manualmente da Fila (Meta)")
+async def cancel_queue_contacts(
+    trigger_id: int,
+    payload: CancelQueueContactsPayload,
+    db: Session = Depends(get_db),
+    x_client_id: int = Depends(get_validated_client_id),
+    current_user: models.User = Depends(get_current_user)
+):
+    from datetime import datetime, timezone
+
+    trigger = db.query(models.ScheduledTrigger).filter_by(id=trigger_id, client_id=x_client_id).first()
+    if not trigger:
+        raise HTTPException(status_code=404, detail="Disparo não encontrado.")
+
+    normalized_phones = list({normalize_phone(p) for p in payload.phones if p and normalize_phone(p)})
+    if not normalized_phones:
+        raise HTTPException(status_code=400, detail="Nenhum telefone válido informado.")
+
+    queue_messages = db.query(models.MessageStatus).filter(
+        models.MessageStatus.trigger_id == trigger_id,
+        models.MessageStatus.status == 'sent',
+        models.MessageStatus.delivered_counted == False,
+        models.MessageStatus.read_counted == False,
+        models.MessageStatus.phone_number.in_(normalized_phones)
+    ).all()
+
+    if not queue_messages:
+        raise HTTPException(status_code=404, detail="Nenhum contato encontrado na Fila (Meta) para cancelamento.")
+
+    now_utc = datetime.now(timezone.utc)
+    cancelled_phones = []
+    seen = set()
+
+    for msg in queue_messages:
+        msg.status = 'cancelled'
+        msg.failure_reason = 'CANCELADO_MANUALMENTE'
+        msg.updated_at = now_utc
+        if msg.phone_number and msg.phone_number not in seen:
+            seen.add(msg.phone_number)
+            cancelled_phones.append(msg.phone_number)
+
+    # Adiciona na lista de exclusão do disparo pai para evitar retentativas/follow-ups futuros
+    cur_excl = list(trigger.exclusion_list or [])
+    excl_set = set(cur_excl)
+    for phone in cancelled_phones:
+        if phone not in excl_set:
+            cur_excl.append(phone)
+            excl_set.add(phone)
+    trigger.exclusion_list = cur_excl
+    flag_modified(trigger, "exclusion_list")
+
+    # Propaga exclusão para follow-ups filhos ainda pendentes
+    try:
+        child_fus = db.query(models.ScheduledTrigger).filter(
+            models.ScheduledTrigger.parent_id == trigger.id,
+            models.ScheduledTrigger.status.in_(["queued", "pending"])
+        ).all()
+        for fu in child_fus:
+            fu_excl = list(fu.exclusion_list or [])
+            fu_set = set(fu_excl)
+            changed = False
+            for phone in cancelled_phones:
+                if phone not in fu_set:
+                    fu_excl.append(phone)
+                    fu_set.add(phone)
+                    changed = True
+            if changed:
+                fu.exclusion_list = fu_excl
+                flag_modified(fu, "exclusion_list")
+    except Exception as e_fu:
+        logger.warning(f"⚠️ [CANCEL_QUEUE] Erro ao propagar exclusão para follow-ups do disparo #{trigger_id}: {e_fu}")
+
+    db.commit()
+
+    logger.info(
+        f"🚫 [CANCEL_QUEUE] Trigger #{trigger_id} | {len(cancelled_phones)} contato(s) cancelado(s) manualmente da Fila (Meta) "
+        f"por user_id={getattr(current_user, 'id', None)}"
+    )
+
+    try:
+        await rabbitmq.publish_event("trigger_updated", {
+            "trigger_id": trigger_id,
+            "status": trigger.status,
+            "client_id": x_client_id
+        })
+    except Exception as e_pub:
+        logger.warning(f"⚠️ [CANCEL_QUEUE] Erro ao publicar evento trigger_updated: {e_pub}")
+
+    return {
+        "status": "success",
+        "cancelled_count": len(cancelled_phones),
+        "cancelled_phones": cancelled_phones,
+        "message": f"{len(cancelled_phones)} contato(s) cancelado(s) da Fila (Meta) com sucesso."
+    }

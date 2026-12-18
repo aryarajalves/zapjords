@@ -53,21 +53,6 @@ const SettingsGuide = ({ isOpen, onClose }) => {
                         </p>
                     </div>
 
-                    {/* Card 3 — Chatwoot */}
-                    <div className="rounded-xl p-4" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', borderLeft: '3px solid #60a5fa' }}>
-                        <div className="flex items-center gap-2 mb-2">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                            <span className="text-sm font-bold" style={{ color: '#60a5fa' }}>Configurações Chatwoot</span>
-                        </div>
-                        <p className="text-sm leading-relaxed" style={{ color: '#9ca3af' }}>
-                            Integra o sistema ao seu Chatwoot para sincronizar contatos e receber eventos:<br/>
-                            • <strong style={{ color: '#e5e7eb' }}>CHATWOOT_API_URL</strong>: URL do seu servidor Chatwoot<br/>
-                            • <strong style={{ color: '#e5e7eb' }}>CHATWOOT_ACCOUNT_ID</strong>: ID da conta no Chatwoot<br/>
-                            • <strong style={{ color: '#e5e7eb' }}>CHATWOOT_SELECTED_INBOX_ID</strong>: Inbox padrão para envios<br/>
-                            • <strong style={{ color: '#e5e7eb' }}>CHATWOOT_API_TOKEN</strong>: Token de autenticação da API
-                        </p>
-                    </div>
-
                     {/* Card 4 — Meta Return Config */}
                     <div className="rounded-xl p-4" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', borderLeft: '3px solid #f59e0b' }}>
                         <div className="flex items-center gap-2 mb-2">

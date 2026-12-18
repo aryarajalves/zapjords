@@ -37,6 +37,7 @@ class RecurringTriggerBase(BaseModel):
     created_filter_days: Optional[int] = None
     ab_test_config: Optional[Dict[str, Any]] = None
     abort_on_utility_to_marketing: Optional[bool] = True
+    followups: Optional[List[Dict[str, Any]]] = None
     invite_role: Optional[str] = "aluno"
     invite_duration_hours: Optional[int] = 0
     invite_course_access: Optional[List[Dict[str, Any]]] = None
@@ -132,6 +133,7 @@ class RecurringTriggerUpdate(BaseModel):
     created_filter_days: Optional[int] = None
     ab_test_config: Optional[Dict[str, Any]] = None
     abort_on_utility_to_marketing: Optional[bool] = True
+    followups: Optional[List[Dict[str, Any]]] = None
     invite_role: Optional[str] = "aluno"
     invite_duration_hours: Optional[int] = 0
     invite_course_access: Optional[List[Dict[str, Any]]] = None

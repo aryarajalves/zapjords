@@ -205,6 +205,7 @@ export function useChatEngine({
   const { openConversationById, openConversationByPhone } = useChatConversationOpen({
     activeClient,
     conversations,
+    selectedConvo,
     setConversations,
     setSelectedConvo
   });

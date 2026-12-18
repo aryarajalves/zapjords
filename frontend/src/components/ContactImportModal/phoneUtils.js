@@ -1,28 +1,10 @@
-export const COUNTRY_TO_DDI_MAP = {
-  "brasil": "55", "brazil": "55", "br": "55",
-  "portugal": "351", "pt": "351",
-  "estados unidos": "1", "united states": "1", "eua": "1", "usa": "1", "us": "1",
-  "espanha": "34", "spain": "34", "es": "34",
-  "emirados árabes unidos": "971", "emirados arabes unidos": "971", "uae": "971",
-  "itália": "39", "italia": "39", "italy": "39", "it": "39",
-  "austrália": "61", "australia": "61", "au": "61",
-  "romênia": "40", "romenia": "40", "romania": "40", "ro": "40",
-  "guatemala": "502", "gt": "502",
-  "frança": "33", "franca": "33", "france": "33", "fr": "33",
-  "canadá": "1", "canada": "1", "ca": "1",
-  "suíça": "41", "suica": "41", "switzerland": "41", "ch": "41",
-  "holanda": "31", "paises baixos": "31", "netherlands": "31", "nl": "31",
-  "argentina": "54", "ar": "54",
-  "chile": "56", "cl": "56",
-  "uruguai": "598", "uruguay": "598", "uy": "598",
-  "colômbia": "57", "colombia": "57", "co": "57",
-  "méxico": "52", "mexico": "52", "mx": "52",
-  "angola": "244", "ao": "244",
-  "moçambique": "258", "mocambique": "258", "mozambique": "258", "mz": "258",
-  "japão": "81", "japao": "81", "japan": "81", "jp": "81",
-  "alemanha": "49", "germany": "49", "de": "49",
-  "reino unido": "44", "united kingdom": "44", "uk": "44", "gb": "44"
-};
+import {
+  COUNTRY_TO_DDI_MAP,
+  INTERNATIONAL_DDI_INFO,
+  resolveCountryToDdi
+} from '../../utils/countryDdiMap';
+
+export { COUNTRY_TO_DDI_MAP, INTERNATIONAL_DDI_INFO };
 
 export const VALID_BRAZIL_DDDS = new Set([
   "11", "12", "13", "14", "15", "16", "17", "18", "19",
@@ -36,31 +18,6 @@ export const VALID_BRAZIL_DDDS = new Set([
   "91", "92", "93", "94", "95", "96", "97", "98", "99"
 ]);
 
-export const INTERNATIONAL_DDI_INFO = {
-  "351": { country: "Portugal", flag: "🇵🇹" },
-  "1": { country: "EUA / Canadá", flag: "🇺🇸" },
-  "34": { country: "Espanha", flag: "🇪🇸" },
-  "39": { country: "Itália", flag: "🇮🇹" },
-  "33": { country: "França", flag: "🇫🇷" },
-  "44": { country: "Reino Unido", flag: "🇬🇧" },
-  "49": { country: "Alemanha", flag: "🇩🇪" },
-  "54": { country: "Argentina", flag: "🇦🇷" },
-  "56": { country: "Chile", flag: "🇨🇱" },
-  "57": { country: "Colômbia", flag: "🇨🇴" },
-  "52": { country: "México", flag: "🇲🇽" },
-  "598": { country: "Uruguai", flag: "🇺🇾" },
-  "595": { country: "Paraguai", flag: "🇵🇾" },
-  "591": { country: "Bolívia", flag: "🇧🇴" },
-  "51": { country: "Peru", flag: "🇵🇪" },
-  "244": { country: "Angola", flag: "🇦🇴" },
-  "258": { country: "Moçambique", flag: "🇲🇿" },
-  "81": { country: "Japão", flag: "🇯🇵" },
-  "971": { country: "Emirados Árabes", flag: "🇦🇪" },
-  "41": { country: "Suíça", flag: "🇨🇭" },
-  "31": { country: "Holanda", flag: "🇳🇱" },
-  "61": { country: "Austrália", flag: "🇦🇺" },
-};
-
 export const digitsOnly = (v) => {
   let s = String(v ?? '').trim();
   if (/^-?\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, '');
@@ -69,8 +26,8 @@ export const digitsOnly = (v) => {
 
 export const parseDdiVal = (v) => {
   if (!v) return '';
-  const strVal = String(v).trim().toLowerCase();
-  if (COUNTRY_TO_DDI_MAP[strVal]) return COUNTRY_TO_DDI_MAP[strVal];
+  const resolved = resolveCountryToDdi(v);
+  if (resolved) return resolved;
   return digitsOnly(v);
 };
 

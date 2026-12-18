@@ -4,6 +4,30 @@ import { read, utils } from 'xlsx';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { API_URL } from '../../../../config';
 import { normalizePhone } from '../../../../utils/phoneFilters';
+import { decomposeAndBuildPhone } from '../../../ContactImportModal/phoneUtils';
+
+export const buildRowPhone = (row, { phoneIdx, dddIdx, ddiIdx, defaultDdi = '55' }) => {
+    if (phoneIdx === undefined) return { full: '', normalized: '', flag: '', country: '' };
+    const rawCell = String(row?.[parseInt(phoneIdx, 10)] ?? '').trim();
+    if (!rawCell) return { full: '', normalized: '', flag: '', country: '' };
+    const firstPart = rawCell.split(/[,;|]+/)[0].trim();
+    const dddVal = dddIdx !== undefined ? row?.[parseInt(dddIdx, 10)] : '';
+    const ddiVal = ddiIdx !== undefined ? row?.[parseInt(ddiIdx, 10)] : '';
+    const built = decomposeAndBuildPhone(dddVal, firstPart, ddiVal, defaultDdi);
+    return {
+        ...built,
+        normalized: normalizePhone(built.full || firstPart)
+    };
+};
+
+const decodeCsvBuffer = (buffer) => {
+    const bytes = new Uint8Array(buffer);
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+        return new TextDecoder('windows-1252').decode(bytes);
+    }
+};
 
 export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing, setShowList, setIsValidated, fileVariables, activeClient, saveLeadsTags, loadFilters }) => {
     const [isReadingFile, setIsReadingFile] = useState(false);
@@ -12,17 +36,21 @@ export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing,
     const [columnMapping, setColumnMapping] = useState({});
     const [nameColumn, setNameColumn] = useState('');
     const [emailColumn, setEmailColumn] = useState('');
+    const [defaultDdi, setDefaultDdi] = useState('55');
 
     const handleFileUpload = (e) => {
         const file = e.target.files[0];
         if (!file) return;
         setIsReadingFile(true);
 
+        const isCsvOrText = /\.(csv|txt)$/i.test(file.name || '');
         const reader = new FileReader();
         reader.onload = (evt) => {
             try {
-                const bstr = evt.target.result;
-                const wb = read(bstr, { type: 'binary' });
+                const buffer = evt.target.result;
+                const wb = isCsvOrText
+                    ? read(decodeCsvBuffer(buffer), { type: 'string' })
+                    : read(new Uint8Array(buffer), { type: 'array' });
                 const wsname = wb.SheetNames[0];
                 const ws = wb.Sheets[wsname];
                 const data = utils.sheet_to_json(ws, { header: 1 });
@@ -51,11 +79,23 @@ export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing,
 
                 headers.forEach((h, idx) => {
                     if (!h) return;
-                    const lower = String(h).toLowerCase();
-                    if (lower.includes('phone') || lower.includes('tel') || lower.includes('cel') || lower.includes('zap') || lower.includes('whats')) {
-                        newColumnMapping[String(idx)] = 'phone';
+                    const lower = String(h).trim().toLowerCase();
+                    if (lower === 'ddd' || lower.includes('código de área') || lower.includes('codigo de area')) {
+                        if (!Object.values(newColumnMapping).includes('ddd')) {
+                            newColumnMapping[String(idx)] = 'ddd';
+                        }
+                    } else if (lower === 'ddi' || lower === 'país' || lower === 'pais' || lower === 'country' || lower.includes('ddi')) {
+                        if (!Object.values(newColumnMapping).includes('ddi')) {
+                            newColumnMapping[String(idx)] = 'ddi';
+                        }
+                    } else if (lower.includes('phone') || lower.includes('tel') || lower.includes('cel') || lower.includes('zap') || lower.includes('whats')) {
+                        if (!Object.values(newColumnMapping).includes('phone')) {
+                            newColumnMapping[String(idx)] = 'phone';
+                        }
                     } else if (lower.includes('tag') || lower.includes('etiqueta')) {
-                        newColumnMapping[String(idx)] = 'tags';
+                        if (!Object.values(newColumnMapping).includes('tags')) {
+                            newColumnMapping[String(idx)] = 'tags';
+                        }
                     } else if (lower.includes('nome') || lower.includes('name')) {
                         guessedNameCol = String(idx);
                     } else if (lower.includes('email') || lower.includes('mail')) {
@@ -74,7 +114,7 @@ export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing,
                 setIsReadingFile(false);
             }
         };
-        reader.readAsBinaryString(file);
+        reader.readAsArrayBuffer(file);
     };
 
     const confirmColumns = async (shouldSaveToLeads = true) => {
@@ -97,6 +137,8 @@ export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing,
         }
 
         const tagsIdx = Object.keys(columnMapping).find(k => columnMapping[k] === 'tags');
+        const dddIdx = Object.keys(columnMapping).find(k => columnMapping[k] === 'ddd');
+        const ddiIdx = Object.keys(columnMapping).find(k => columnMapping[k] === 'ddi');
 
         setWorkingMessage('Importando contatos e mapeando variáveis...');
         setIsProcessing(true);
@@ -112,9 +154,8 @@ export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing,
         let duplicatesInFile = 0;
 
         for (const row of validRows) {
-            const rawCell = String(row[parseInt(phoneIdx)] || '').trim();
-            const firstPart = rawCell.split(/[,;|]+/)[0].trim();
-            const phone = normalizePhone(firstPart);
+            const built = buildRowPhone(row, { phoneIdx, dddIdx, ddiIdx, defaultDdi });
+            const phone = built.normalized;
             if (!phone || phone.length < 8) continue;
 
             if (seenInFile.has(phone)) {
@@ -125,7 +166,7 @@ export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing,
 
             const variables = { ...fileVariables };
             Object.entries(columnMapping).forEach(([colIdx, varKey]) => {
-                if (varKey === 'phone' || varKey === 'tags' || varKey === 'ignore') return;
+                if (['phone', 'ddd', 'ddi', 'tags', 'ignore'].includes(varKey)) return;
                 variables[varKey] = String(row[parseInt(colIdx)] ?? '');
             });
 
@@ -235,6 +276,7 @@ export const useFileImport = ({ setContacts, setWorkingMessage, setIsProcessing,
         columnMapping, setColumnMapping,
         nameColumn, setNameColumn,
         emailColumn, setEmailColumn,
+        defaultDdi, setDefaultDdi,
         handleFileUpload,
         confirmColumns
     };

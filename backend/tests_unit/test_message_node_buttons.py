@@ -653,15 +653,8 @@ async def test_orchestrator_preserves_suspended_status(db_session):
     try:
         from core.engine.executor import execute_funnel
         
-        with patch('core.engine.nodes.message.is_window_open_strict', new_callable=AsyncMock) as mock_window, \
-             patch('core.engine.nodes.message.get_best_conversation', new_callable=AsyncMock) as mock_get_best_conv, \
-             patch('core.engine.nodes.message.wait_for_delivery_sync', new_callable=AsyncMock) as mock_wait_delivery, \
-             patch('core.engine.executor.ChatwootClient', return_value=chatwoot_mock), \
+        with patch('core.engine.executor.ChatwootClient', return_value=chatwoot_mock), \
              patch('rabbitmq_client.rabbitmq.publish_event', new_callable=AsyncMock) as mock_publish_event:
-            
-            mock_window.return_value = True
-            mock_get_best_conv.return_value = 9999
-            mock_wait_delivery.return_value = ("completed", "delivered")
             
             await execute_funnel(
                 funnel_id=funnel.id,

@@ -49,6 +49,7 @@ class ScheduledTrigger(ScheduledTriggerBase):
     total_skipped: int = 0
     queue_count: Optional[int] = 0
     retrying_count: Optional[int] = 0
+    cancelled_count: Optional[int] = 0
     total_memory_sent: int = 0
 
     # New Field
@@ -186,6 +187,7 @@ class ScheduledTrigger(ScheduledTriggerBase):
     execution_history: Optional[List[dict]] = []
     queue_count: Optional[int] = None
     retrying_count: Optional[int] = 0
+    cancelled_count: Optional[int] = 0
 
     @field_validator('integration_id', mode='before')
     @classmethod

@@ -364,6 +364,7 @@ async def list_triggers(
     followups_map = {}
     queue_counts_map = {}
     retrying_counts_map = {}
+    cancelled_counts_map = {}
     failed_counts_map = {}
     mock_trigger_ids = set()
 
@@ -426,6 +427,16 @@ async def list_triggers(
                 models.MessageStatus.status == "retrying"
             ).group_by(models.MessageStatus.trigger_id).all()
             retrying_counts_map = {r[0]: r[1] for r in r_rows}
+
+            # 4c. Contagem em lote de contatos cancelados manualmente (status='cancelled')
+            canc_rows = db.query(
+                models.MessageStatus.trigger_id,
+                func.count(models.MessageStatus.id)
+            ).filter(
+                models.MessageStatus.trigger_id.in_(trigger_ids),
+                models.MessageStatus.status == "cancelled"
+            ).group_by(models.MessageStatus.trigger_id).all()
+            cancelled_counts_map = {r[0]: r[1] for r in canc_rows}
 
             bulk_triggers = [t for t in triggers if t.is_bulk]
             if bulk_triggers:
@@ -511,6 +522,7 @@ async def list_triggers(
         if trigger.is_bulk:
             trigger.queue_count = queue_counts_map.get(trigger.id, max(0, (trigger.total_sent or 0) - (trigger.total_delivered or 0) - (trigger.total_failed or 0)))
         trigger.retrying_count = retrying_counts_map.get(trigger.id, 0)
+        trigger.cancelled_count = cancelled_counts_map.get(trigger.id, 0)
 
         # Preencher follow-up filho a partir do mapa pré-buscado
         followup = followups_map.get(trigger.id)

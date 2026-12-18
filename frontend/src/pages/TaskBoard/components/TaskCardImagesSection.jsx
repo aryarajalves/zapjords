@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FiExternalLink, FiImage, FiTrash2, FiUpload } from 'react-icons/fi';
+import { FiCheckCircle, FiExternalLink, FiImage, FiLink, FiTrash2, FiUpload } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import { resolveUrl } from '../../../config';
 import { isSafeHttpUrl } from '../constants';
@@ -9,6 +9,10 @@ export default function TaskCardImagesSection({
   uploadingImage,
   onImageFileChange,
   onRemoveAttachment,
+  onUpdateAttachment,
+  checklist = [],
+  highlightedCheckId = null,
+  onHoverCheckId,
 }) {
   const [confirmRemove, setConfirmRemove] = useState(null);
 
@@ -54,8 +58,34 @@ export default function TaskCardImagesSection({
             const safe = isSafeHttpUrl(att.url);
             const imgSrc = att.previewUrl || (safe ? resolveUrl(att.url) : '');
             const linkHref = safe ? resolveUrl(att.url) : imgSrc;
+            const linkedIdx = att.checklist_item_id
+              ? checklist.findIndex((c) => c.id === att.checklist_item_id)
+              : -1;
+            const linkedItem = linkedIdx >= 0 ? checklist[linkedIdx] : null;
+            const isResolved = Boolean(att.resolved || linkedItem?.done);
+            const isCrossHighlighted = Boolean(
+              highlightedCheckId && att.checklist_item_id && highlightedCheckId === att.checklist_item_id
+            );
+
             return (
-              <div key={att.id || idx} className="group relative rounded-xl overflow-hidden bg-slate-800/80 border border-slate-700">
+              <div
+                key={att.id || idx}
+                data-testid={`task-image-card-${idx}`}
+                onMouseEnter={() => linkedItem && onHoverCheckId?.(linkedItem.id)}
+                onMouseLeave={() => linkedItem && onHoverCheckId?.(null)}
+                className={`group relative rounded-xl overflow-hidden border transition-all ${
+                  isCrossHighlighted
+                    ? 'bg-slate-800/90 border-cyan-400 ring-2 ring-cyan-400/50 shadow-[0_0_16px_rgba(34,211,238,0.2)]'
+                    : isResolved
+                      ? 'bg-emerald-950/30 border-emerald-400/80 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
+                      : 'bg-slate-800/80 border-slate-700'
+                }`}
+              >
+                {isResolved && (
+                  <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black shadow-lg">
+                    ✅ Resolvida
+                  </span>
+                )}
                 {imgSrc && (
                   <a href={linkHref} target="_blank" rel="noopener noreferrer" className="block aspect-video bg-slate-950 overflow-hidden">
                     <img
@@ -63,13 +93,27 @@ export default function TaskCardImagesSection({
                       alt={att.name}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                      className={`w-full h-full object-cover group-hover:scale-105 transition-transform ${isResolved ? 'opacity-85' : ''}`}
                     />
                   </a>
                 )}
                 <div className="px-2.5 py-1.5 flex items-center justify-between gap-1 text-[11px]">
                   <span className="text-slate-300 truncate" title={att.name}>{att.name}</span>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onUpdateAttachment && (
+                      <button
+                        type="button"
+                        data-testid={`task-image-resolve-btn-${idx}`}
+                        onClick={() => onUpdateAttachment(idx, { resolved: !isResolved })}
+                        className={`cursor-pointer transition-colors ${
+                          isResolved ? 'text-emerald-400 hover:text-emerald-300' : 'text-slate-400 hover:text-emerald-400'
+                        }`}
+                        title={isResolved ? 'Desmarcar como resolvida' : 'Marcar print como resolvido'}
+                        aria-label={isResolved ? `Desmarcar imagem ${att.name} como resolvida` : `Marcar imagem ${att.name} como resolvida`}
+                      >
+                        <FiCheckCircle size={12} />
+                      </button>
+                    )}
                     {linkHref && (
                       <a href={linkHref} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300" title="Abrir imagem">
                         <FiExternalLink size={11} />
@@ -86,6 +130,27 @@ export default function TaskCardImagesSection({
                     </button>
                   </div>
                 </div>
+                {onUpdateAttachment && checklist.length > 0 && (
+                  <div className="px-2.5 pb-2 pt-0.5">
+                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/80 border border-slate-700/80">
+                      <FiLink size={10} className={linkedItem ? 'text-cyan-400 shrink-0' : 'text-slate-500 shrink-0'} />
+                      <select
+                        aria-label={`Vincular checklist à imagem ${att.name}`}
+                        data-testid={`task-image-link-select-${idx}`}
+                        value={linkedItem ? linkedItem.id : ''}
+                        onChange={(e) => onUpdateAttachment(idx, { checklist_item_id: e.target.value || null })}
+                        className="w-full bg-transparent text-[10px] font-semibold text-slate-300 outline-none truncate cursor-pointer"
+                      >
+                        <option value="" className="bg-slate-900 text-slate-400">Vincular checklist...</option>
+                        {checklist.map((c, cIdx) => (
+                          <option key={c.id || cIdx} value={c.id} className="bg-slate-900 text-white">
+                            #{cIdx + 1} {c.text}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

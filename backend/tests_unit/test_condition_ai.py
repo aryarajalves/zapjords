@@ -5,7 +5,19 @@ from core.engine.nodes.condition import handle_condition_node
 
 @pytest.fixture
 def mock_db():
+    """Histórico da condição de IA vem do Chat Local (ChatConversation/ChatMessage)."""
+    from datetime import datetime, timezone
     db = MagicMock()
+    convo = MagicMock()
+    convo.id = 123
+    msg_agent = MagicMock(sender_type="user", content="Olá, você gostaria de agendar?", media_url=None,
+                          timestamp=datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc))
+    msg_contact = MagicMock(sender_type="contact", content="Sim, por favor!", media_url=None,
+                            timestamp=datetime(2023, 11, 14, 22, 13, 30, tzinfo=timezone.utc))
+    chain = db.query.return_value.filter.return_value.order_by.return_value
+    chain.first.return_value = convo
+    # A query busca as mais recentes primeiro (ordem decrescente)
+    chain.limit.return_value.all.return_value = [msg_contact, msg_agent]
     return db
 
 @pytest.fixture
@@ -17,7 +29,7 @@ def mock_trigger():
 @pytest.fixture
 def mock_chatwoot():
     cw = AsyncMock()
-    # Mock padrão de get_messages retorna lista de mensagens do Chatwoot
+    # Chatwoot desativado: estes mocks não devem ser usados
     cw.get_messages = AsyncMock(return_value=[
         {"message_type": 1, "content": "Olá, você gostaria de agendar?", "private": False, "created_at": 1700000000},
         {"message_type": 0, "content": "Sim, por favor!", "private": False, "created_at": 1700000010}
@@ -222,3 +234,18 @@ async def test_ai_condition_with_instructions(mock_db, mock_trigger, mock_chatwo
         system_msg = next(m for m in messages if m["role"] == "system")
         assert "Instrucoes de sucesso personalizadas de teste" in system_msg["content"]
 
+
+
+@pytest.mark.asyncio
+async def test_ai_condition_sem_conversa_local_segue_error(mock_trigger, mock_chatwoot):
+    """Sem conversa no Chat Local, a condição de IA segue pela saída 'error' sem consultar o Chatwoot."""
+    db = MagicMock()
+    db.query.return_value.filter.return_value.order_by.return_value.first.return_value = None
+    node = {"id": "node_ai_x", "data": {"conditionType": "ai_question", "aiQuestion": "Respondeu?"}}
+
+    with patch("core.engine.nodes.condition.log_node_execution"):
+        result = await handle_condition_node(db, mock_trigger, node, mock_chatwoot, "5511999999999", [], 123)
+
+    assert result == "error"
+    mock_chatwoot.get_messages.assert_not_called()
+    mock_chatwoot.get_contact_conversations.assert_not_called()

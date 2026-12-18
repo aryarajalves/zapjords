@@ -18,7 +18,9 @@ const ContactRow = ({
     isSelected,
     onToggleSelect,
     isTemplate,
-    onExplainError
+    onExplainError,
+    isQueueView = false,
+    onCancelQueueContact
 }) => {
     const phone = contact.phone_number || contact.phone || '';
     const expKey = getExplanationKey(contact.failure_reason);
@@ -162,6 +164,21 @@ const ContactRow = ({
             </div>
 
             <div className="flex items-center gap-3">
+                {isQueueView && contact.status === 'sent' && onCancelQueueContact && (
+                    <button
+                        type="button"
+                        onClick={() => onCancelQueueContact(phone)}
+                        data-testid="cancel-queue-contact-btn"
+                        className="px-2.5 py-1 bg-rose-500/10 hover:bg-rose-600 text-rose-500 hover:text-white border border-rose-500/25 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 flex items-center gap-1 cursor-pointer shrink-0"
+                        title="Cancelar este contato da Fila (Meta)"
+                    >
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                        Cancelar
+                    </button>
+                )}
                 <div className="text-right">
                     {resolution && (
                         <div className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border mb-1 ${resolution.badgeClass}`}>

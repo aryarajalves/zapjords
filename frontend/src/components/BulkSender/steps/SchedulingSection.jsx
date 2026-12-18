@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { toDateTimeLocalValue } from '../../../utils/dateTimeLocal';
+
 const SchedulingSection = ({
     isRecurring,
     setIsRecurring,
@@ -161,7 +163,7 @@ const SchedulingSection = ({
                                 className="w-full bg-transparent outline-none font-bold text-base sm:text-lg text-white placeholder:text-slate-800 cursor-pointer"
                                 value={scheduledTime}
                                 onChange={(e) => setScheduledTime(e.target.value)}
-                                min={new Date().toISOString().slice(0, 16)}
+                                min={toDateTimeLocalValue()}
                             />
                             {scheduledTime && (
                                 <button
@@ -238,7 +240,7 @@ const SchedulingSection = ({
                                 className="w-full bg-transparent outline-none font-bold text-base sm:text-lg text-white placeholder:text-slate-800 cursor-pointer"
                                 value={maxDispatchTime || ''}
                                 onChange={(e) => setMaxDispatchTime && setMaxDispatchTime(e.target.value)}
-                                min={scheduledTime || new Date().toISOString().slice(0, 16)}
+                                min={scheduledTime || toDateTimeLocalValue()}
                             />
                             {maxDispatchTime && (
                                 <button
@@ -259,11 +261,11 @@ const SchedulingSection = ({
 
                         {maxDispatchTime ? (
                             <p className="mt-2 text-[11px] font-bold text-amber-400 flex items-center gap-1.5 px-1">
-                                <span>⏱️</span> Disparo e mensagens na fila serão abortados se ultrapassar esta data/horário.
+                                <span>⏱️</span> Contatos ainda não enviados serão abortados se ultrapassar esta data/horário. Mensagens já retidas na Meta são marcadas como falha no painel, mas ainda podem ser entregues se o aparelho voltar.
                             </p>
                         ) : (
                             <p className="mt-2 text-[11px] font-medium text-slate-400 flex items-center gap-1.5 px-1 leading-relaxed">
-                                <span>⚡</span> <strong className="text-slate-300">Fallback Padrão de 24h:</strong> Mensagens retidas na fila da Meta (contato offline/sem internet) ou contatos pendentes após 24h serão abortados automaticamente.
+                                <span>⚡</span> <strong className="text-slate-300">Fallback Padrão de 24h:</strong> Contatos ainda não enviados após 24h são abortados. Mensagens já entregues à Meta e retidas (contato offline/sem internet) são marcadas como falha no painel, mas a Meta ainda pode entregá-las se o aparelho voltar.
                             </p>
                         )}
                     </div>

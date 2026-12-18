@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { FiSearch, FiX, FiCheck, FiChevronDown, FiZap } from 'react-icons/fi';
 
 const normalizeText = (text) =>
@@ -18,24 +19,52 @@ export default function SearchableFunnelSelect({
 }) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 260, openUp: false });
     const containerRef = useRef(null);
     const inputRef = useRef(null);
+    const menuRef = useRef(null);
+
+    const updateMenuPosition = useCallback(() => {
+        if (!containerRef.current) return;
+        const rect = containerRef.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const openUp = spaceBelow < 240 && rect.top > spaceBelow;
+        setMenuPos({
+            left: rect.left,
+            width: rect.width,
+            top: openUp ? rect.top - 6 : rect.bottom + 6,
+            openUp,
+        });
+    }, []);
 
     const selectedFunnel = useMemo(() => {
         if (!value) return null;
         return funnels.find((f) => String(f.id) === String(value)) || null;
     }, [value, funnels]);
 
-    // Fechar ao clicar fora
+    // Fechar ao clicar fora e recalcular posição ao abrir/rolar
     useEffect(() => {
         function handleClickOutside(e) {
-            if (containerRef.current && !containerRef.current.contains(e.target)) {
+            const inContainer = containerRef.current?.contains(e.target);
+            const inMenu = menuRef.current?.contains(e.target);
+            if (!inContainer && !inMenu) {
                 setIsOpen(false);
             }
         }
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        updateMenuPosition();
+        window.addEventListener('scroll', updateMenuPosition, true);
+        window.addEventListener('resize', updateMenuPosition);
+        return () => {
+            window.removeEventListener('scroll', updateMenuPosition, true);
+            window.removeEventListener('resize', updateMenuPosition);
+        };
+    }, [isOpen, updateMenuPosition]);
 
     // Filtra funis pelo texto digitado (nome, id ou tag)
     const filteredFunnels = useMemo(() => {
@@ -170,8 +199,20 @@ export default function SearchableFunnelSelect({
                         )}
                     </div>
 
-                    {/* Dropdown com Lista de Funis */}
-                    <div className="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto overflow-x-hidden rounded-xl border border-white/10 bg-slate-900 shadow-2xl z-50 p-1.5 space-y-1">
+                    {/* Dropdown com Lista de Funis via Portal (nunca é cortado por modais com overflow) */}
+                    {createPortal(
+                        <div
+                            ref={menuRef}
+                            style={{
+                                position: 'fixed',
+                                left: menuPos.left,
+                                width: menuPos.width,
+                                top: menuPos.top,
+                                transform: menuPos.openUp ? 'translateY(-100%)' : 'none',
+                                zIndex: 100001,
+                            }}
+                            className="max-h-56 overflow-y-auto overflow-x-hidden rounded-xl border border-white/10 bg-slate-900 shadow-2xl p-1.5 space-y-1"
+                        >
                         {/* Opção Vazia / Limpar */}
                         <button
                             type="button"
@@ -264,7 +305,9 @@ export default function SearchableFunnelSelect({
                                 Nenhum funil encontrado para &quot;{searchTerm}&quot;
                             </div>
                         )}
-                    </div>
+                        </div>,
+                        document.body
+                    )}
                 </div>
             )}
         </div>

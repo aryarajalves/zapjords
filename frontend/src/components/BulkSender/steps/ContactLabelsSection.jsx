@@ -3,6 +3,10 @@ import { FiUserCheck, FiTag, FiX, FiPlus } from 'react-icons/fi';
 import { useClient } from '../../../contexts/ClientContext';
 import { fetchWithAuth } from '../../../AuthContext';
 import { API_URL } from '../../../config';
+import useLabelFolderGroups from '../../../hooks/useLabelFolderGroups';
+import { groupNamesByFolder } from '../../../utils/labelFolders';
+import { FolderGroupHeader, useCollapsedGroups } from '../../LabelFolderGroups';
+import ContactLabelFolderFilter, { ALL_FOLDERS, NO_FOLDER } from './ContactLabelFolderFilter';
 
 const ContactLabelsSection = ({
     chatwootLabels = [],
@@ -12,6 +16,8 @@ const ContactLabelsSection = ({
     const [inputValue, setInputValue] = useState('');
     const [isOpen, setIsOpen] = useState(false);
     const [localTags, setLocalTags] = useState([]);
+    const [folderFilter, setFolderFilter] = useState(ALL_FOLDERS);
+    const { isCollapsed, toggle: toggleGroup } = useCollapsedGroups();
     
     // Tentativa segura de acessar activeClient caso o hook useClient esteja disponível
     let activeClient = null;
@@ -55,6 +61,27 @@ const ContactLabelsSection = ({
     const availableOptions = (sourceLabels || [])
         .map(lbl => (typeof lbl === 'object' ? (lbl.title || lbl.name || lbl.value || lbl.label) : lbl))
         .filter(name => name && typeof name === 'string' && !selectedValues.some(sv => String(sv).toLowerCase() === String(name).toLowerCase()));
+
+    // Pastas de etiquetas (mesmo cadastro da tela de Marcadores) para filtrar o dropdown
+    const folders = useLabelFolderGroups(activeClient?.id, isOpen);
+    const { groups: allFolderGroups, rest: allWithoutFolder } = groupNamesByFolder(availableOptions, folders);
+    const search = inputValue.trim().toLowerCase();
+    const matchingOptions = availableOptions.filter(opt => !search || opt.toLowerCase().includes(search));
+    const { groups: folderGroups, rest: withoutFolder } = groupNamesByFolder(matchingOptions, folders);
+    const activeFolder = folderGroups.find(g => String(g.id) === String(folderFilter));
+    const folderExists = folderFilter === ALL_FOLDERS || folderFilter === NO_FOLDER || allFolderGroups.some(g => String(g.id) === String(folderFilter));
+    const effectiveFilter = folderExists ? folderFilter : ALL_FOLDERS;
+
+    // Seções a exibir: com uma pasta escolhida, só ela; em "Todas", agrupado por pasta
+    let sections;
+    if (effectiveFilter === NO_FOLDER) sections = [{ id: NO_FOLDER, items: withoutFolder }];
+    else if (effectiveFilter !== ALL_FOLDERS) sections = [{ id: effectiveFilter, items: activeFolder ? activeFolder.items : [] }];
+    else if (folderGroups.length === 0) sections = [{ id: NO_FOLDER, items: matchingOptions }];
+    else sections = [
+        ...folderGroups.map(g => ({ id: g.id, name: g.name, items: g.items, header: true })),
+        ...(withoutFolder.length ? [{ id: NO_FOLDER, name: 'Sem pasta', items: withoutFolder, header: true, isNoFolder: true }] : []),
+    ];
+    const visibleCount = sections.reduce((acc, sec) => acc + sec.items.length, 0);
 
     const handleAddTag = (tagName) => {
         const clean = String(tagName || '').trim().slice(0, 25);
@@ -172,7 +199,7 @@ const ContactLabelsSection = ({
                 {isOpen && (
                     <>
                         <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-                        <div className="absolute left-0 right-0 top-full mt-2 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl z-50 max-h-52 overflow-y-auto p-2 space-y-1">
+                        <div className="absolute left-0 right-0 top-full mt-2 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl z-50 max-h-72 overflow-y-auto p-2 space-y-1">
                             {inputValue.trim() && !availableOptions.some(opt => opt.toLowerCase() === inputValue.trim().toLowerCase()) && (
                                 <button
                                     type="button"
@@ -184,28 +211,48 @@ const ContactLabelsSection = ({
                                 </button>
                             )}
 
-                            {availableOptions
-                                .filter(opt => !inputValue.trim() || opt.toLowerCase().includes(inputValue.toLowerCase()))
-                                .slice(0, 15)
-                                .map(opt => (
-                                    <button
-                                        key={opt}
-                                        type="button"
-                                        onMouseDown={(e) => { e.preventDefault(); handleAddTag(opt); }}
-                                        onClick={() => handleAddTag(opt)}
-                                        className="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-300 hover:bg-slate-800 hover:text-white flex items-center justify-between font-medium transition-colors"
-                                    >
-                                        <span className="flex items-center gap-2">
-                                            <FiTag size={12} className="text-slate-500" />
-                                            {opt}
-                                        </span>
-                                        <span className="text-[10px] text-slate-500 font-semibold uppercase">Selecionar</span>
-                                    </button>
-                                ))}
+                            <ContactLabelFolderFilter
+                                groups={allFolderGroups}
+                                noFolderCount={allWithoutFolder.length}
+                                totalCount={availableOptions.length}
+                                selected={effectiveFilter}
+                                onSelect={setFolderFilter}
+                            />
 
-                            {availableOptions.filter(opt => !inputValue.trim() || opt.toLowerCase().includes(inputValue.toLowerCase())).length === 0 && !inputValue.trim() && (
+                            {sections.map(sec => (
+                                <div key={`sec-${sec.id}`} data-testid={`contact-label-section-${sec.id}`}>
+                                    {sec.header && (
+                                        <FolderGroupHeader
+                                            name={sec.name}
+                                            count={sec.items.length}
+                                            isNoFolder={sec.isNoFolder}
+                                            collapsed={isCollapsed(sec.id)}
+                                            onToggle={() => toggleGroup(sec.id)}
+                                        />
+                                    )}
+                                    {!(sec.header && isCollapsed(sec.id)) && sec.items.map(opt => (
+                                        <button
+                                            key={`${sec.id}-${opt}`}
+                                            type="button"
+                                            onMouseDown={(e) => { e.preventDefault(); handleAddTag(opt); }}
+                                            onClick={() => handleAddTag(opt)}
+                                            className="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-300 hover:bg-slate-800 hover:text-white flex items-center justify-between font-medium transition-colors"
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <FiTag size={12} className="text-slate-500" />
+                                                {opt}
+                                            </span>
+                                            <span className="text-[10px] text-slate-500 font-semibold uppercase">Selecionar</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            ))}
+
+                            {visibleCount === 0 && !inputValue.trim() && (
                                 <div className="text-center py-3 text-xs text-slate-500">
-                                    Nenhuma etiqueta sugerida. Digite o nome da etiqueta.
+                                    {effectiveFilter === ALL_FOLDERS
+                                        ? 'Nenhuma etiqueta sugerida. Digite o nome da etiqueta.'
+                                        : 'Nenhuma etiqueta disponível nesta pasta.'}
                                 </div>
                             )}
                         </div>

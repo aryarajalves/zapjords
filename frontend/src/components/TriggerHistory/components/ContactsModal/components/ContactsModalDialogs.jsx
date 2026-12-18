@@ -29,6 +29,13 @@ export default function ContactsModalDialogs({
   handleBlockSelectedContacts,
   loadingBlock,
 
+  // Cancelamento da Fila (Meta)
+  isConfirmCancelQueueOpen,
+  setIsConfirmCancelQueueOpen,
+  handleCancelQueueContacts,
+  cancelQueueTargets = [],
+  loadingCancelQueue,
+
   // Chatwoot Label
   isChatwootLabelModalOpen,
   setIsChatwootLabelModalOpen,
@@ -126,7 +133,29 @@ export default function ContactsModalDialogs({
         }}
       />
 
-      {/* 6. Diálogo de Explicação de Erro */}
+      {/* 6. Diálogo de Cancelamento na Fila (Meta) */}
+      <ConfirmationDialog
+        isOpen={isConfirmCancelQueueOpen}
+        onClose={() => setIsConfirmCancelQueueOpen(false)}
+        onConfirm={handleCancelQueueContacts}
+        title="Cancelar da Fila (Meta)?"
+        message={`Deseja cancelar ${
+          cancelQueueTargets.length === 1
+            ? `o contato ${cancelQueueTargets[0]}`
+            : cancelQueueTargets.length > 1
+              ? `os ${cancelQueueTargets.length} contatos selecionados`
+              : selectedPhones.length > 0
+                ? `os ${selectedPhones.length} contatos selecionados`
+                : `todos os ${totalCount} contatos da fila`
+        }? O registro será marcado como cancelado no ZapVoice (impedindo simulações, retentativas e follow-ups futuros). Obs.: se a mensagem já foi aceita pela Meta em um envio real, a Meta não permite recolhê-la após entrar na fila dela.`}
+        confirmText="Sim, Cancelar"
+        cancelText="Voltar"
+        confirmColorClass="bg-rose-600 hover:bg-rose-500 focus:ring-rose-500/20"
+        icon="🚫"
+        loading={loadingCancelQueue}
+      />
+
+      {/* 7. Diálogo de Explicação de Erro */}
       <ExplainErrorDialog
         errorReason={explainError}
         onClose={() => setExplainError(null)}

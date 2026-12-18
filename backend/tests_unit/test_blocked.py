@@ -242,3 +242,30 @@ def test_unblock_contact_by_phone_not_found(app_client, auth_headers):
     resp = app_client.delete("/api/blocked/by_phone/5585900000000", headers=auth_headers)
     assert resp.status_code == 404
 
+
+def test_check_bulk_and_unblock_resting_contact_by_phone(app_client, auth_headers, db, client_obj):
+    from datetime import datetime, timedelta
+    from models import RestingContact
+
+    resting = RestingContact(
+        client_id=client_obj.id,
+        phone="5522981820807",
+        expires_at=datetime.utcnow() + timedelta(days=5),
+    )
+    db.add(resting)
+    db.commit()
+
+    check_resp = app_client.post(
+        "/api/blocked/check_bulk",
+        json={"phones": ["5522981820807", "5511999999999"]},
+        headers=auth_headers,
+    )
+    assert check_resp.status_code == 200
+    data = check_resp.json()
+    assert "5522981820807" in data["blocked_phones"]
+    assert "5522981820807" in data["resting_phones"]
+
+    del_resp = app_client.delete("/api/blocked/by_phone/5522981820807", headers=auth_headers)
+    assert del_resp.status_code == 204
+    assert db.query(RestingContact).filter(RestingContact.id == resting.id).first() is None
+

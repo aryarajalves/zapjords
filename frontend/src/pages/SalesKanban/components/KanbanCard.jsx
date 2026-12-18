@@ -1,6 +1,6 @@
 import React from 'react';
-import { FiDollarSign, FiGlobe, FiTag, FiPhone, FiMessageSquare, FiTrash2, FiClock, FiFileText, FiCalendar, FiZap } from 'react-icons/fi';
-import { getChannelConfig, getFollowupStatus, getWindow24hStatus, getDealSaleInfo } from '../utils/kanbanCardUtils';
+import { FiDollarSign, FiTag, FiPhone, FiMessageSquare, FiTrash2, FiClock, FiFileText, FiZap } from 'react-icons/fi';
+import { getFollowupStatus, getWindow24hStatus, getDealSaleInfo } from '../utils/kanbanCardUtils';
 import { formatBrasiliaDateTime } from '../utils/kanbanDateUtils';
 
 export { getFollowupStatus, getWindow24hStatus };
@@ -27,9 +27,6 @@ export function KanbanCard({
         e.dataTransfer.effectAllowed = 'move';
     };
 
-    const channelConfig = getChannelConfig(deal.channel);
-    const ChannelIcon = channelConfig?.icon || FiGlobe;
-
     const hasDiscount = Boolean(
         deal.original_value &&
         deal.value &&
@@ -48,7 +45,7 @@ export function KanbanCard({
             onDragStart={handleDragStart}
             onClick={() => onEdit(deal)}
             title="Clique para ver todas as informações do lead"
-            className={`group bg-slate-900/90 hover:bg-slate-850 border rounded-2xl p-3.5 space-y-2.5 transition-all duration-150 shadow-md hover:shadow-xl cursor-pointer relative ${
+            className={`group bg-slate-900/90 hover:bg-slate-850 border rounded-2xl p-2.5 space-y-1.5 transition-all duration-150 shadow-md hover:shadow-xl cursor-pointer relative ${
                 isSelected
                     ? 'border-blue-500/80 bg-blue-950/25 shadow-blue-500/10 ring-1 ring-blue-500/40'
                     : followupStatus?.isOverdue
@@ -111,42 +108,61 @@ export function KanbanCard({
                 </div>
             </div>
 
-            {/* Badge de Janela de 24h Aberta */}
-            {windowStatus.isOpen && (
-                <div
-                    data-testid={`deal-window-open-badge-${deal.id}`}
-                    title={
-                        windowStatus.timeText
-                            ? `Conversa com janela de 24h aberta (restam ${windowStatus.timeText})`
-                            : 'Conversa com janela de 24h aberta'
-                    }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-black shadow-sm"
-                >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                    <span>
-                        Janela 24h{windowStatus.timeText ? ` • ${windowStatus.timeText}` : ' Aberta'}
-                    </span>
+            {/* Linha 2 compacta: Preço + Produto + Janela 24h na mesma linha */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="inline-flex items-center gap-1 font-black text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-lg">
+                    <FiDollarSign size={11} className="text-emerald-500 shrink-0" />
+                    <span>{formatCurrency(deal.value)}</span>
                 </div>
-            )}
+
+                {hasDiscount && (
+                    <div className="flex items-center gap-1 text-[10px]">
+                        <span className="text-slate-500 line-through">
+                            {formatCurrency(deal.original_value)}
+                        </span>
+                        <span className="text-[9px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1 rounded">
+                            Desconto
+                        </span>
+                    </div>
+                )}
+
+                {deal.product_name && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                        <FiTag size={9} className="shrink-0 text-amber-400" />
+                        <span className="truncate max-w-[115px]">{deal.product_name}</span>
+                    </span>
+                )}
+
+                {windowStatus.isOpen && (
+                    <span
+                        data-testid={`deal-window-open-badge-${deal.id}`}
+                        title={
+                            windowStatus.timeText
+                                ? `Conversa com janela de 24h aberta (restam ${windowStatus.timeText})`
+                                : 'Conversa com janela de 24h aberta'
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-black"
+                    >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                        <span>
+                            Janela 24h{windowStatus.timeText ? ` • ${windowStatus.timeText}` : ''}
+                        </span>
+                    </span>
+                )}
+            </div>
 
             {/* Alerta de Follow-up (quando coluna é follow-up) */}
             {followupStatus && (
-                <div className="pt-0.5">
+                <div>
                     {followupStatus.isOverdue ? (
                         <div
                             data-testid={`deal-followup-overdue-${deal.id}`}
-                            className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black shadow-sm"
+                            className="w-full flex items-center justify-between gap-1.5 px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-black"
                             title={`Contato há mais de ${followupStatus.delayVal}${followupStatus.unit === 'hours' ? 'h' : followupStatus.unit === 'days' ? 'd' : 'm'} nesta coluna! ${followupStatus.isCustom ? '(Prazo individual) ' : ''}Precisa de retorno.`}
                         >
-                            <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="relative flex h-2 w-2 shrink-0">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                                </span>
-                                <span className="truncate">
-                                    ⚠️ {followupStatus.isCustom ? 'Follow-up Individual' : 'Precisa de Follow-up'}
-                                </span>
-                            </div>
+                            <span className="truncate">
+                                ⚠️ {followupStatus.isCustom ? 'Follow-up Individual' : 'Precisa de Follow-up'}
+                            </span>
                             <span className="text-[9px] font-mono text-amber-200 shrink-0">
                                 +{followupStatus.timeText}
                             </span>
@@ -161,12 +177,9 @@ export function KanbanCard({
                             }`}
                             title={`Prazo ${followupStatus.isCustom ? 'individual ' : ''}de follow-up: restam ${followupStatus.timeText}`}
                         >
-                            <div className="flex items-center gap-1 min-w-0">
-                                <FiClock size={10} className={followupStatus.isCustom ? 'text-cyan-400 shrink-0' : 'text-blue-400 shrink-0'} />
-                                <span className="truncate">
-                                    {followupStatus.isCustom ? 'Follow-up individual' : 'Follow-up no prazo'}
-                                </span>
-                            </div>
+                            <span className="truncate">
+                                ⏰ {followupStatus.isCustom ? 'Follow-up individual' : 'Follow-up no prazo'}
+                            </span>
                             <span className="font-mono text-slate-300 shrink-0">
                                 restam {followupStatus.timeText}
                             </span>
@@ -174,42 +187,6 @@ export function KanbanCard({
                     )}
                 </div>
             )}
-
-            {/* Preço do Produto em Destaque */}
-            <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex items-center gap-1 font-black text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-lg shadow-sm">
-                    <FiDollarSign size={12} className="text-emerald-500 shrink-0" />
-                    <span>{formatCurrency(deal.value)}</span>
-                </div>
-
-                {hasDiscount && (
-                    <div className="flex items-center gap-1 text-[10px]">
-                        <span className="text-slate-500 line-through">
-                            {formatCurrency(deal.original_value)}
-                        </span>
-                        <span className="text-[9px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1 py-0.2 rounded">
-                            Desconto
-                        </span>
-                    </div>
-                )}
-            </div>
-
-            {/* Tags: Produto e Canal de Origem */}
-            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                {deal.product_name && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">
-                        <FiTag size={9} className="shrink-0 text-amber-400" />
-                        <span className="truncate max-w-[130px]">{deal.product_name}</span>
-                    </span>
-                )}
-
-                {channelConfig && (
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${channelConfig.className}`}>
-                        <ChannelIcon size={10} className="shrink-0" />
-                        <span>{channelConfig.label}</span>
-                    </span>
-                )}
-            </div>
 
             {/* Motivo da Desistência (se houver) */}
             {deal.lost_reason && (

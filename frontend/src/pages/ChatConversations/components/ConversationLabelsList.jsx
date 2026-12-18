@@ -9,7 +9,8 @@ export default function ConversationLabelsList({
     variant = 'card', // 'card' | 'header'
     className = '',
     onRemoveLabel, // (label) => Promise — habilita o X de remoção no popup
-    onAddLabel // () => void — abre o seletor de etiquetas (com pastas)
+    onAddLabel, // () => void — abre o seletor de etiquetas (com pastas)
+    openModalOnLabelClick = true // false: clique nas etiquetas segue para o pai (ex.: abrir a conversa)
 }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -35,7 +36,7 @@ export default function ConversationLabelsList({
 
     const isHeader = variant === 'header';
     // Com ações de edição, clicar em qualquer etiqueta abre o popup (mesmo com até 3 etiquetas)
-    const isEditable = typeof onRemoveLabel === 'function' || typeof onAddLabel === 'function';
+    const isEditable = openModalOnLabelClick && (typeof onRemoveLabel === 'function' || typeof onAddLabel === 'function');
 
     const handleAddLabel = () => {
         setIsModalOpen(false);

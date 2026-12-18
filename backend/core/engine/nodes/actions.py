@@ -7,55 +7,6 @@ from ..logging import log_node_execution
 
 logger = setup_logger("FunnelEngine.Nodes.Actions")
 
-async def handle_update_contact_node(db, trigger, node, chatwoot, contact_phone, apply_vars_func):
-    current_node_id = node.get("id")
-    log_node_execution(db, trigger, current_node_id, "processing", "✏️ Atualizando contato no Atendimento...")
-    try:
-        data = node.get("data", {})
-        name_type = data.get("nameType", "fixed")
-        new_name = (trigger.contact_name or "Cliente WhatsApp") if name_type == "official" else apply_vars_func(data.get("newName", ""))
-
-        if new_name:
-            clean_phone = ''.join(filter(str.isdigit, contact_phone))
-            contact_res = await chatwoot.search_contact(clean_phone)
-            if contact_res and contact_res.get("payload"):
-                await chatwoot.update_contact(contact_res["payload"][0]["id"], {"name": new_name})
-        log_node_execution(db, trigger, current_node_id, "completed", f"Contato atualizado para '{new_name}'.")
-    except Exception as e:
-        log_node_execution(db, trigger, current_node_id, "failed", f"Erro ao atualizar contato: {e}")
-        raise e
-    return "continue"
-
-async def handle_label_node(db, trigger, node, chatwoot, contact_phone, conversation_id):
-    current_node_id = node.get("id")
-    log_node_execution(db, trigger, current_node_id, "processing", "🏷️ Processando etiquetas no Atendimento...")
-    label = node.get("data", {}).get("label")
-    remove_label = node.get("data", {}).get("remove_label")
-    try:
-        # Adicionar etiquetas
-        if label:
-            if conversation_id and int(conversation_id) > 0:
-                await chatwoot.add_label_to_conversation(conversation_id, label)
-            clean_phone = ''.join(filter(str.isdigit, contact_phone))
-            contact_res = await chatwoot.search_contact(clean_phone)
-            if contact_res and contact_res.get("payload"):
-                await chatwoot.add_label_to_contact(contact_res["payload"][0]["id"], label)
-
-        # Remover etiquetas
-        if remove_label:
-            if conversation_id and int(conversation_id) > 0:
-                await chatwoot.remove_label_from_conversation(conversation_id, remove_label)
-            clean_phone = ''.join(filter(str.isdigit, contact_phone))
-            contact_res = await chatwoot.search_contact(clean_phone)
-            if contact_res and contact_res.get("payload"):
-                await chatwoot.remove_label_from_contact(contact_res["payload"][0]["id"], remove_label)
-
-        log_node_execution(db, trigger, current_node_id, "completed", f"Etiquetas processadas. Adicionadas: '{label or 'Nenhuma'}'. Removidas: '{remove_label or 'Nenhuma'}'.")
-    except Exception as e:
-        log_node_execution(db, trigger, current_node_id, "failed", f"Erro ao processar etiquetas: {e}")
-        raise e
-    return "continue"
-
 async def handle_randomizer_node(db, trigger, node):
     current_node_id = node.get("id")
     data = node.get("data", {})

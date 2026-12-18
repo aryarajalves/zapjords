@@ -2,6 +2,8 @@ import { toast } from 'react-hot-toast';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { API_URL } from '../../../../config';
 import { buildComponentsPayload, buildDeduplicatedPayloadContacts } from '../../utils/payloadBuilder';
+import { validateBusinessHours } from '../../utils/followupBusinessHours';
+import { validateFollowupStepConfig } from '../../utils/followupTemplateValidation';
 import { extractTemplateVariables, extractAbCombinedVariables } from './templateUtils';
 import { findMissingNameVars } from './nameVariableCheck';
 import { hasInvalidMetaFormat, computeBodyLength, META_BODY_MAX_CHARS } from '../../../../utils/metaTemplateRules';
@@ -38,8 +40,10 @@ export const executeBulkSend = async ({
     isFollowupEnabled,
     followups,
     stopTags,
+    followupBusinessHours,
     isDynamicLabel,
     isRecurring,
+    recurringIsActive = true,
     recurrenceFrequency,
     recurrenceDaysOfWeek,
     recurrenceDayOfMonth,
@@ -161,8 +165,20 @@ export const executeBulkSend = async ({
 
     let formattedFollowups = [];
     if (isFollowupEnabled && Array.isArray(followups) && followups.length > 0) {
+        const mainTemplatesSet = new Set(
+            abTestEnabled
+                ? (abVariants || []).map(v => v?.template_name).filter(Boolean)
+                : (selectedTemplate ? [selectedTemplate] : [])
+        );
+        const usedFollowupTemplates = new Set();
+
         for (let i = 0; i < followups.length; i++) {
             const fu = followups[i];
+            const stepBh = fu.business_hours !== undefined ? fu.business_hours : followupBusinessHours;
+            const bhError = validateBusinessHours(stepBh);
+            if (bhError) {
+                return toast.error(`Etapa #${i + 1}: ${bhError}`);
+            }
             if (!fu.template_name) {
                 return toast.error(`Selecione o template para a etapa #${i + 1} de follow-up.`, {
                     duration: 5000,
@@ -170,6 +186,14 @@ export const executeBulkSend = async ({
                     style: { borderRadius: '15px', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' }
                 });
             }
+            if (mainTemplatesSet.has(fu.template_name)) {
+                return toast.error(`A etapa #${i + 1} de follow-up não pode repetir o mesmo template do disparo inicial (${fu.template_name}).`);
+            }
+            if (usedFollowupTemplates.has(fu.template_name)) {
+                return toast.error(`A etapa #${i + 1} de follow-up está repetindo o template "${fu.template_name}" de outra etapa.`);
+            }
+            usedFollowupTemplates.add(fu.template_name);
+
             if (fu.schedule_type === 'fixed' && !fu.scheduled_time) {
                 return toast.error(`Defina a data e horário para a etapa #${i + 1} de follow-up.`, {
                     duration: 5000,
@@ -178,10 +202,11 @@ export const executeBulkSend = async ({
                 });
             }
             const fuTpl = templates.find(t => t.name === fu.template_name);
-            const fuParams = {
-                ...effectiveGlobalParams,
-                ...(fu.template_params || {})
-            };
+            const fuTplError = validateFollowupStepConfig(fu, fuTpl, `Etapa #${i + 1}`);
+            if (fuTplError) {
+                return toast.error(fuTplError);
+            }
+            const fuParams = { ...(fu.template_params || {}) };
             formattedFollowups.push({
                 template_name: fu.template_name,
                 language: fu.language || fuTpl?.language || 'pt_BR',
@@ -190,6 +215,7 @@ export const executeBulkSend = async ({
                 scheduled_time: fu.schedule_type === 'fixed' && fu.scheduled_time ? new Date(fu.scheduled_time).toISOString() : null,
                 button_actions: fu.button_actions && Object.keys(fu.button_actions).length > 0 ? fu.button_actions : null,
                 stop_tags: stopTags || [],
+                business_hours: stepBh?.enabled ? stepBh : null,
                 components: fuTpl ? buildComponentsPayload(fuTpl, fuParams) : []
             });
         }
@@ -279,7 +305,7 @@ export const executeBulkSend = async ({
                 days_of_week: recurrenceDaysOfWeek, 
                 day_of_month: recurrenceDayOfMonth ? [parseInt(recurrenceDayOfMonth)] : [], 
                 scheduled_time: (recurrenceDaysOfWeek && recurrenceDaysOfWeek.length > 0) ? recurrenceDaysOfWeek[0].time : recurrenceTime, 
-                is_active: true,
+                is_active: Boolean(recurringIsActive),
                 tag: isTagMode ? selectionMetadata.tag : null,
                 contacts_list: payload.contacts_list
             };
@@ -289,7 +315,11 @@ export const executeBulkSend = async ({
         }
 
         if (res.ok) {
-            toast.success("Disparo processado com sucesso!");
+            toast.success(
+                isRecurring && !recurringIsActive
+                    ? "Disparo recorrente criado como pausado (sem disparar)!"
+                    : "Disparo processado com sucesso!"
+            );
             if (onSuccess) onSuccess();
             if (onViewChange) onViewChange(isRecurring ? 'recurring_schedules' : 'history');
         } else {

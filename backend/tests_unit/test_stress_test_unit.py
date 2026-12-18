@@ -21,37 +21,6 @@ def mock_user_auth():
     user.email = "test@example.com"
     return user
 
-@patch("chatwoot_client.random.random", return_value=0.5)
-@patch("chatwoot_client.os.getenv")
-@pytest.mark.asyncio
-async def test_chatwoot_client_simulation_and_rate_limit(mock_getenv, mock_rnd):
-    # 1. Testar com simulação ativada mas sem rate limit
-    mock_getenv.side_effect = lambda key, default=None: "true" if key == "SIMULATE_MESSAGING" else "false"
-    
-    client = ChatwootClient(account_id="1", client_id=1)
-    assert client.simulate is True
-    assert client.simulate_ratelimit is False
-
-    # Chamar métodos simulados - devem responder sucesso instantaneamente
-    res_template = await client.send_template("5511999999999", "welcome_template")
-    assert "messages" in res_template
-    assert res_template["messages"][0]["id"].startswith("wamid.simulated_")
-
-    res_note = await client.create_private_note(12345, "Nota de teste")
-    assert res_note["success"] is True
-
-    # 2. Testar com rate limit ativado (forçando a probabilidade para disparar o 429)
-    mock_getenv.side_effect = lambda key, default=None: "true" if key in ["SIMULATE_MESSAGING", "SIMULATE_CHATWOOT_RATELIMIT"] else "false"
-    client_rl = ChatwootClient(account_id="1", client_id=1)
-    assert client_rl.simulate_ratelimit is True
-
-    # Mockar random para sempre retornar 0.0 (forçando o erro 429)
-    with patch("chatwoot_client.random.random", return_value=0.0):
-        with pytest.raises(httpx.HTTPStatusError) as exc_info:
-            await client_rl.send_template("5511999999999", "welcome_template")
-        assert exc_info.value.response.status_code == 429
-
-
 @patch("routers.triggers.stress_test.rabbitmq")
 def test_stress_test_endpoint(mock_rabbit, client, mock_user_auth):
     from core.deps import get_current_user, get_validated_client_id
@@ -109,13 +78,17 @@ async def test_simulate_lifecycle(mock_random, mock_sleep, mock_rabbit):
     
     # Setup mocks
     db_mock = MagicMock()
+    db_mock.__enter__.return_value = db_mock
+    db_mock.__exit__.return_value = False
+    mock_rabbit.publish = AsyncMock()
+    mock_rabbit.publish_event = AsyncMock()
     msg_mock = MagicMock()
     msg_mock.status = 'sent'
     msg_mock.delivered_counted = False
     
     # Configure DB queries
     db_mock.query.return_value.filter_by.return_value.first.return_value = msg_mock
-    db_mock.query.return_value.get.return_value = MagicMock(status='completed', total_sent=10, total_failed=0, total_delivered=1, total_read=1, total_interactions=1, total_blocked=0, total_cost=0.0, total_contacts=10)
+    db_mock.query.return_value.get.return_value = MagicMock(status='completed', total_sent=10, total_failed=0, total_delivered=1, total_read=1, total_interactions=1, total_blocked=0, total_cost=0.0, total_contacts=10, processed_data={}, interaction_funnel_id=None)
     
     # Mock SessionLocal
     with patch("services.bulk_simulation.SessionLocal", return_value=db_mock), \
@@ -136,17 +109,52 @@ async def test_simulate_lifecycle(mock_random, mock_sleep, mock_rabbit):
 @pytest.mark.asyncio
 @patch("services.bulk_simulation.rabbitmq")
 @patch("services.bulk_simulation.asyncio.sleep")
+@patch("services.bulk_simulation.random.random", return_value=0.05)
+async def test_simulate_lifecycle_keeps_sent_for_meta_queue_percent(mock_random, mock_sleep, mock_rabbit):
+    from services.bulk_simulation import simulate_lifecycle
+
+    db_mock = MagicMock()
+    db_mock.__enter__.return_value = db_mock
+    db_mock.__exit__.return_value = False
+
+    msg_mock = MagicMock()
+    msg_mock.status = 'sent'
+    msg_mock.delivered_counted = False
+    msg_mock.read_counted = False
+
+    trigger_mock = MagicMock()
+    trigger_mock.processed_data = {"simulated_meta_queue_percent": 100}
+
+    db_mock.query.return_value.filter_by.return_value.first.return_value = msg_mock
+    db_mock.query.return_value.get.return_value = trigger_mock
+
+    with patch("services.bulk_simulation.SessionLocal", return_value=db_mock):
+        await simulate_lifecycle(message_id="sim_queue_1", trigger_id=1, client_id=1)
+
+    assert msg_mock.status == 'sent'
+    assert msg_mock.delivered_counted is False
+    assert msg_mock.read_counted is False
+    db_mock.commit.assert_called_once()
+    db_mock.execute.assert_not_called()
+
+
+@pytest.mark.asyncio
+@patch("services.bulk_simulation.rabbitmq")
+@patch("services.bulk_simulation.asyncio.sleep")
 @patch("services.bulk_simulation.random.random", return_value=0.95)
 async def test_simulate_lifecycle_failure(mock_random, mock_sleep, mock_rabbit):
     from services.bulk_simulation import simulate_lifecycle
     
     # Setup mocks
     db_mock = MagicMock()
+    db_mock.__enter__.return_value = db_mock
+    db_mock.__exit__.return_value = False
+    mock_rabbit.publish_event = AsyncMock()
     msg_mock = MagicMock()
     msg_mock.status = 'sent'
     msg_mock.failure_reason = None
     
-    trigger_mock = MagicMock(status='completed', total_sent=10, total_failed=0, total_delivered=1, total_read=1, total_interactions=1, total_blocked=0, total_cost=0.0, total_contacts=10)
+    trigger_mock = MagicMock(status='completed', total_sent=10, total_failed=0, total_delivered=1, total_read=1, total_interactions=1, total_blocked=0, total_cost=0.0, total_contacts=10, processed_data={})
 
     def side_effect(model):
         if model == models.MessageStatus:
@@ -186,6 +194,9 @@ async def test_simulate_lifecycle_with_custom_errors(mock_random, mock_sleep, mo
     
     # Setup mocks
     db_mock = MagicMock()
+    db_mock.__enter__.return_value = db_mock
+    db_mock.__exit__.return_value = False
+    mock_rabbit.publish_event = AsyncMock()
     msg_mock = MagicMock()
     msg_mock.status = 'sent'
     msg_mock.failure_reason = None
@@ -238,6 +249,9 @@ async def test_simulate_lifecycle_aborts_trigger_on_low_quality(mock_random, moc
     
     # Setup mocks
     db_mock = MagicMock()
+    db_mock.__enter__.return_value = db_mock
+    db_mock.__exit__.return_value = False
+    mock_rabbit.publish_event = AsyncMock()
     msg_mock = MagicMock()
     msg_mock.status = 'sent'
     msg_mock.failure_reason = None
@@ -246,6 +260,14 @@ async def test_simulate_lifecycle_aborts_trigger_on_low_quality(mock_random, moc
     trigger_mock.status = 'processing'
     trigger_mock.total_sent = 10
     trigger_mock.total_failed = 0
+    trigger_mock.total_delivered = 0
+    trigger_mock.total_read = 0
+    trigger_mock.total_interactions = 0
+    trigger_mock.total_blocked = 0
+    trigger_mock.total_cost = 0.0
+    trigger_mock.total_contacts = 10
+    trigger_mock.failure_reason = None
+    trigger_mock.started_at = None
     trigger_mock.processed_data = {"simulated_error_reasons": ["(#132015) O template está temporariamente indisponível para uso porque foi pausado devido à baixa qualidade."]}
     
     def side_effect(model):
@@ -304,6 +326,8 @@ async def test_process_bulk_meta_server_instability(mock_update_stats, mock_send
             mock_q.filter_by.return_value.all.return_value = []
         elif model is models.ContactWindow:
             mock_q.filter.return_value.all.return_value = []
+        elif model is models.MessageStatus:
+            mock_q.filter.return_value.count.return_value = 0
         return mock_q
         
     db_mock.query.side_effect = query_side_effect

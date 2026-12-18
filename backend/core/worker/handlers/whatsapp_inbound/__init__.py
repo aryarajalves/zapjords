@@ -90,11 +90,19 @@ async def handle_whatsapp_inbound_messages(db, messages: list, value: dict, meta
                 log.warning(f"🚫 [INBOUND] Mensagem ignorada. O cliente ID {target_cid} está inativo ou não existe.")
                 continue
 
+            # 3.1 Qualquer mensagem do contato (exceto reação) cancela os follow-ups das sequências que ele recebeu
+            if msg.get("type") != "reaction":
+                try:
+                    from services.followup_service import cancel_followups_on_contact_reply
+                    cancel_followups_on_contact_reply(db, target_cid, from_phone)
+                except Exception as e_fu_reply:
+                    log.error(f"❌ [FOLLOWUP-CANCEL-REPLY] Erro ao cancelar follow-ups de {from_phone} (client {target_cid}): {e_fu_reply}")
+
             # 4. Sincronização de Janela 24h e ContactWindow
             cw = wah.ChatwootClient(client_id=target_cid)
             is_bulk_contact = check_is_bulk_contact(db, from_phone)
             resolved_convo_id = await sync_contact_window(
-                db, target_cid, from_phone, raw_from, contacts_map, is_bulk_contact, cw
+                db, target_cid, from_phone, raw_from, contacts_map, is_bulk_contact
             )
 
             # 5. Sincronização de BSUD

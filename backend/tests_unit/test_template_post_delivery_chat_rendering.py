@@ -261,7 +261,6 @@ async def test_deferred_post_delivery_creates_new_conversation_with_labels_and_t
     mock_db.add.side_effect = lambda obj: added_objects.append(obj)
 
     with patch("core.worker.handlers.whatsapp_status.wah.SessionLocal", return_value=mock_db), \
-         patch("core.worker.handlers.whatsapp_status.discover_or_create_chatwoot_conversation", new_callable=AsyncMock, return_value=None), \
          patch("rabbitmq_client.rabbitmq.publish_event", new_callable=AsyncMock) as mock_pub:
 
         await _run_deferred_post_delivery(

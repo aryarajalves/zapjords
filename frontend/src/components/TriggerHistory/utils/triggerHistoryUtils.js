@@ -23,6 +23,7 @@ export const handleWebSocketMessage = (payload, activeClient, setTriggers, setCh
                     total_paid_templates: d.total_paid_templates !== undefined ? d.total_paid_templates : t.total_paid_templates,
                     queue_count: d.queue_count !== undefined ? d.queue_count : t.queue_count,
                     retrying_count: d.retrying_count !== undefined ? d.retrying_count : t.retrying_count,
+                    cancelled_count: d.cancelled_count !== undefined ? d.cancelled_count : t.cancelled_count,
                 };
             }
             return t;

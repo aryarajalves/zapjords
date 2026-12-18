@@ -174,6 +174,28 @@ def test_list_users(client_app, auth_headers):
     assert data["limit"] == 20
 
 
+def test_list_users_super_admin_always_first(client_app, auth_headers, db):
+    """Super Admin deve aparecer sempre como primeiro item mesmo havendo usuários mais recentes."""
+    from datetime import datetime, timedelta, timezone
+
+    newer_user = User(
+        email="newer_vendedor@test.com",
+        full_name="Hokage Mais Recente",
+        hashed_password=get_password_hash("pass"),
+        role="vendedor",
+        is_active=True,
+        created_at=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db.add(newer_user)
+    db.commit()
+
+    resp = client_app.get("/api/auth/users?page=1&limit=5", headers=auth_headers)
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert len(items) >= 2
+    assert items[0]["role"] == "super_admin"
+
+
 def test_list_users_unauthorized(client_app, db):
     """Usuário comum não pode listar usuários."""
     client = Client(name="RegularClient_Auth")

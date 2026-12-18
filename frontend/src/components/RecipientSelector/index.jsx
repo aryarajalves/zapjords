@@ -30,7 +30,8 @@ const RecipientSelector = ({
 
     const [confirmUnblock, setConfirmUnblock] = React.useState({
         isOpen: false,
-        phone: null
+        phone: null,
+        isResting: false
     });
 
     // Prevent page reload during validation/processing
@@ -168,7 +169,7 @@ const RecipientSelector = ({
                     templateVariables={templateVariables}
                     showValidation={showValidation}
                     removeContact={hook.removeContact}
-                    unblockContact={(phone) => setConfirmUnblock({ isOpen: true, phone })}
+                    unblockContact={(phone, isResting = false) => setConfirmUnblock({ isOpen: true, phone, isResting: Boolean(isResting) })}
                     startValidation={hook.startValidation}
                     isValidating={hook.isValidating}
                     progress={hook.progress}
@@ -185,14 +186,18 @@ const RecipientSelector = ({
 
             <ConfirmModal 
                 isOpen={confirmUnblock.isOpen}
-                title="Desbloquear Contato"
-                message={`Deseja remover o número ${confirmUnblock.phone} da lista de bloqueio global?`}
+                title={confirmUnblock.isResting ? "Remover Bloqueio Temporário" : "Desbloquear Contato"}
+                message={
+                    confirmUnblock.isResting
+                        ? `Deseja remover o número ${confirmUnblock.phone} do bloqueio temporário (Descanso)?`
+                        : `Deseja remover o número ${confirmUnblock.phone} da lista de bloqueio global?`
+                }
                 confirmText="Desbloquear"
                 isDangerous={true}
-                onClose={() => setConfirmUnblock({ isOpen: false, phone: null })}
+                onClose={() => setConfirmUnblock({ isOpen: false, phone: null, isResting: false })}
                 onConfirm={() => {
                     hook.unblockContact(confirmUnblock.phone);
-                    setConfirmUnblock({ isOpen: false, phone: null });
+                    setConfirmUnblock({ isOpen: false, phone: null, isResting: false });
                 }}
             />
 
@@ -245,6 +250,8 @@ const RecipientSelector = ({
                 setNameColumn={hook.setNameColumn}
                 emailColumn={hook.emailColumn}
                 setEmailColumn={hook.setEmailColumn}
+                defaultDdi={hook.defaultDdi}
+                setDefaultDdi={hook.setDefaultDdi}
             />
         </div>
     );

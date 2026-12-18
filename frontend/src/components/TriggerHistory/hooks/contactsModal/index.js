@@ -175,8 +175,11 @@ export const useContactsModalLogic = ({
         isBulkSendModalOpen, setIsBulkSendModalOpen,
         isChatwootLabelModalOpen, setIsChatwootLabelModalOpen,
         isConfirmRestOpen, setIsConfirmRestOpen,
+        isConfirmCancelQueueOpen, setIsConfirmCancelQueueOpen,
+        cancelQueueTargets,
         loadingBlock,
         loadingRest,
+        loadingCancelQueue,
         taggingAll,
         sendingAll,
         chatwootLabeling,
@@ -186,7 +189,9 @@ export const useContactsModalLogic = ({
         handleOpenBulkSendModal,
         handleBlockSelectedContacts,
         handleRestSelectedContacts,
-        handleApplyChatwootLabel
+        handleApplyChatwootLabel,
+        handleOpenCancelQueueConfirm,
+        handleCancelQueueContacts
     } = actions;
 
     return {
@@ -217,14 +222,20 @@ export const useContactsModalLogic = ({
         displayContacts,
         isConfirmRestOpen,
         setIsConfirmRestOpen,
+        isConfirmCancelQueueOpen,
+        setIsConfirmCancelQueueOpen,
+        cancelQueueTargets,
         restingHours,
         setRestingHours,
         loadingRest,
+        loadingCancelQueue,
         handleOpenTagModal,
         handleOpenBulkSendModal,
         handleBlockSelectedContacts,
         handleRestSelectedContacts,
         handleApplyChatwootLabel,
+        handleOpenCancelQueueConfirm,
+        handleCancelQueueContacts,
         isSelected,
         toggleSelectOne,
         toggleSelectAll,

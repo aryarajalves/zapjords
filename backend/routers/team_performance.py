@@ -1,24 +1,34 @@
 """
-Router para análise e métricas de desempenho da equipe / vendedores.
+Router para análise e métricas de desempenho da equipe / vendedores e Agente de IA.
 Acesso restrito exclusivamente para administradores (super_admin e admin).
 """
 from datetime import datetime, timezone, timedelta, time
-from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from sqlalchemy import func, desc, or_, and_
+from sqlalchemy import or_
 
 from core.deps import get_db, get_validated_client_id
 from core.permissions import require_admin
 from core.logger import logger
 from models.auth import User
-from models.chat import ChatConversation, ChatMessage
 from models.client import Client
+from services.team_performance_service import (
+    compute_performance_data,
+    get_ai_label,
+    list_conversation_labels,
+    set_ai_label,
+)
 
 router = APIRouter(prefix="/team-performance", tags=["Team Performance"])
 
 # Fuso horário padrão de Brasília (UTC-3)
 TZ_BRASILIA = timezone(timedelta(hours=-3))
+
+
+class AiLabelConfigPayload(BaseModel):
+    ai_label: Optional[str] = Field(None, max_length=100, description="Etiqueta que identifica conversas respondidas pela IA")
 
 
 def get_date_range_brasilia(
@@ -31,7 +41,6 @@ def get_date_range_brasilia(
     """
     now_bsb = datetime.now(TZ_BRASILIA)
     today_start_bsb = datetime.combine(now_bsb.date(), time.min).replace(tzinfo=TZ_BRASILIA)
-    today_end_bsb = datetime.combine(now_bsb.date(), time.max).replace(tzinfo=TZ_BRASILIA)
 
     if period == "today":
         start_bsb = today_start_bsb
@@ -62,10 +71,41 @@ def get_date_range_brasilia(
         start_bsb = today_start_bsb
         end_bsb = now_bsb
 
-    # Converte para UTC para query no banco
-    start_utc = start_bsb.astimezone(timezone.utc)
-    end_utc = end_bsb.astimezone(timezone.utc)
-    return start_utc, end_utc
+    return start_bsb.astimezone(timezone.utc), end_bsb.astimezone(timezone.utc)
+
+
+@router.get("/ai-config", summary="Obter etiqueta configurada para o Agente de IA")
+async def get_ai_performance_config(
+    db: Session = Depends(get_db),
+    client_id: int = Depends(get_validated_client_id),
+    current_user: User = Depends(require_admin),
+):
+    try:
+        return {
+            "ai_label": get_ai_label(db, client_id),
+            "available_labels": list_conversation_labels(db, client_id),
+        }
+    except Exception as e:
+        logger.error(f"Erro ao carregar configuração de etiqueta IA (client_id={client_id}): {e}")
+        raise HTTPException(status_code=500, detail="Erro ao carregar configuração da etiqueta de IA.")
+
+
+@router.put("/ai-config", summary="Salvar etiqueta que identifica conversas do Agente de IA")
+async def update_ai_performance_config(
+    payload: AiLabelConfigPayload,
+    db: Session = Depends(get_db),
+    client_id: int = Depends(get_validated_client_id),
+    current_user: User = Depends(require_admin),
+):
+    try:
+        saved = set_ai_label(db, client_id, payload.ai_label)
+        return {
+            "status": "success",
+            "ai_label": saved,
+        }
+    except Exception as e:
+        logger.error(f"Erro ao salvar configuração de etiqueta IA (client_id={client_id}): {e}")
+        raise HTTPException(status_code=500, detail="Erro ao salvar configuração da etiqueta de IA.")
 
 
 @router.get("/sellers", summary="Listar vendedores/atendentes da equipe")
@@ -74,11 +114,14 @@ async def list_team_sellers(
     client_id: int = Depends(get_validated_client_id),
     current_user: User = Depends(require_admin)
 ):
-    """
-    Retorna os usuários vinculados ao cliente (equipe/vendedores) para seleção nos filtros.
-    Exclusivo para admin e super_admin.
-    """
     try:
+        from sqlalchemy import case
+
+        role_priority = case(
+            (User.role == "super_admin", 0),
+            (User.role == "admin", 1),
+            else_=2,
+        )
         users = (
             db.query(User)
             .filter(
@@ -87,29 +130,30 @@ async def list_team_sellers(
                     User.accessible_clients.any(Client.id == client_id)
                 )
             )
-            .order_by(User.full_name.asc(), User.email.asc(), User.id.asc())
+            .order_by(role_priority.asc(), User.full_name.asc(), User.email.asc(), User.id.asc())
             .all()
         )
 
-        sellers = []
-        for u in users:
-            sellers.append({
+        sellers = [
+            {
                 "id": u.id,
                 "full_name": u.full_name or u.email.split("@")[0],
                 "email": u.email,
                 "role": u.role,
                 "is_active": u.is_active
-            })
-
+            }
+            for u in users
+        ]
         return {"sellers": sellers}
     except Exception as e:
         logger.error(f"Erro ao listar membros da equipe (client_id={client_id}): {e}")
         raise HTTPException(status_code=500, detail="Erro ao carregar lista de atendentes.")
 
 
-@router.get("/summary", summary="Métricas de desempenho da equipe")
+@router.get("/summary", summary="Métricas de desempenho da equipe e Agente de IA")
 async def get_performance_summary(
     seller_id: Optional[int] = Query(None, description="Filtrar por vendedor específico"),
+    actor_type: str = Query("all", description="all, human ou ai"),
     period: str = Query("today", description="today, 7days, 30days, this_month, custom"),
     start_date: Optional[str] = Query(None, description="Data início customizada (YYYY-MM-DD)"),
     end_date: Optional[str] = Query(None, description="Data fim customizada (YYYY-MM-DD)"),
@@ -117,127 +161,73 @@ async def get_performance_summary(
     client_id: int = Depends(get_validated_client_id),
     current_user: User = Depends(require_admin)
 ):
-    """
-    Retorna o resumo comparativo de atendimentos da equipe humana:
-    - Métricas Hoje, 7 Dias, Mês e Período selecionado (exclui disparos em massa e automações sem atendente).
-    - Breakdown por vendedor no período.
-    """
     try:
-        # 1. Obter ranges de datas
+        norm_actor = actor_type if actor_type in ("all", "human", "ai") else "all"
+        ai_label = get_ai_label(db, client_id)
+
         dt_today_start, dt_today_end = get_date_range_brasilia("today")
         dt_7d_start, dt_7d_end = get_date_range_brasilia("7days")
         dt_month_start, dt_month_end = get_date_range_brasilia("this_month")
         dt_selected_start, dt_selected_end = get_date_range_brasilia(period, start_date, end_date)
 
-        def query_metrics_range(start_dt: datetime, end_dt: datetime):
-            q = (
-                db.query(
-                    func.count(func.distinct(ChatMessage.conversation_id)).label("unique_contacts"),
-                    func.count(ChatMessage.id).label("total_messages")
-                )
-                .join(ChatConversation, ChatMessage.conversation_id == ChatConversation.id)
-                .filter(
-                    ChatConversation.client_id == client_id,
-                    ChatMessage.sender_type == "user",
-                    ChatMessage.user_id.isnot(None),  # Exclui disparos em massa e automações
-                    ChatMessage.timestamp >= start_dt,
-                    ChatMessage.timestamp <= end_dt
-                )
+        def build_card(start_dt: datetime, end_dt: datetime):
+            res = compute_performance_data(
+                db=db,
+                client_id=client_id,
+                dt_start=start_dt,
+                dt_end=end_dt,
+                ai_label=ai_label,
+                actor_type=norm_actor,
+                seller_id=seller_id,
             )
-            if seller_id:
-                q = q.filter(ChatMessage.user_id == seller_id)
-            row = q.one()
             return {
-                "unique_contacts": row.unique_contacts or 0,
-                "total_messages": row.total_messages or 0
+                "unique_contacts": res["unique_contacts"],
+                "total_messages": res["total_messages"],
+                **res["time_metrics"],
             }
 
-        # Cards fixos de referência rápida
-        today_metrics = query_metrics_range(dt_today_start, dt_today_end)
-        week_metrics = query_metrics_range(dt_7d_start, dt_7d_end)
-        month_metrics = query_metrics_range(dt_month_start, dt_month_end)
-        selected_metrics = query_metrics_range(dt_selected_start, dt_selected_end)
-
-        # 2. Ranking / Breakdown por vendedor no período selecionado (apenas atendentes reais)
-        seller_query = (
-            db.query(
-                ChatMessage.user_id,
-                func.count(func.distinct(ChatMessage.conversation_id)).label("unique_contacts"),
-                func.count(ChatMessage.id).label("total_messages"),
-                func.max(ChatMessage.timestamp).label("last_message_at")
-            )
-            .join(ChatConversation, ChatMessage.conversation_id == ChatConversation.id)
-            .filter(
-                ChatConversation.client_id == client_id,
-                ChatMessage.sender_type == "user",
-                ChatMessage.user_id.isnot(None),  # Exclui disparos em massa e templates automáticos
-                ChatMessage.timestamp >= dt_selected_start,
-                ChatMessage.timestamp <= dt_selected_end
-            )
+        selected_res = compute_performance_data(
+            db=db,
+            client_id=client_id,
+            dt_start=dt_selected_start,
+            dt_end=dt_selected_end,
+            ai_label=ai_label,
+            actor_type=norm_actor,
+            seller_id=seller_id,
         )
-
-        if seller_id:
-            seller_query = seller_query.filter(ChatMessage.user_id == seller_id)
-
-        seller_query = seller_query.group_by(ChatMessage.user_id).order_by(desc("unique_contacts"), ChatMessage.user_id.asc())
-        seller_rows = seller_query.all()
-
-        # Mapeia nomes dos usuários
-        user_ids = [r.user_id for r in seller_rows if r.user_id]
-        users_map = {}
-        if user_ids:
-            found_users = db.query(User).filter(User.id.in_(user_ids)).all()
-            for u in found_users:
-                users_map[u.id] = {
-                    "name": u.full_name or u.email.split("@")[0],
-                    "email": u.email,
-                    "role": u.role
-                }
-
-        sellers_breakdown = []
-        for r in seller_rows:
-            uid = r.user_id
-            u_info = users_map.get(uid, {
-                "name": f"Vendedor #{uid}",
-                "email": "",
-                "role": "vendedor"
-            })
-            contacts_cnt = r.unique_contacts or 0
-            msgs_cnt = r.total_messages or 0
-            avg_msgs = round(msgs_cnt / contacts_cnt, 1) if contacts_cnt > 0 else 0
-
-            sellers_breakdown.append({
-                "seller_id": uid,
-                "name": u_info["name"],
-                "email": u_info["email"],
-                "role": u_info["role"],
-                "unique_contacts": contacts_cnt,
-                "total_messages": msgs_cnt,
-                "avg_messages_per_contact": avg_msgs,
-                "last_message_at": r.last_message_at.isoformat() if r.last_message_at else None
-            })
 
         return {
             "period": period,
             "start_date": dt_selected_start.isoformat(),
             "end_date": dt_selected_end.isoformat(),
             "selected_seller_id": seller_id,
+            "actor_type": norm_actor,
+            "ai_label": ai_label,
             "metrics": {
-                "today": today_metrics,
-                "this_week": week_metrics,
-                "this_month": month_metrics,
-                "selected_period": selected_metrics
+                "today": build_card(dt_today_start, dt_today_end),
+                "this_week": build_card(dt_7d_start, dt_7d_end),
+                "this_month": build_card(dt_month_start, dt_month_end),
+                "selected_period": {
+                    "unique_contacts": selected_res["unique_contacts"],
+                    "total_messages": selected_res["total_messages"],
+                    **selected_res["time_metrics"],
+                },
             },
-            "sellers_breakdown": sellers_breakdown
+            "response_comparison": {
+                "human": selected_res["human_time_metrics"],
+                "ai": selected_res["ai_time_metrics"],
+            },
+            "sellers_breakdown": selected_res["sellers_breakdown"],
         }
     except Exception as e:
         logger.error(f"Erro ao calcular resumo de desempenho da equipe: {e}")
         raise HTTPException(status_code=500, detail="Erro interno ao gerar métricas da equipe.")
 
 
-@router.get("/contacts", summary="Listar contatos conversados no período")
+@router.get("/contacts", summary="Listar contatos conversados no período com tempos de resposta")
 async def list_attended_contacts(
     seller_id: Optional[int] = Query(None, description="Filtrar por vendedor"),
+    actor_type: str = Query("all", description="all, human ou ai"),
     period: str = Query("today", description="today, 7days, 30days, this_month, custom"),
     start_date: Optional[str] = Query(None, description="Data início customizada (YYYY-MM-DD)"),
     end_date: Optional[str] = Query(None, description="Data fim customizada (YYYY-MM-DD)"),
@@ -248,94 +238,40 @@ async def list_attended_contacts(
     client_id: int = Depends(get_validated_client_id),
     current_user: User = Depends(require_admin)
 ):
-    """
-    Retorna a lista de contatos únicos que os atendentes humanos conversaram no período.
-    Disparos em massa e automações sem vendedor humano são filtrados e não aparecem.
-    Inclui atalho com conversation_id para abrir direto a conversa no Chat.
-    """
     try:
+        norm_actor = actor_type if actor_type in ("all", "human", "ai") else "all"
+        ai_label = get_ai_label(db, client_id)
         dt_start, dt_end = get_date_range_brasilia(period, start_date, end_date)
 
-        # Query base com join
-        base_query = (
-            db.query(
-                ChatConversation.id.label("conversation_id"),
-                ChatConversation.contact_name,
-                ChatConversation.phone,
-                ChatConversation.status.label("conversation_status"),
-                ChatMessage.user_id.label("seller_id"),
-                func.count(ChatMessage.id).label("messages_count"),
-                func.max(ChatMessage.timestamp).label("last_message_at")
-            )
-            .join(ChatConversation, ChatMessage.conversation_id == ChatConversation.id)
-            .filter(
-                ChatConversation.client_id == client_id,
-                ChatMessage.sender_type == "user",
-                ChatMessage.user_id.isnot(None),  # Exclui disparos em massa e templates automáticos
-                ChatMessage.timestamp >= dt_start,
-                ChatMessage.timestamp <= dt_end
-            )
+        res = compute_performance_data(
+            db=db,
+            client_id=client_id,
+            dt_start=dt_start,
+            dt_end=dt_end,
+            ai_label=ai_label,
+            actor_type=norm_actor,
+            seller_id=seller_id,
         )
 
-        if seller_id:
-            base_query = base_query.filter(ChatMessage.user_id == seller_id)
+        entries = res["contact_entries"]
+        if search and search.strip():
+            term = search.strip().lower()
+            entries = [
+                item for item in entries
+                if term in (item["contact_name"] or "").lower()
+                or term in (item["phone"] or "").lower()
+            ]
 
-        if search:
-            term = f"%{search.strip()}%"
-            base_query = base_query.filter(
-                or_(
-                    ChatConversation.contact_name.ilike(term),
-                    ChatConversation.phone.ilike(term)
-                )
-            )
-
-        grouped_query = base_query.group_by(
-            ChatConversation.id,
-            ChatConversation.contact_name,
-            ChatConversation.phone,
-            ChatConversation.status,
-            ChatMessage.user_id
-        )
-
-        total_records = grouped_query.count()
-
-        # Paginação e ordenação por última mensagem desc
-        paged_rows = (
-            grouped_query
-            .order_by(desc("last_message_at"), ChatConversation.id.desc(), ChatMessage.user_id.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-            .all()
-        )
-
-        # Buscar nomes dos usuários dos registros retornados
-        user_ids = {r.seller_id for r in paged_rows if r.seller_id}
-        users_map = {}
-        if user_ids:
-            found_users = db.query(User).filter(User.id.in_(user_ids)).all()
-            for u in found_users:
-                users_map[u.id] = u.full_name or u.email.split("@")[0]
-
-        items = []
-        for r in paged_rows:
-            s_name = users_map.get(r.seller_id, f"Vendedor #{r.seller_id}")
-            items.append({
-                "conversation_id": r.conversation_id,
-                "contact_name": r.contact_name or "Sem Nome",
-                "phone": r.phone,
-                "conversation_status": r.conversation_status or "open",
-                "seller_id": r.seller_id,
-                "seller_name": s_name,
-                "messages_count": r.messages_count,
-                "last_message_at": r.last_message_at.isoformat() if r.last_message_at else None
-            })
+        total_records = len(entries)
+        start_idx = (page - 1) * page_size
+        paged_items = entries[start_idx:start_idx + page_size]
 
         return {
             "total": total_records,
             "page": page,
             "page_size": page_size,
             "total_pages": (total_records + page_size - 1) // page_size if total_records > 0 else 1,
-            "items": items
+            "items": paged_items,
         }
     except Exception as e:
         logger.error(f"Erro ao listar contatos atendidos: {e}")

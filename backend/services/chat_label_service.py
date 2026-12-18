@@ -208,27 +208,6 @@ def apply_webhook_labels(
     except Exception as ws_err:
         logger.warning(f"⚠️ [CHAT-LABEL-SERVICE] Não foi possível emitir evento real-time: {ws_err}")
 
-    # Sincronização assíncrona opcional com Chatwoot se ativado
-    try:
-        from chatwoot_client import get_chatwoot_client_for_client
-        cw_client = get_chatwoot_client_for_client(db, client_id)
-        if cw_client:
-            async def sync_cw():
-                try:
-                    conv_res = await cw_client.ensure_conversation(clean_phone, contact_name or clean_phone)
-                    if conv_res and conv_res.get("conversation_id"):
-                        await cw_client.add_label_to_conversation(conv_res["conversation_id"], added_labels)
-                except Exception as cw_err:
-                    logger.error(f"Erro ao sincronizar etiqueta com Chatwoot: {cw_err}")
-
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(sync_cw())
-            except RuntimeError:
-                pass
-    except Exception:
-        pass
-
     return convo
 
 

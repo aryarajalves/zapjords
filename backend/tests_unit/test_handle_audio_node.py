@@ -51,7 +51,8 @@ class TestHandleAudioNode(unittest.IsolatedAsyncioTestCase):
         
         chatwoot.send_audio_official.assert_called_once_with(contact_phone, "https://zap-voice.s3.us-west-004.backblazeb2.com/audio_test.ogg")
         chatwoot.send_attachment.assert_not_called()
-        chatwoot.create_message.assert_called_once_with(123, "[Áudio enviado: https://zap-voice.s3.us-west-004.backblazeb2.com/audio_test.ogg]", "outgoing")
+        # Chatwoot desativado: nenhuma cópia é postada fora do Chat Local
+        chatwoot.create_message.assert_not_called()
 
     @patch("core.engine.nodes.audio.validate_media_url")
     @patch("core.engine.nodes.audio.log_node_execution")
@@ -87,6 +88,7 @@ class TestHandleAudioNode(unittest.IsolatedAsyncioTestCase):
         res = await handle_audio_node(db, trigger, node, chatwoot, None, contact_phone, apply_vars_func, funnel)
         
         self.assertEqual(res["status"], "continue")
-        self.assertEqual(res["conversation_id"], 789)
+        self.assertIsNone(res["conversation_id"])
         chatwoot.send_audio_official.assert_called_once_with(contact_phone, "https://zap-voice.s3.us-west-004.backblazeb2.com/audio_test_no_conv.ogg")
-        chatwoot.create_message.assert_called_once_with(789, "[Áudio enviado: https://zap-voice.s3.us-west-004.backblazeb2.com/audio_test_no_conv.ogg]", "outgoing")
+        chatwoot.create_message.assert_not_called()
+        chatwoot.ensure_conversation.assert_not_called()

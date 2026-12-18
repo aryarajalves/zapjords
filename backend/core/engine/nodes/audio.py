@@ -66,8 +66,6 @@ async def handle_audio_node(db, trigger, node, chatwoot, conversation_id, contac
             status='sent', message_type='FREE_MESSAGE', content=f"[Áudio: {file_url}]",
             publish_external_event=data.get("publishExternalEvent", False)
         )
-        if data.get("sendPrivateNote") and data.get("privateNoteContent"):
-            new_ms.pending_private_note = apply_vars_func(data.get("privateNoteContent"))
         db.add(new_ms)
         db.commit()
 
@@ -87,36 +85,6 @@ async def handle_audio_node(db, trigger, node, chatwoot, conversation_id, contac
         except Exception as e_local:
             logger.error(f"❌ [CHAT-LOCAL] Erro ao sincronizar áudio localmente: {e_local}")
 
-        # --- Sincronizar o envio com o Chatwoot ---
-        try:
-            logger.info(f"🔄 [SYNC_ATENDIMENTO] Sincronizando áudio enviado via Meta Direto para {contact_phone}")
-            effective_inbox_id = trigger.chatwoot_inbox_id
-            if not effective_inbox_id:
-                from config_loader import get_setting
-                inbox_id_str = get_setting("CHATWOOT_SELECTED_INBOX_ID", client_id=trigger.client_id)
-                if inbox_id_str and str(inbox_id_str).isdigit():
-                    effective_inbox_id = int(inbox_id_str)
-            
-            from core.engine.sync_utils import safe_chatwoot_sync
-            
-            async def do_sync_audio(c_id):
-                # Criar apenas a mensagem informativa em texto no Chatwoot para evitar duplicidade de envio via anexo do Chatwoot (evitando erro 131053)
-                await chatwoot.create_message(c_id, f"[Áudio enviado: {file_url}]", "outgoing")
-                
-            await safe_chatwoot_sync(
-                db=db,
-                trigger=trigger,
-                contact_phone=contact_phone,
-                client_id=trigger.client_id,
-                effective_inbox_id=effective_inbox_id,
-                chatwoot_client=chatwoot,
-                sync_fn=do_sync_audio
-            )
-            conversation_id = trigger.conversation_id
-            logger.info(f"✅ [SYNC_ATENDIMENTO] Registro de áudio postado no Atendimento (Conversa {conversation_id})")
-        except Exception as e_sync:
-            logger.error(f"❌ [SYNC_ATENDIMENTO] Erro ao sincronizar áudio no Atendimento: {e_sync}")
-        
         if not getattr(trigger, 'is_interaction', False):
             await asyncio.sleep(10)
     else:

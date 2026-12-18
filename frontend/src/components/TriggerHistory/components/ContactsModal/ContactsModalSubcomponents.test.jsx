@@ -171,5 +171,38 @@ describe('ContactsModal Subcomponentes e Hooks', () => {
 
       expect(screen.getByText('Nenhum contato encontrado neste filtro.')).toBeInTheDocument();
     });
+
+    it('exibe botões de cancelamento individual e em massa quando contactsFilter === queue', () => {
+      const handleOpenCancelQueueConfirm = vi.fn();
+      const contact = { phone_number: '5511999990001', status: 'sent', updated_at: '2026-12-18T14:00:00Z' };
+
+      render(
+        <ContactsModalList
+          contactsModal={{ contacts: [contact], isTemplate: true }}
+          displayContacts={[contact]}
+          selectedPhones={['5511999990001']}
+          totalCount={1}
+          getContactPhone={(c) => c.phone_number}
+          toggleSelectAll={vi.fn()}
+          handleSelectAllTarget={vi.fn()}
+          handleOpenTagModal={vi.fn()}
+          contactsFilter="queue"
+          handleOpenCancelQueueConfirm={handleOpenCancelQueueConfirm}
+          loadingCancelQueue={false}
+          isSelected={() => true}
+          toggleSelectOne={vi.fn()}
+          setExplainError={vi.fn()}
+        />
+      );
+
+      const bulkBtn = screen.getByTestId('contacts-bulk-cancel-queue-button');
+      expect(bulkBtn).toHaveTextContent('Cancelar (1)');
+      fireEvent.click(bulkBtn);
+      expect(handleOpenCancelQueueConfirm).toHaveBeenCalledWith();
+
+      const singleBtn = screen.getByTestId('cancel-queue-contact-btn');
+      fireEvent.click(singleBtn);
+      expect(handleOpenCancelQueueConfirm).toHaveBeenCalledWith('5511999990001');
+    });
   });
 });

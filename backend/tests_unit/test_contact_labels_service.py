@@ -3,11 +3,7 @@ from unittest.mock import MagicMock, AsyncMock
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 import models
-from services.contact_label_service import (
-    apply_contact_labels_locally,
-    apply_contact_labels_to_chatwoot,
-    sync_contact_dispatch_labels
-)
+from services.contact_label_service import apply_contact_labels_locally
 
 
 @pytest.fixture
@@ -94,53 +90,6 @@ def test_apply_contact_labels_also_tags_chat_conversation(db_session):
     db_session.refresh(convo)
     assert "Conversa Atendimento" in convo.labels
     assert "Etiqueta Contato Disparo" in convo.labels
-
-
-@pytest.mark.asyncio
-async def test_apply_contact_labels_to_chatwoot_calls_add_label_to_contact():
-    mock_cw = MagicMock()
-    mock_cw.simulate = False
-    mock_cw.search_contact = AsyncMock(return_value={
-        "payload": [
-            {"id": 4321, "phone_number": "+5511999998888", "name": "Contato Remoto"}
-        ]
-    })
-    mock_cw.add_label_to_contact = AsyncMock(return_value={"success": True})
-
-    success = await apply_contact_labels_to_chatwoot(mock_cw, "5511999998888", ["Comprador", "VIP"])
-    assert success is True
-    mock_cw.add_label_to_contact.assert_awaited_once_with(4321, ["Comprador", "VIP"])
-
-
-@pytest.mark.asyncio
-async def test_sync_contact_dispatch_labels_orchestration(db_session):
-    client_id = 5
-    phone = "5585988880000"
-
-    mock_cw = MagicMock()
-    mock_cw.simulate = False
-    mock_cw.search_contact = AsyncMock(return_value={
-        "payload": [{"id": 999, "phone_number": "+5585988880000"}]
-    })
-    mock_cw.add_label_to_contact = AsyncMock(return_value={"success": True})
-
-    res = await sync_contact_dispatch_labels(
-        db=db_session,
-        client_id=client_id,
-        phone=phone,
-        raw_contact_labels=["Lead Qualificado"],
-        contact_name="Maria",
-        chatwoot_client=mock_cw
-    )
-
-    assert res is True
-    # Valida persistência local
-    lead = db_session.query(models.WebhookLead).filter(models.WebhookLead.phone == phone).first()
-    assert lead is not None
-    assert lead.tags == "Lead Qualificado"
-
-    # Valida envio ao Chatwoot
-    mock_cw.add_label_to_contact.assert_awaited_once()
 
 
 def test_scheduled_and_recurring_models_have_contact_labels():

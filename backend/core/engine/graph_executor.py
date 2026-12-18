@@ -12,7 +12,7 @@ from .nodes.delay import handle_delay_node
 from .nodes.date import handle_date_node
 from .nodes.condition import handle_condition_node
 from .nodes.template import handle_template_node
-from .nodes.actions import handle_update_contact_node, handle_label_node, handle_randomizer_node, handle_link_funnel_node
+from .nodes.actions import handle_randomizer_node, handle_link_funnel_node
 from .nodes.http_request import handle_http_request_node
 from .nodes.roulette import handle_roulette_node
 from .nodes.local_segment import handle_local_segment_node
@@ -149,10 +149,6 @@ async def execute_graph_funnel(trigger, graph_data, chatwoot, conversation_id, c
                     logger.warning(f"❌ [GRAPH] Nó {current_node_id} abortado.")
                     log_node_execution(db, trigger, current_node_id, "failed", f"Nó {node_type} ({current_node_id}) falhou durante a execução.")
                     return
-            elif node_type in ["update_contact", "updateContactNode"]:
-                await handle_update_contact_node(db, trigger, node, chatwoot, contact_phone, apply_vars_func)
-            elif node_type in ["chatwoot_label", "labelNode"]:
-                await handle_label_node(db, trigger, node, chatwoot, contact_phone, conversation_id)
             elif node_type in ["randomizer", "randomizerNode"]:
                 source_handle = await handle_randomizer_node(db, trigger, node)
             elif node_type in ["link_funnel", "linkFunnelNode"]:

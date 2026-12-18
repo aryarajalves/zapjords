@@ -67,12 +67,6 @@ export default function ActiveChatArea({
                         handleTogglePin={chatOps.handleTogglePin}
                         handleToggleUrgent={chatOps.handleToggleUrgent}
                         handleUnblockContact={chatOps.handleUnblockContact}
-                        onRemoveLabel={(label) => chatOps.handleRemoveLabelFromConvo(selectedConvo, label)}
-                        onAddLabel={() => {
-                            engine.setSelectedConvoIds([selectedConvo.id]);
-                            chatOps.setBulkTagAddOnly(true);
-                            chatOps.setIsBulkTagModalOpen(true);
-                        }}
                         setShowFunnelModal={setShowFunnelModal}
                         exportConversationToDoc={handleExportConversation}
                         activeClientId={activeClient?.id}

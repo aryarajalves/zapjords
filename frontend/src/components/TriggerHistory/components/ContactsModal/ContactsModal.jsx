@@ -48,13 +48,19 @@ const ContactsModal = ({
     displayContacts,
     isConfirmRestOpen,
     setIsConfirmRestOpen,
+    isConfirmCancelQueueOpen,
+    setIsConfirmCancelQueueOpen,
+    cancelQueueTargets,
     restingHours,
     setRestingHours,
     loadingRest,
+    loadingCancelQueue,
     handleOpenTagModal,
     handleOpenBulkSendModal,
     handleBlockSelectedContacts,
     handleRestSelectedContacts,
+    handleOpenCancelQueueConfirm,
+    handleCancelQueueContacts,
     isSelected,
     toggleSelectOne,
     toggleSelectAll,
@@ -165,6 +171,8 @@ const ContactsModal = ({
               loadingRest={loadingRest}
               setIsConfirmBlockOpen={setIsConfirmBlockOpen}
               loadingBlock={loadingBlock}
+              handleOpenCancelQueueConfirm={handleOpenCancelQueueConfirm}
+              loadingCancelQueue={loadingCancelQueue}
               isSelected={isSelected}
               toggleSelectOne={toggleSelectOne}
               setExplainError={setExplainError}
@@ -205,6 +213,11 @@ const ContactsModal = ({
         setIsConfirmBlockOpen={setIsConfirmBlockOpen}
         handleBlockSelectedContacts={handleBlockSelectedContacts}
         loadingBlock={loadingBlock}
+        isConfirmCancelQueueOpen={isConfirmCancelQueueOpen}
+        setIsConfirmCancelQueueOpen={setIsConfirmCancelQueueOpen}
+        handleCancelQueueContacts={handleCancelQueueContacts}
+        cancelQueueTargets={cancelQueueTargets}
+        loadingCancelQueue={loadingCancelQueue}
         isChatwootLabelModalOpen={isChatwootLabelModalOpen}
         setIsChatwootLabelModalOpen={setIsChatwootLabelModalOpen}
         handleApplyChatwootLabel={handleApplyChatwootLabel}

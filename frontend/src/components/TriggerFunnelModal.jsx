@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FiX, FiPlay, FiClock, FiUsers, FiSettings, FiAlertTriangle } from 'react-icons/fi';
 import RecipientSelector from './RecipientSelector';
-import InboxSelector from './InboxSelector';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../config';
 import { fetchWithAuth } from '../AuthContext';
@@ -12,7 +11,6 @@ const TriggerFunnelModal = ({ isOpen, onClose, funnel, onTriggerSuccess }) => {
     
     // States
     const [selectedConversations, setSelectedConversations] = useState([]);
-    const [selectedInbox, setSelectedInbox] = useState(null);
     const [scheduleMode, setScheduleMode] = useState(false);
     const [scheduledTime, setScheduledTime] = useState('');
     const [delay, setDelay] = useState(1);
@@ -56,7 +54,6 @@ const TriggerFunnelModal = ({ isOpen, onClose, funnel, onTriggerSuccess }) => {
                     body: JSON.stringify({
                         conversations: selectedConversations.map(c => ({
                             id: c.conversation_id,
-                            inbox_id: selectedInbox,
                             meta: {
                                 sender: {
                                     name: c.contact_name || c.phone,
@@ -86,7 +83,6 @@ const TriggerFunnelModal = ({ isOpen, onClose, funnel, onTriggerSuccess }) => {
                 let url = `${API_URL}/funnels/${funnel.id}/trigger?conversation_id=${convId}`;
                 const name = conv.name || conv.contact_name || conv.phone;
                 const phone = conv.phone;
-                if (selectedInbox) url += `&inbox_id=${selectedInbox}`;
                 url += `&contact_name=${encodeURIComponent(name)}&contact_phone=${encodeURIComponent(phone)}`;
 
                 const response = await fetchWithAuth(url, { method: 'POST' }, activeClient?.id);
@@ -130,11 +126,7 @@ const TriggerFunnelModal = ({ isOpen, onClose, funnel, onTriggerSuccess }) => {
                             <div className="flex items-center gap-2 text-gray-400 uppercase text-[10px] font-bold tracking-widest">
                                 <FiUsers /> Destinatários
                             </div>
-                            <div className="hidden">
-                                <InboxSelector onSelect={setSelectedInbox} />
-                            </div>
                             <RecipientSelector 
-                                selectedInbox={selectedInbox} 
                                 onSelect={setSelectedConversations} 
                                 requireOpenWindow={true} 
                             />

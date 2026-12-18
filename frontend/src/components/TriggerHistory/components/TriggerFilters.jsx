@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import FolderDropdown from './FolderDropdown';
 
 const TriggerFilters = ({
@@ -11,6 +12,51 @@ const TriggerFilters = ({
     folders, loadingFolders, selectedFolderId, onSelectFolder, createFolder, updateFolder, deleteFolder,
     sortBy, setSortBy
 }) => {
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [moreOpen, setMoreOpen] = useState(false);
+    const [filtersCoords, setFiltersCoords] = useState({ bottom: 0, left: 0 });
+    const [moreCoords, setMoreCoords] = useState({ bottom: 0, right: 0 });
+    const filtersBtnRef = useRef(null);
+    const moreBtnRef = useRef(null);
+
+    useEffect(() => {
+        if (!filtersOpen && !moreOpen) return undefined;
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                setFiltersOpen(false);
+                setMoreOpen(false);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [filtersOpen, moreOpen]);
+
+    const hasExtraFilterOptions = Boolean(setShowOnlyPinned || setShowOnlyAbTest || setShowOnlyTemplateAborted);
+    const activeExtraFiltersCount =
+        (showOnlyPinned ? 1 : 0) +
+        (showOnlyAbTest ? 1 : 0) +
+        (showOnlyTemplateAborted ? 1 : 0);
+
+    const hasNavOptions = Boolean(onNavigateToBulk || onNavigateToFunnels || onNavigateToChat);
+
+    const toggleFiltersMenu = () => {
+        if (!filtersOpen && filtersBtnRef.current) {
+            const rect = filtersBtnRef.current.getBoundingClientRect();
+            setFiltersCoords({ bottom: rect.bottom, left: rect.left });
+        }
+        setMoreOpen(false);
+        setFiltersOpen((prev) => !prev);
+    };
+
+    const toggleMoreMenu = () => {
+        if (!moreOpen && moreBtnRef.current) {
+            const rect = moreBtnRef.current.getBoundingClientRect();
+            setMoreCoords({ bottom: rect.bottom, right: rect.right });
+        }
+        setFiltersOpen(false);
+        setMoreOpen((prev) => !prev);
+    };
+
     return (
         <div className="p-6 border-b border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 flex flex-col gap-4">
             <div className="flex gap-2 items-center">
@@ -38,8 +84,18 @@ const TriggerFilters = ({
             </div>
 
             <div className="flex flex-wrap gap-3 items-center">
-                <input type="text" placeholder="Buscar por funil..." value={filterName} onChange={(e) => { setFilterName(e.target.value); setPage(1); }} className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm w-48 focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
-                <select value={dateRange} onChange={(e) => { setDateRange(e.target.value); setPage(1); }} className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                <input
+                    type="text"
+                    placeholder="Buscar por funil..."
+                    value={filterName}
+                    onChange={(e) => { setFilterName(e.target.value); setPage(1); }}
+                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm w-48 focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                />
+                <select
+                    value={dateRange}
+                    onChange={(e) => { setDateRange(e.target.value); setPage(1); }}
+                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                >
                     <option value="all">Todo o período</option>
                     <option value="today">Hoje</option>
                     <option value="7days">Últimos 7 dias</option>
@@ -47,7 +103,11 @@ const TriggerFilters = ({
                     <option value="month">Este mês</option>
                     <option value="custom">Personalizado</option>
                 </select>
-                <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }} className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                <select
+                    value={filterStatus}
+                    onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }}
+                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                >
                     <option value="all">Todos os status</option>
                     <option value="pending">Agendado</option>
                     <option value="processing">Enviando</option>
@@ -56,60 +116,134 @@ const TriggerFilters = ({
                     <option value="aborted">Abortado</option>
                     <option value="cancelled">Cancelado</option>
                 </select>
-                <select value={sortBy || 'recent'} onChange={(e) => { setSortBy(e.target.value); setPage(1); }} className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-semibold">
+                <select
+                    value={sortBy || 'recent'}
+                    onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
+                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-semibold"
+                >
                     <option value="recent">🕒 Mais Recentes</option>
                     <option value="largest">🚀 Maiores Disparos</option>
                 </select>
 
-                {setShowOnlyPinned && (
-                    <button
-                        onClick={() => setShowOnlyPinned(v => !v)}
-                        title={showOnlyPinned ? "Mostrar todos" : "Mostrar apenas fixados"}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-all ${
-                            showOnlyPinned
-                                ? 'bg-amber-400 border-amber-400 text-white shadow-sm'
-                                : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-amber-400 hover:text-amber-500'
-                        }`}
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 24 24" fill={showOnlyPinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                        </svg>
-                        Fixados
-                    </button>
-                )}
+                {/* Dropdown de Filtros Extras (Fixados, Teste A/B, Template Abortado) */}
+                {hasExtraFilterOptions && (
+                    <>
+                        <button
+                            ref={filtersBtnRef}
+                            type="button"
+                            data-testid="history-extra-filters-btn"
+                            onClick={toggleFiltersMenu}
+                            aria-haspopup="menu"
+                            aria-expanded={filtersOpen}
+                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border transition-all cursor-pointer ${
+                                activeExtraFiltersCount > 0 || filtersOpen
+                                    ? 'bg-indigo-600/20 border-indigo-500/60 text-indigo-300 shadow-sm'
+                                    : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-indigo-400 hover:text-indigo-400'
+                            }`}
+                        >
+                            <span>🎛️</span>
+                            <span>Filtros{activeExtraFiltersCount > 0 ? ` (${activeExtraFiltersCount})` : ''}</span>
+                            <svg xmlns="http://www.w3.org/2000/svg" className={`h-3.5 w-3.5 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
 
-                {setShowOnlyAbTest && (
-                    <button
-                        type="button"
-                        data-testid="filter-ab-test-only-btn"
-                        onClick={() => setShowOnlyAbTest(v => !v)}
-                        title={showOnlyAbTest ? "Mostrar todos os disparos" : "Mostrar apenas disparos de Teste A/B"}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-all ${
-                            showOnlyAbTest
-                                ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm'
-                                : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-indigo-400 hover:text-indigo-400'
-                        }`}
-                    >
-                        <span>🧪</span>
-                        Teste A/B
-                    </button>
-                )}
+                        {filtersOpen && createPortal(
+                            <>
+                                <div className="fixed inset-0 z-[99999]" onClick={() => setFiltersOpen(false)} />
+                                <div
+                                    role="menu"
+                                    data-testid="history-extra-filters-menu"
+                                    className="fixed bg-white dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 rounded-xl shadow-2xl z-[100000] p-1.5 space-y-1"
+                                    style={{
+                                        left: Math.min(filtersCoords.left, window.innerWidth - 240),
+                                        top: filtersCoords.bottom + 6,
+                                        minWidth: 225,
+                                    }}
+                                >
+                                    {setShowOnlyPinned && (
+                                        <button
+                                            type="button"
+                                            role="menuitemcheckbox"
+                                            aria-checked={Boolean(showOnlyPinned)}
+                                            data-testid="filter-pinned-only-btn"
+                                            onClick={() => setShowOnlyPinned(v => !v)}
+                                            className={`w-full px-3 py-2 text-xs font-semibold rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                                                showOnlyPinned
+                                                    ? 'bg-amber-500/15 text-amber-300'
+                                                    : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5'
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <span>🔖</span>
+                                                Apenas Fixados
+                                            </span>
+                                            {showOnlyPinned && <span className="text-amber-400 font-black">✓</span>}
+                                        </button>
+                                    )}
 
-                {setShowOnlyTemplateAborted && (
-                    <button
-                        type="button"
-                        data-testid="filter-template-aborted-only-btn"
-                        onClick={() => setShowOnlyTemplateAborted(v => !v)}
-                        title={showOnlyTemplateAborted ? "Mostrar todos os disparos" : "Mostrar apenas disparos que tiveram template abortado ou bloqueado"}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-all ${
-                            showOnlyTemplateAborted
-                                ? 'bg-red-600 border-red-500 text-white shadow-sm'
-                                : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-red-400 hover:text-red-400'
-                        }`}
-                    >
-                        <span>🛑</span>
-                        Template Abortado
-                    </button>
+                                    {setShowOnlyAbTest && (
+                                        <button
+                                            type="button"
+                                            role="menuitemcheckbox"
+                                            aria-checked={Boolean(showOnlyAbTest)}
+                                            data-testid="filter-ab-test-only-btn"
+                                            onClick={() => setShowOnlyAbTest(v => !v)}
+                                            className={`w-full px-3 py-2 text-xs font-semibold rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                                                showOnlyAbTest
+                                                    ? 'bg-indigo-500/20 text-indigo-300'
+                                                    : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5'
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <span>🧪</span>
+                                                Teste A/B
+                                            </span>
+                                            {showOnlyAbTest && <span className="text-indigo-400 font-black">✓</span>}
+                                        </button>
+                                    )}
+
+                                    {setShowOnlyTemplateAborted && (
+                                        <button
+                                            type="button"
+                                            role="menuitemcheckbox"
+                                            aria-checked={Boolean(showOnlyTemplateAborted)}
+                                            data-testid="filter-template-aborted-only-btn"
+                                            onClick={() => setShowOnlyTemplateAborted(v => !v)}
+                                            className={`w-full px-3 py-2 text-xs font-semibold rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                                                showOnlyTemplateAborted
+                                                    ? 'bg-red-500/20 text-red-300'
+                                                    : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5'
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-2">
+                                                <span>🛑</span>
+                                                Template Abortado
+                                            </span>
+                                            {showOnlyTemplateAborted && <span className="text-red-400 font-black">✓</span>}
+                                        </button>
+                                    )}
+
+                                    {activeExtraFiltersCount > 0 && (
+                                        <div className="border-t border-gray-100 dark:border-white/10 pt-1 mt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowOnlyPinned?.(false);
+                                                    setShowOnlyAbTest?.(false);
+                                                    setShowOnlyTemplateAborted?.(false);
+                                                }}
+                                                className="w-full px-3 py-1.5 text-[11px] font-bold text-slate-400 hover:text-white rounded-lg hover:bg-white/5 text-center transition-colors cursor-pointer"
+                                            >
+                                                Limpar filtros
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            </>,
+                            document.body
+                        )}
+                    </>
                 )}
 
                 {folders && onSelectFolder && (
@@ -124,49 +258,79 @@ const TriggerFilters = ({
                     />
                 )}
 
-                {onNavigateToBulk && (
-                    <button
-                        onClick={onNavigateToBulk}
-                        className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all duration-200"
-                        style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', border: '2px solid transparent' }}
-                        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.03)'; e.currentTarget.style.borderColor = '#a78bfa'; }}
-                        onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.borderColor = 'transparent'; }}
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                        </svg>
-                        Disparo em Massa
-                    </button>
-                )}
+                {/* Dropdown Mais Opções (Disparo em Massa, Funis, Chat) */}
+                {hasNavOptions && (
+                    <>
+                        <button
+                            ref={moreBtnRef}
+                            type="button"
+                            data-testid="history-more-options-btn"
+                            onClick={toggleMoreMenu}
+                            aria-haspopup="menu"
+                            aria-expanded={moreOpen}
+                            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-all cursor-pointer ${
+                                moreOpen
+                                    ? 'bg-blue-600/20 border-blue-500/50 text-blue-300'
+                                    : 'bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-400'
+                            }`}
+                        >
+                            <span>⋯</span>
+                            <span>Mais opções</span>
+                        </button>
 
-                {onNavigateToFunnels && (
-                    <button
-                        onClick={onNavigateToFunnels}
-                        className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all duration-200"
-                        style={{ background: 'linear-gradient(135deg, #3b82f6, #2563eb)', border: '2px solid transparent' }}
-                        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.03)'; e.currentTarget.style.borderColor = '#60a5fa'; }}
-                        onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.borderColor = 'transparent'; }}
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4L3 8l9 4 9-4-9-4zM3 12l9 4 9-4M3 16l9 4 9-4" />
-                        </svg>
-                        Funis
-                    </button>
-                )}
+                        {moreOpen && createPortal(
+                            <>
+                                <div className="fixed inset-0 z-[99999]" onClick={() => setMoreOpen(false)} />
+                                <div
+                                    role="menu"
+                                    data-testid="history-more-options-menu"
+                                    className="fixed bg-white dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 rounded-xl shadow-2xl z-[100000] p-1.5 space-y-1"
+                                    style={{
+                                        right: Math.max(8, window.innerWidth - moreCoords.right),
+                                        top: moreCoords.bottom + 6,
+                                        minWidth: 205,
+                                    }}
+                                >
+                                    {onNavigateToBulk && (
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => { setMoreOpen(false); onNavigateToBulk(); }}
+                                            className="w-full px-3 py-2 text-xs font-semibold rounded-lg flex items-center gap-2.5 text-left text-gray-700 dark:text-gray-200 hover:bg-indigo-500/15 hover:text-indigo-300 transition-colors cursor-pointer"
+                                        >
+                                            <span>🚀</span>
+                                            Disparo em Massa
+                                        </button>
+                                    )}
 
-                {onNavigateToChat && (
-                    <button
-                        onClick={onNavigateToChat}
-                        className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white transition-all duration-200"
-                        style={{ background: 'linear-gradient(135deg, #06b6d4, #0891b2)', border: '2px solid transparent' }}
-                        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.03)'; e.currentTarget.style.borderColor = '#22d3ee'; }}
-                        onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.borderColor = 'transparent'; }}
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                        </svg>
-                        Chat
-                    </button>
+                                    {onNavigateToFunnels && (
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => { setMoreOpen(false); onNavigateToFunnels(); }}
+                                            className="w-full px-3 py-2 text-xs font-semibold rounded-lg flex items-center gap-2.5 text-left text-gray-700 dark:text-gray-200 hover:bg-blue-500/15 hover:text-blue-300 transition-colors cursor-pointer"
+                                        >
+                                            <span>📚</span>
+                                            Funis
+                                        </button>
+                                    )}
+
+                                    {onNavigateToChat && (
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => { setMoreOpen(false); onNavigateToChat(); }}
+                                            className="w-full px-3 py-2 text-xs font-semibold rounded-lg flex items-center gap-2.5 text-left text-gray-700 dark:text-gray-200 hover:bg-cyan-500/15 hover:text-cyan-300 transition-colors cursor-pointer"
+                                        >
+                                            <span>💬</span>
+                                            Chat
+                                        </button>
+                                    )}
+                                </div>
+                            </>,
+                            document.body
+                        )}
+                    </>
                 )}
 
                 {dateRange === 'custom' && (

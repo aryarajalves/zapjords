@@ -15,14 +15,23 @@ const ContactStatusCell = ({ contact, isExcluded = false, onUnblock }) => {
             </span>
         );
     } else if (c.is_blocked) {
+        const isTemporary = Boolean(c.is_resting);
         statusIcon = (
             <button
                 type="button"
                 data-no-drag="true"
-                onClick={() => onUnblock && onUnblock(c.phone)}
-                className={`${ICON_BASE} text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/25 hover:scale-110 active:scale-95 transition-all cursor-pointer`}
-                title="Bloqueado: clique para desbloquear"
-                aria-label="Desbloquear contato"
+                onClick={() => onUnblock && onUnblock(c.phone, isTemporary)}
+                className={`${ICON_BASE} ${
+                    isTemporary
+                        ? 'text-amber-400 bg-amber-500/15 border-amber-500/40 hover:bg-amber-500/25'
+                        : 'text-red-400 bg-red-500/10 border-red-500/30 hover:bg-red-500/25'
+                } hover:scale-110 active:scale-95 transition-all cursor-pointer`}
+                title={
+                    isTemporary
+                        ? 'Bloqueio temporário (Descanso): clique para desbloquear'
+                        : 'Bloqueio permanente: clique para desbloquear'
+                }
+                aria-label={isTemporary ? 'Desbloquear bloqueio temporário' : 'Desbloquear contato'}
             >
                 <FiLock size={13} />
             </button>

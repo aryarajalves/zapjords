@@ -513,3 +513,16 @@ Sem coluna nova. Em `webhook_event_mappings`, as etiquetas de `internal_tags` (t
 ```bash
 docker exec zapvoice_app python /app/scripts/migrate_unify_webhook_mapping_labels.py
 ```
+
+---
+
+## 🆕 Coluna `recurring_triggers.followups` (2026-12-17)
+
+**Script:** `backend/scripts/database/add_recurring_followups_column.py`
+
+Nova coluna `followups` (JSONB no PostgreSQL, JSON no SQLite, nula) em `recurring_triggers`. Guarda as etapas de follow-up configuradas no Bulk Sender quando o disparo é recorrente; a cada execução da recorrência as etapas são recriadas como `scheduled_triggers` filhos (`is_followup = true`, `parent_id` = execução). Etapas de data fixa que já passaram são ignoradas.
+
+**Como aplicar em produção:** automático no startup (`auto_migrate`). Manual, se quiser:
+```bash
+docker exec zapvoice_app python /app/scripts/database/add_recurring_followups_column.py
+```

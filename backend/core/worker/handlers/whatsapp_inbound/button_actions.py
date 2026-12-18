@@ -238,18 +238,6 @@ async def handle_button_actions(
                 ))
                 db.commit()
                 logger.info(f"🚫 [BLOCK_VIA_BUTTON] Contato {from_phone} bloqueado via botão. Client {target_cid}")
-
-                if resolved_convo_id:
-                    try:
-                        from services.block_note import send_block_note_async
-                        await send_block_note_async(
-                            client_id=target_cid,
-                            conversation_id=resolved_convo_id,
-                            phone=from_phone,
-                            reason="Botão de Bloqueio (Template - Atendimento)"
-                        )
-                    except Exception as e_note:
-                        logger.warning(f"⚠️ [BLOCK_NOTE] Falha ao enviar nota privada: {e_note}")
         except Exception as e_block_direct:
             logger.error(f"❌ [BLOCK_VIA_BUTTON] Erro ao bloquear {from_phone}: {e_block_direct}")
 
@@ -270,7 +258,15 @@ async def handle_button_actions(
 
         try:
             from services.followup_service import cancel_contact_from_pending_followups
-            cancel_contact_from_pending_followups(db, target_cid, from_phone, reason="clicou_botao")
+            # Só a sequência do disparo clicado: raiz = pai do follow-up, ou o próprio disparo principal
+            clicked_root_id = None
+            if trigger_ref:
+                clicked_root_id = trigger_ref.parent_id or trigger_ref.id
+            elif message_record.trigger_id:
+                clicked_root_id = message_record.trigger_id
+            cancel_contact_from_pending_followups(
+                db, target_cid, from_phone, reason="clicou_botao", root_trigger_id=clicked_root_id
+            )
         except Exception as e_fu_btn:
             logger.warning(f"⚠️ [FOLLOWUP-CANCEL-BTN] Erro ao cancelar follow-up pendente: {e_fu_btn}")
 
@@ -316,18 +312,6 @@ async def handle_button_actions(
                         ))
                         db_btn.commit()
                         logger.info(f"🚫 [BUTTON_BLOCK] Contato {from_phone} bloqueado via botão de disparo.")
-
-                        if resolved_convo_id:
-                            try:
-                                from services.block_note import send_block_note_async
-                                await send_block_note_async(
-                                    client_id=target_cid,
-                                    conversation_id=resolved_convo_id,
-                                    phone=from_phone,
-                                    reason="Botão de Bloqueio (Disparo em Massa)"
-                                )
-                            except Exception as e_note:
-                                logger.warning(f"⚠️ [BLOCK_NOTE] Falha ao enviar nota de bloqueio: {e_note}")
 
                     if block_trig_id:
                         msg_rec = db_btn.query(models.MessageStatus).filter(

@@ -190,7 +190,7 @@ def test_cancel_contact_from_pending_followups(db_session, test_setup):
     db_session.add_all([fu1, fu2, fu_finished])
     db_session.commit()
 
-    count = cancel_contact_from_pending_followups(db_session, client_id=1, phone="5511999990001")
+    count = cancel_contact_from_pending_followups(db_session, client_id=1, phone="5511999990001", all_sequences=True)
 
     assert count == 2
     assert "5511999990001" in fu1.exclusion_list

@@ -48,10 +48,25 @@ async def simulate_lifecycle(message_id: str, trigger_id: int, client_id: int):
 
             with SessionLocal() as db:
                 msg = db.query(models.MessageStatus).filter_by(message_id=message_id).first()
-                if not msg:
+                if not msg or msg.status == 'cancelled':
                     return
 
                 trigger = db.query(models.ScheduledTrigger).get(trigger_id)
+
+                # Simulação de "Fila (Meta)" / celular desligado: mantém status='sent' (não entregue)
+                sim_queue_pct = 0.0
+                if trigger and isinstance(trigger.processed_data, dict):
+                    try:
+                        sim_queue_pct = max(0.0, min(100.0, float(trigger.processed_data.get("simulated_meta_queue_percent") or 0)))
+                    except (TypeError, ValueError):
+                        sim_queue_pct = 0.0
+                if sim_queue_pct > 0 and random.random() < (sim_queue_pct / 100.0):
+                    msg.status = 'sent'
+                    msg.delivered_counted = False
+                    msg.read_counted = False
+                    msg.updated_at = datetime.now(timezone.utc)
+                    db.commit()
+                    return
 
                 if is_delivered:
                     msg.status = final_status
@@ -228,10 +243,20 @@ async def notify_progress(trigger_id: int, force: bool = False):
             if not t_prog:
                 return
 
+            cancelled_count = db.query(models.MessageStatus).filter(
+                models.MessageStatus.trigger_id == trigger_id,
+                models.MessageStatus.status == "cancelled",
+            ).count()
+
             if t_prog.status in ['failed', 'cancelled', 'aborted']:
                 queue_count = 0
             else:
-                queue_count = max(0, (t_prog.total_sent or 0) - (t_prog.total_delivered or 0))
+                queue_count = db.query(models.MessageStatus).filter(
+                    models.MessageStatus.trigger_id == trigger_id,
+                    models.MessageStatus.status == "sent",
+                    models.MessageStatus.delivered_counted == False,
+                    models.MessageStatus.read_counted == False,
+                ).count()
 
             retrying_count = db.query(models.MessageStatus).filter(
                 models.MessageStatus.trigger_id == trigger_id,
@@ -263,6 +288,7 @@ async def notify_progress(trigger_id: int, force: bool = False):
                 "total_contacts": t_prog.total_contacts or 0,
                 "queue_count": queue_count,
                 "retrying_count": retrying_count,
+                "cancelled_count": cancelled_count,
             })
     except Exception as e_notif:
         logger.warning(f"⚠️ [NOTIFY] Falha ao publicar progresso no WebSocket: {e_notif}")

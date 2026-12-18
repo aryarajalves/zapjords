@@ -7,7 +7,6 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import text, func, or_
 from database import SessionLocal
 from chatwoot_client import ChatwootClient
-from services.discovery import discover_or_create_chatwoot_conversation
 from rabbitmq_client import rabbitmq
 from config_loader import get_setting
 from core.engine.business_hours import is_within_business_hours, get_next_business_hour_start

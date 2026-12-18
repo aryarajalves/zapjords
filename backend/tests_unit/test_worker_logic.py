@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import MagicMock, patch, AsyncMock
-from worker import handle_bulk_send, handle_funnel_execution, handle_chatwoot_private_message
+from worker import handle_bulk_send, handle_funnel_execution
 import asyncio
 import models
 
@@ -75,30 +75,6 @@ async def test_handle_bulk_send_template(db_session, mock_rabbitmq):
             direct_message=None,
             direct_message_params=None
         )
-
-@pytest.mark.asyncio
-async def test_handle_chatwoot_private_message_success(db_session):
-    """Testa que handle_chatwoot_private_message envia uma nota privada corretamente."""
-    data = {
-        "client_id": 1,
-        "phone": "5585999999999",
-        "message": "Test private note",
-        "trigger_id": 123,
-        "delay": 0  # Evita asyncio.sleep(5) no handler
-    }
-
-    with patch("core.worker.handlers.chatwoot.ChatwootClient") as MockClient:
-        mock_client_inst = MockClient.return_value
-        mock_client_inst.get_default_whatsapp_inbox = AsyncMock(return_value=1)
-        mock_client_inst.ensure_conversation = AsyncMock(return_value={"conversation_id": 1000})
-        mock_client_inst.is_within_24h_window = AsyncMock(return_value=True)
-        mock_client_inst.create_private_note = AsyncMock(return_value={"id": 1})
-
-        await handle_chatwoot_private_message(data)
-
-        mock_client_inst.get_default_whatsapp_inbox.assert_called_once()
-        mock_client_inst.ensure_conversation.assert_called_once()
-        mock_client_inst.create_private_note.assert_called_once_with(1000, "Test private note")
 
 @pytest.mark.asyncio
 async def test_handle_funnel_execution_success(db_session):

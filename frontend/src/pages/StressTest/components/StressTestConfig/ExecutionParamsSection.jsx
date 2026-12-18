@@ -10,6 +10,8 @@ export default function ExecutionParamsSection({
   setConcurrencyLimit,
   phoneRegion = 'mixed',
   setPhoneRegion,
+  simulatedMetaQueuePercent = 0,
+  setSimulatedMetaQueuePercent,
   ALL_ERRORS,
   selectedErrors,
   setSelectedErrors,
@@ -73,6 +75,29 @@ export default function ExecutionParamsSection({
           <option value="international" className="bg-[#0f172a] text-white">✈️ Somente Internacional (EUA, Europa, LatAm)</option>
           <option value="brazil" className="bg-[#0f172a] text-white">🇧🇷 Somente Brasil (+55)</option>
         </select>
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">
+          % na Fila (Meta) — Celular desligado
+        </label>
+        <div className="flex items-center gap-3">
+          <input
+            type="number"
+            min="0"
+            max="100"
+            data-testid="stress-meta-queue-pct-input"
+            value={simulatedMetaQueuePercent}
+            onChange={(e) => {
+              const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+              setSimulatedMetaQueuePercent?.(val);
+            }}
+            className="w-28 bg-gray-900/50 border border-white/10 rounded-xl p-3 text-sm text-white focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30 transition-all outline-none"
+          />
+          <span className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+            % dos contatos que ficarão em <strong>Fila (Meta)</strong> (status <code>sent</code>, sem confirmação de entrega). Padrão: 0%.
+          </span>
+        </div>
       </div>
 
       <div className="bg-amber-500/10 dark:bg-yellow-500/5 border border-amber-500/20 rounded-2xl p-4 mt-2 space-y-2">

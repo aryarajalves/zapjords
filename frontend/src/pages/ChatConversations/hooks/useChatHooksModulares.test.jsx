@@ -118,6 +118,65 @@ describe('useChatConversationOpen sub-hook', () => {
     expect(setSelectedConvo).toHaveBeenCalledWith({ id: 20, contact_name: 'João' });
     expect(toast.success).toHaveBeenCalledWith('Abrindo conversa de João');
   });
+
+  it('não re-seleciona nem dispara segundo toast quando a mesma conversa já está selecionada', async () => {
+    const existing = { id: 30, phone: '5511988887777', contact_name: 'Carlos' };
+    const setSelectedConvo = vi.fn();
+    const setConversations = vi.fn();
+
+    const { result } = renderHook(() => useChatConversationOpen({
+      activeClient: { id: 1 },
+      conversations: [existing],
+      selectedConvo: existing,
+      setConversations,
+      setSelectedConvo
+    }));
+
+    await act(async () => {
+      await result.current.openConversationByPhone('5511988887777', 'Carlos');
+    });
+
+    expect(setSelectedConvo).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('deduplica chamadas concorrentes de openConversationByPhone para o mesmo telefone', async () => {
+    const setSelectedConvo = vi.fn();
+    const setConversations = vi.fn();
+    let resolveFetch;
+
+    fetchWithAuth.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveFetch = resolve;
+    }));
+
+    const { result } = renderHook(() => useChatConversationOpen({
+      activeClient: { id: 1 },
+      conversations: [],
+      selectedConvo: null,
+      setConversations,
+      setSelectedConvo
+    }));
+
+    let p1;
+    let p2;
+    act(() => {
+      p1 = result.current.openConversationByPhone('5511999990000', 'Ana');
+      p2 = result.current.openConversationByPhone('5511999990000', 'Ana');
+    });
+
+    expect(fetchWithAuth).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFetch({
+        ok: true,
+        json: async () => ({ id: 44, phone: '5511999990000', contact_name: 'Ana' })
+      });
+      await Promise.all([p1, p2]);
+    });
+
+    expect(setSelectedConvo).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('useChatEffects sub-hook - pipeline/kanban filters', () => {

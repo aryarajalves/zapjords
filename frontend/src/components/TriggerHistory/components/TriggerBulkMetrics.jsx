@@ -9,14 +9,15 @@ export default function TriggerBulkMetrics({
 }) {
   const total = triggerWithActions.total_contacts || (triggerWithActions.contacts_list?.length) || 0;
   const retryingCount = triggerWithActions.retrying_count || 0;
-  const processedNum = (triggerWithActions.total_sent || 0) + (triggerWithActions.total_failed || 0) + (triggerWithActions.total_skipped || 0) + (triggerWithActions.total_blocked || 0) + retryingCount;
+  const cancelledCount = triggerWithActions.cancelled_count || 0;
+  const processedNum = (triggerWithActions.total_sent || 0) + (triggerWithActions.total_failed || 0) + (triggerWithActions.total_skipped || 0) + (triggerWithActions.total_blocked || 0) + retryingCount + cancelledCount;
   const processedArr = triggerWithActions.processed_contacts?.length || 0;
   const processed = Math.max(processedArr, processedNum);
   const remaining = Math.max(0, total - processed);
 
   const queueCount = triggerWithActions.queue_count !== undefined && triggerWithActions.queue_count !== null
     ? triggerWithActions.queue_count
-    : Math.max(0, (triggerWithActions.total_sent || 0) - (triggerWithActions.total_delivered || 0));
+    : Math.max(0, (triggerWithActions.total_sent || 0) - (triggerWithActions.total_delivered || 0) - cancelledCount);
 
   return (
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-2 pb-0.5">
@@ -112,6 +113,17 @@ export default function TriggerBulkMetrics({
         <span className="text-sm">❌</span>
         <span className="text-xs font-black text-red-500">{triggerWithActions.total_failed || 0}</span>
       </button>
+
+      {cancelledCount > 0 && (
+        <span
+          className="flex items-center gap-1 shrink-0"
+          title="Contatos cancelados manualmente da Fila (Meta)"
+          data-testid="metric-cancelled-count"
+        >
+          <span className="text-sm">🛑</span>
+          <span className="text-xs font-black text-rose-400">{cancelledCount}</span>
+        </span>
+      )}
 
       <button
         onClick={() => handleViewContacts(triggerWithActions, 'remaining')}

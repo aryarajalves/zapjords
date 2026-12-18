@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import ContactLabelsSection from './ContactLabelsSection';
 
 describe('ContactLabelsSection Component', () => {
@@ -130,5 +130,61 @@ describe('ContactLabelsSection Component', () => {
 
         fireEvent.click(screen.getByText('Formulario'));
         expect(mockSetSelected).toHaveBeenCalledWith(['Formulario']);
+    });
+
+    it('filtra o dropdown pelas pastas de etiquetas', async () => {
+        const folders = [
+            { id: 1, name: 'Compras', label_names: ['Compra Aprovada', 'comprou_astrowake'] },
+            { id: 2, name: 'Alunos', label_names: ['aluno_antigo'] },
+        ];
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => folders });
+        vi.stubGlobal('fetch', fetchMock);
+        const mockSetSelected = vi.fn();
+        render(
+            <ContactLabelsSection
+                chatwootLabels={['Compra Aprovada', 'comprou_astrowake', 'aluno_antigo', 'comunidade']}
+                selectedContactLabels={[]}
+                setSelectedContactLabels={mockSetSelected}
+            />
+        );
+
+        fireEvent.focus(screen.getByPlaceholderText(/Selecione ou digite uma etiqueta para o contato/i));
+
+        // Em "Todas", as etiquetas aparecem agrupadas por pasta
+        const comprasChip = await screen.findByTestId('contact-label-folder-1');
+        expect(fetchMock.mock.calls[0][0]).toContain('/chat/label-folders');
+        expect(screen.getByTestId('contact-label-section-1')).toHaveTextContent('Compra Aprovada');
+        expect(screen.getByTestId('contact-label-section-none')).toHaveTextContent('comunidade');
+
+        // Escolhendo a pasta "Compras", só as etiquetas dela ficam visíveis
+        fireEvent.click(comprasChip);
+        expect(screen.getByText('Compra Aprovada')).toBeInTheDocument();
+        expect(screen.getByText('comprou_astrowake')).toBeInTheDocument();
+        expect(screen.queryByText('aluno_antigo')).not.toBeInTheDocument();
+        expect(screen.queryByText('comunidade')).not.toBeInTheDocument();
+
+        // "Sem pasta" mostra só as que não estão em nenhuma pasta
+        fireEvent.click(screen.getByTestId('contact-label-folder-none'));
+        expect(screen.getByText('comunidade')).toBeInTheDocument();
+        expect(screen.queryByText('Compra Aprovada')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('comunidade'));
+        expect(mockSetSelected).toHaveBeenCalledWith(['comunidade']);
+        vi.unstubAllGlobals();
+    });
+
+    it('sem pastas cadastradas, mantém a lista simples sem chips de pasta', () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => [] }));
+        render(
+            <ContactLabelsSection
+                chatwootLabels={['VIP', 'Lead Quente']}
+                selectedContactLabels={[]}
+                setSelectedContactLabels={vi.fn()}
+            />
+        );
+        fireEvent.focus(screen.getByPlaceholderText(/Selecione ou digite uma etiqueta para o contato/i));
+        expect(screen.queryByTestId('contact-label-folder-all')).not.toBeInTheDocument();
+        expect(within(screen.getByTestId('contact-label-section-none')).getByText('VIP')).toBeInTheDocument();
+        vi.unstubAllGlobals();
     });
 });

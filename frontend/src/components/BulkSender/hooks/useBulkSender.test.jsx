@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { useBulkSender } from './useBulkSender';
 
@@ -291,3 +291,95 @@ describe('useBulkSender Hook - reset ao trocar de cliente ativo', () => {
 });
 
 
+
+describe('useBulkSender Hook - handleCopyFinalList', () => {
+    beforeEach(async () => {
+        vi.clearAllMocks();
+    });
+
+    it('mostra toast de erro quando a lista de contatos está vazia', async () => {
+        const { toast } = await import('react-hot-toast');
+        const writeText = vi.fn();
+        Object.assign(navigator, { clipboard: { writeText } });
+        const { result } = renderHook(() => useBulkSender(vi.fn(), vi.fn()));
+
+        await act(async () => { await result.current.handleCopyFinalList(); });
+
+        expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/vazia/i));
+        expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it('copia os telefones e mostra toast de sucesso quando há contatos', async () => {
+        const { toast } = await import('react-hot-toast');
+        const writeText = vi.fn().mockResolvedValue();
+        Object.assign(navigator, { clipboard: { writeText } });
+        const { result } = renderHook(() => useBulkSender(vi.fn(), vi.fn()));
+
+        act(() => { result.current.handleRecipientSelect([{ phone: '5511999999999' }, { phone: '5511888888888' }], {}); });
+        await act(async () => { await result.current.handleCopyFinalList(); });
+
+        expect(writeText).toHaveBeenCalledWith('5511999999999\n5511888888888');
+        expect(toast.success).toHaveBeenCalled();
+    });
+
+    it('envia is_active: false ao criar disparo recorrente pausado sem disparar', async () => {
+        const { fetchWithAuth } = await import('../../../AuthContext');
+        const { toast } = await import('react-hot-toast');
+        const { executeBulkSend } = await import('./bulkSender/bulkSendExecutor');
+
+        fetchWithAuth.mockResolvedValue({ ok: true, json: async () => ({ id: 99, is_active: false }) });
+
+        const onViewChange = vi.fn();
+        await executeBulkSend({
+            activeClient: { id: 1 },
+            finalContacts: [{ phone: '5511999999999', vars: {} }],
+            isValidated: true,
+            templates: [{ name: 'tpl_rec', language: 'pt_BR', category: 'UTILITY', components: [{ type: 'BODY', text: 'Oi!' }] }],
+            selectedTemplate: 'tpl_rec',
+            templateParams: {},
+            abTestEnabled: false,
+            abVariants: [],
+            abortOnUtilityToMarketing: false,
+            selectionMetadata: {},
+            exclusionList: [],
+            configuredExclusionTags: [],
+            selectedExclusionTag: null,
+            exclusionTagMode: 'OR',
+            delayUnit: 'seconds',
+            delaySeconds: 10,
+            concurrency: 1,
+            scheduledTime: '',
+            maxDispatchTime: '',
+            selectedChatwootLabels: [],
+            selectedContactLabels: [],
+            inviteConfig: null,
+            sendPrivateMessage: false,
+            privateMessageText: '',
+            privateMessageDelayUnit: 'seconds',
+            privateMessageDelay: 5,
+            privateMessageConcurrency: 1,
+            buttonActions: {},
+            isFollowupEnabled: false,
+            followups: [],
+            stopTags: [],
+            followupBusinessHours: null,
+            isDynamicLabel: false,
+            isRecurring: true,
+            recurringIsActive: false,
+            recurrenceFrequency: 'weekly',
+            recurrenceDaysOfWeek: [{ day: 1, time: '09:00' }],
+            recurrenceDayOfMonth: '',
+            recurrenceTime: '09:00',
+            setIsSending: vi.fn(),
+            onSuccess: vi.fn(),
+            onViewChange
+        });
+
+        const recurringCall = fetchWithAuth.mock.calls.find(([url]) => String(url).includes('/schedules/recurring'));
+        expect(recurringCall).toBeTruthy();
+        const sentBody = JSON.parse(recurringCall[1].body);
+        expect(sentBody.is_active).toBe(false);
+        expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/pausado/i));
+        expect(onViewChange).toHaveBeenCalledWith('recurring_schedules');
+    });
+});

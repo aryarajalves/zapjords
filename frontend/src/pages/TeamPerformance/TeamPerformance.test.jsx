@@ -8,7 +8,6 @@ vi.mock('../../utils/tokenUtils', () => ({
   handleSessionExpired: vi.fn(),
 }));
 
-// Mocks
 const mockFetchWithAuth = vi.fn();
 vi.mock('../../AuthContext', () => ({
   fetchWithAuth: (...args) => mockFetchWithAuth(...args),
@@ -23,7 +22,6 @@ vi.mock('../../config', () => ({
   WS_URL: 'ws://localhost:8000',
 }));
 
-// Mock WebSocket
 let mockWsInstance;
 global.WebSocket = vi.fn(function () {
   mockWsInstance = {
@@ -39,6 +37,7 @@ global.WebSocket = vi.fn(function () {
 
 describe('TeamPerformance Component', () => {
   const mockSellers = [
+    { id: 1, full_name: 'Admin Principal', email: 'admin@empresa.com', role: 'super_admin' },
     { id: 10, full_name: 'Carlos Vendedor', email: 'carlos@empresa.com', role: 'vendedor' },
     { id: 11, full_name: 'Mariana Atendente', email: 'mariana@empresa.com', role: 'vendedor' },
   ];
@@ -46,30 +45,48 @@ describe('TeamPerformance Component', () => {
   const mockSummary = {
     period: 'today',
     metrics: {
-      today: { unique_contacts: 8, total_messages: 24 },
-      this_week: { unique_contacts: 35, total_messages: 110 },
-      this_month: { unique_contacts: 140, total_messages: 450 },
-      selected_period: { unique_contacts: 8, total_messages: 24 },
+      selected_period: {
+        unique_contacts: 8,
+        total_messages: 24,
+        avg_response_seconds: 95,
+        first_response_seconds: 18,
+        max_response_seconds: 600,
+        response_samples: 12,
+      },
+    },
+    response_comparison: {
+      ai: { avg_response_seconds: 12 },
+      human: { avg_response_seconds: 180 },
     },
     sellers_breakdown: [
       {
+        actor_key: 'user:10',
+        actor_type: 'human',
+        is_ai: false,
         seller_id: 10,
         name: 'Carlos Vendedor',
         email: 'carlos@empresa.com',
         role: 'vendedor',
         unique_contacts: 5,
         total_messages: 15,
-        avg_messages_per_contact: 3.0,
+        avg_response_seconds: 180,
+        first_response_seconds: 60,
+        max_response_seconds: 600,
         last_message_at: '2026-11-02T10:00:00Z',
       },
       {
-        seller_id: 11,
-        name: 'Mariana Atendente',
-        email: 'mariana@empresa.com',
-        role: 'vendedor',
+        actor_key: 'ai',
+        actor_type: 'ai',
+        is_ai: true,
+        seller_id: null,
+        name: 'Agente IA',
+        email: 'Etiqueta: agente_ia',
+        role: 'ia',
         unique_contacts: 3,
         total_messages: 9,
-        avg_messages_per_contact: 3.0,
+        avg_response_seconds: 12,
+        first_response_seconds: 8,
+        max_response_seconds: 20,
         last_message_at: '2026-11-02T09:45:00Z',
       },
     ],
@@ -86,16 +103,24 @@ describe('TeamPerformance Component', () => {
         phone: '5511998877665',
         seller_id: 10,
         seller_name: 'Carlos Vendedor',
+        is_ai: false,
         messages_count: 4,
+        avg_response_seconds: 180,
+        first_response_seconds: 60,
+        max_response_seconds: 600,
         last_message_at: '2026-11-02T10:00:00Z',
       },
       {
         conversation_id: 102,
         contact_name: 'Cliente Maria Souza',
         phone: '5511991122334',
-        seller_id: 11,
-        seller_name: 'Mariana Atendente',
+        seller_id: null,
+        seller_name: 'Agente IA',
+        is_ai: true,
         messages_count: 2,
+        avg_response_seconds: 12,
+        first_response_seconds: 8,
+        max_response_seconds: 20,
         last_message_at: '2026-11-02T09:45:00Z',
       },
     ],
@@ -108,6 +133,12 @@ describe('TeamPerformance Component', () => {
         return Promise.resolve({
           ok: true,
           json: async () => ({ sellers: mockSellers }),
+        });
+      }
+      if (url.includes('/team-performance/ai-config')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ ai_label: 'agente_ia', available_labels: ['agente_ia', 'suporte', 'lead_bussola'] }),
         });
       }
       if (url.includes('/team-performance/summary')) {
@@ -126,17 +157,57 @@ describe('TeamPerformance Component', () => {
     });
   });
 
-  it('deve renderizar a tela de Desempenho da Equipe e carregar os cartões de métricas', async () => {
+  it('deve renderizar os 4 cartões principais do período ativo', async () => {
     render(<TeamPerformance onNavigateToChat={vi.fn()} />);
 
     expect(screen.getByText('Desempenho da Equipe')).toBeInTheDocument();
-    expect(screen.getByText('Acesso Admin')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('8 contatos')).toBeInTheDocument();
+      expect(screen.getByText('1m 35s')).toBeInTheDocument();
+      expect(screen.getByText('18s')).toBeInTheDocument();
+      expect(screen.getAllByText('10m').length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('deve filtrar etiquetas digitando no dropdown de Etiqueta IA', async () => {
+    render(<TeamPerformance onNavigateToChat={vi.fn()} />);
 
     await waitFor(() => {
-      const contactsCards = screen.getAllByText('8 contatos');
-      expect(contactsCards.length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText('35 contatos')).toBeInTheDocument();
-      expect(screen.getByText('140 contatos')).toBeInTheDocument();
+      expect(screen.getByTestId('ai-label-select')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('ai-label-select'));
+    const searchInput = screen.getByTestId('ai-label-select-search');
+    fireEvent.change(searchInput, { target: { value: 'bussola' } });
+
+    expect(screen.getByText('lead_bussola')).toBeInTheDocument();
+    expect(screen.queryByText('suporte')).toBeNull();
+  });
+
+  it('deve exibir estado vazio unificado quando não houver atividade no período', async () => {
+    mockFetchWithAuth.mockImplementation((url) => {
+      if (url.includes('/team-performance/sellers')) {
+        return Promise.resolve({ ok: true, json: async () => ({ sellers: mockSellers }) });
+      }
+      if (url.includes('/team-performance/ai-config')) {
+        return Promise.resolve({ ok: true, json: async () => ({ ai_label: null, available_labels: [] }) });
+      }
+      if (url.includes('/team-performance/summary')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ period: 'today', metrics: { selected_period: {} }, sellers_breakdown: [] }),
+        });
+      }
+      if (url.includes('/team-performance/contacts')) {
+        return Promise.resolve({ ok: true, json: async () => ({ total: 0, total_pages: 1, items: [] }) });
+      }
+      return Promise.reject(new Error(`Rota desconhecida: ${url}`));
+    });
+
+    render(<TeamPerformance onNavigateToChat={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('team-perf-empty-state')).toBeInTheDocument();
     });
   });
 
@@ -144,10 +215,8 @@ describe('TeamPerformance Component', () => {
     render(<TeamPerformance onNavigateToChat={vi.fn()} />);
 
     await waitFor(() => {
-      const carlosMatches = screen.getAllByText(/Carlos Vendedor/);
-      expect(carlosMatches.length).toBeGreaterThanOrEqual(1);
-      const marianaMatches = screen.getAllByText(/Mariana Atendente/);
-      expect(marianaMatches.length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/Carlos Vendedor/).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/Agente IA/).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText('Cliente João Silva')).toBeInTheDocument();
       expect(screen.getByText('Cliente Maria Souza')).toBeInTheDocument();
     });
@@ -168,8 +237,7 @@ describe('TeamPerformance Component', () => {
   it('deve permitir alterar o período para 7 dias', async () => {
     render(<TeamPerformance onNavigateToChat={vi.fn()} />);
 
-    const btn7d = screen.getByTestId('period-btn-7days');
-    fireEvent.click(btn7d);
+    fireEvent.click(screen.getByTestId('period-btn-7days'));
 
     await waitFor(() => {
       expect(mockFetchWithAuth).toHaveBeenCalledWith(
@@ -183,10 +251,7 @@ describe('TeamPerformance Component', () => {
   it('deve exibir o badge de conexão WebSocket e assinar o cliente ativo', async () => {
     render(<TeamPerformance onNavigateToChat={vi.fn()} />);
 
-    const badge = screen.getByTestId('ws-status-badge');
-    expect(badge).toBeInTheDocument();
-
-    // Quando o socket abre
+    expect(screen.getByTestId('ws-status-badge')).toBeInTheDocument();
     act(() => {
       mockWsInstance?.onopen?.();
     });

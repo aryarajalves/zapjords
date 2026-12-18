@@ -498,6 +498,8 @@ class RecurringTrigger(Base):
     created_filter_days = Column(Integer, nullable=True)
     ab_test_config = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     abort_on_utility_to_marketing = Column(Boolean, default=True, nullable=False, server_default="true")
+    # Etapas de follow-up recriadas a cada execução da recorrência (mesmo formato do payload do Bulk Sender)
+    followups = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
 
     # Configurações de convite automático ({{link_cadastro}} e {{link_bussola}})
     invite_role = Column(String, default="aluno")

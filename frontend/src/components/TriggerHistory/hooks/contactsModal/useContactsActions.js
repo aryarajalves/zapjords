@@ -18,9 +18,12 @@ export function useContactsActions({
     const [isBulkSendModalOpen, setIsBulkSendModalOpen] = useState(false);
     const [isChatwootLabelModalOpen, setIsChatwootLabelModalOpen] = useState(false);
     const [isConfirmRestOpen, setIsConfirmRestOpen] = useState(false);
+    const [isConfirmCancelQueueOpen, setIsConfirmCancelQueueOpen] = useState(false);
+    const [cancelQueueTargets, setCancelQueueTargets] = useState([]);
 
     const [loadingBlock, setLoadingBlock] = useState(false);
     const [loadingRest, setLoadingRest] = useState(false);
+    const [loadingCancelQueue, setLoadingCancelQueue] = useState(false);
     const [taggingAll, setTaggingAll] = useState(false);
     const [sendingAll, setSendingAll] = useState(false);
     const [chatwootLabeling, setChatwootLabeling] = useState(false);
@@ -203,7 +206,7 @@ export function useContactsActions({
             return;
         }
         setChatwootLabeling(true);
-        const loadToast = toast.loading(`Aplicando ${labels.length} etiqueta(s) no Chatwoot...`);
+        const loadToast = toast.loading(`Aplicando ${labels.length} etiqueta(s) nas conversas...`);
         try {
             const clientId = contactsModal.clientId || activeClient?.id;
             let totalSuccess = 0;
@@ -241,14 +244,86 @@ export function useContactsActions({
         }
     };
 
+    const handleOpenCancelQueueConfirm = (singlePhone = null) => {
+        if (singlePhone) {
+            setCancelQueueTargets([singlePhone]);
+        } else {
+            setCancelQueueTargets([]);
+        }
+        setIsConfirmCancelQueueOpen(true);
+    };
+
+    const handleCancelQueueContacts = async () => {
+        if (!contactsModal.triggerId) {
+            toast.error('Disparo não identificado.');
+            return;
+        }
+        setLoadingCancelQueue(true);
+        try {
+            let targetPhones = cancelQueueTargets.length > 0
+                ? cancelQueueTargets
+                : selectedPhones;
+
+            if (targetPhones.length === 0) {
+                const allContacts = await getAllTargetContacts();
+                targetPhones = allContacts.map(c => getContactPhone(c)).filter(Boolean);
+            }
+
+            if (targetPhones.length === 0) {
+                toast.error('Nenhum contato selecionado para cancelar.');
+                setLoadingCancelQueue(false);
+                return;
+            }
+
+            const res = await fetchWithAuth(
+                `${API_URL}/triggers/${contactsModal.triggerId}/cancel-queue-contacts`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phones: targetPhones })
+                },
+                contactsModal.clientId || activeClient?.id
+            );
+
+            if (res.ok) {
+                const data = await res.json();
+                const cancelledSet = new Set(
+                    (data.cancelled_phones || targetPhones).map(p => String(p || '').replace(/\D/g, ''))
+                );
+                toast.success(data.message || `${data.cancelled_count || cancelledSet.size} contato(s) cancelado(s) da fila.`);
+                setContactsModal(prev => ({
+                    ...prev,
+                    contacts: (prev.contacts || []).filter(c => !cancelledSet.has(getContactPhone(c).replace(/\D/g, ''))),
+                    counts: prev.counts
+                        ? { ...prev.counts, queue: Math.max(0, (prev.counts.queue || 0) - (data.cancelled_count || cancelledSet.size)) }
+                        : prev.counts
+                }));
+                setSelectedPhones(prev => prev.filter(p => !cancelledSet.has(String(p || '').replace(/\D/g, ''))));
+                setCancelQueueTargets([]);
+                setIsConfirmCancelQueueOpen(false);
+                if (onRefresh) onRefresh();
+            } else {
+                const err = await res.json().catch(() => ({}));
+                toast.error(err.detail || 'Erro ao cancelar contatos da fila.');
+            }
+        } catch (e) {
+            toast.error('Erro de conexão ao cancelar contatos da fila.');
+        } finally {
+            setLoadingCancelQueue(false);
+        }
+    };
+
     return {
         isTagModalOpen, setIsTagModalOpen,
         isConfirmBlockOpen, setIsConfirmBlockOpen,
         isBulkSendModalOpen, setIsBulkSendModalOpen,
         isChatwootLabelModalOpen, setIsChatwootLabelModalOpen,
         isConfirmRestOpen, setIsConfirmRestOpen,
+        isConfirmCancelQueueOpen, setIsConfirmCancelQueueOpen,
+        cancelQueueTargets,
         loadingBlock,
         loadingRest,
+        loadingCancelQueue,
         taggingAll,
         sendingAll,
         chatwootLabeling,
@@ -258,6 +333,8 @@ export function useContactsActions({
         handleOpenBulkSendModal,
         handleBlockSelectedContacts,
         handleRestSelectedContacts,
-        handleApplyChatwootLabel
+        handleApplyChatwootLabel,
+        handleOpenCancelQueueConfirm,
+        handleCancelQueueContacts
     };
 }

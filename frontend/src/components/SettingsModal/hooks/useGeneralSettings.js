@@ -9,10 +9,6 @@ export const INITIAL_FORM_STATE = {
     WA_PHONE_NUMBER_ID: '',
     WA_ACCESS_TOKEN: '',
     WA_PIN: '',
-    CHATWOOT_API_URL: '',
-    CHATWOOT_ACCOUNT_ID: '',
-    CHATWOOT_SELECTED_INBOX_ID: '',
-    CHATWOOT_API_TOKEN: '',
     META_RETURN_CONFIG: '',
     APP_NAME: '',
     APP_LOGO: '',
@@ -47,7 +43,7 @@ export function useGeneralSettings(activeClient, refreshClients) {
     const [testingWebhook, setTestingWebhook] = useState(false);
     const [testingChatWebhook, setTestingChatWebhook] = useState(false);
 
-    const loadSettings = async (fetchAgents) => {
+    const loadSettings = async () => {
         if (!activeClient) return;
         setLoading(true);
         try {
@@ -59,7 +55,6 @@ export function useGeneralSettings(activeClient, refreshClients) {
                     ...data,
                     CLIENT_NAME: data.CLIENT_NAME || activeClient.name
                 });
-                if (data.CHATWOOT_API_TOKEN && fetchAgents) fetchAgents();
             } else {
                 toast.error("Erro ao carregar configurações");
             }

@@ -91,28 +91,43 @@ const ExecutionStep = ({
     followups = [],
     setFollowups,
     stopTags = [],
-    setStopTags
+    setStopTags,
+    followupBusinessHours,
+    setFollowupBusinessHours,
+    abTestEnabled = false,
+    abVariants = []
 }) => {
     const [showQualityWarningModal, setShowQualityWarningModal] = React.useState(false);
+    const pendingSendOptionsRef = React.useRef({});
+
+    const usedMainTemplates = React.useMemo(() => {
+        if (abTestEnabled && Array.isArray(abVariants)) {
+            return abVariants.map(v => v?.template_name).filter(Boolean);
+        }
+        return selectedTemplate ? [selectedTemplate] : [];
+    }, [abTestEnabled, abVariants, selectedTemplate]);
 
     const safeContacts = Array.isArray(finalContacts) ? finalContacts : [];
     const categoryInfo = getTemplateCategoryInfo(selectedTemplate, templates || []) || { type: 'Outros', price: 0.10, key: 'OTHERS' };
     const estimatedCost = safeContacts.length * (categoryInfo.price || 0);
     const formatBRL = (val) => (val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-    const handleSendWithQualityCheck = () => {
+    const handleSendWithQualityCheck = (options = {}) => {
         // Se a qualidade for LOW (ou vermelha/ruim), abrimos o popup
         const quality = String(whatsappProfile?.quality_rating || '').toUpperCase();
         if (quality === 'LOW' || quality === 'RED' || quality === 'BAD') {
+            pendingSendOptionsRef.current = options;
             setShowQualityWarningModal(true);
         } else {
-            handleSend();
+            handleSend(options);
         }
     };
 
     const confirmSend = () => {
         setShowQualityWarningModal(false);
-        handleSend();
+        const opts = pendingSendOptionsRef.current || {};
+        pendingSendOptionsRef.current = {};
+        handleSend(opts);
     };
 
     return (
@@ -237,9 +252,12 @@ const ExecutionStep = ({
                     setFollowups={setFollowups}
                     stopTags={stopTags}
                     setStopTags={setStopTags}
+                    businessHours={followupBusinessHours}
+                    setBusinessHours={setFollowupBusinessHours}
                     templates={templates}
                     funnels={funnels}
                     chatwootLabels={chatwootLabels}
+                    usedMainTemplates={usedMainTemplates}
                     stepNumber={templateButtons && templateButtons.length > 0 ? '04' : '03'}
                 />
 
@@ -331,7 +349,7 @@ const ExecutionStep = ({
 
                         <div className="flex flex-col gap-4 pt-6">
                             <button
-                                onClick={handleSendWithQualityCheck}
+                                onClick={() => handleSendWithQualityCheck({ recurringIsActive: true })}
                                 disabled={isSending}
                                 className={`w-full py-7 rounded-[2rem] font-black text-xl uppercase tracking-[0.4em] shadow-2xl transition-all active:scale-95 flex items-center justify-center gap-6 group relative overflow-hidden ${isSending ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-emerald-900/40'}`}
                             >
@@ -339,6 +357,17 @@ const ExecutionStep = ({
                                 {isSending ? 'Processando...' : isRecurring ? 'Agendar Disparo Recorrente' : scheduledTime ? 'Agendar Disparo' : 'Iniciar Disparo'}
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" className={isSending ? 'animate-spin' : 'group-hover:translate-x-2 transition-transform'}><path d="M5 12h14M12 5l7 7-7 7" /></svg>
                             </button>
+
+                            {isRecurring && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleSendWithQualityCheck({ recurringIsActive: false })}
+                                    disabled={isSending}
+                                    className={`w-full py-4 rounded-2xl font-black text-xs uppercase tracking-[0.2em] border transition-all active:scale-95 cursor-pointer ${isSending ? 'bg-slate-800/40 text-slate-600 border-white/5 cursor-not-allowed' : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/30'}`}
+                                >
+                                    Apenas Criar Pausado (sem disparar)
+                                </button>
+                            )}
                             
                             <div className="grid grid-cols-2 gap-4">
                                 <button

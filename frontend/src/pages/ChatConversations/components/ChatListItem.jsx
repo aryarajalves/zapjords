@@ -94,6 +94,7 @@ export default function ChatListItem({
                         getLabelColor={getLabelColor}
                         contactName={convo.contact_name || convo.phone}
                         variant="card"
+                        openModalOnLabelClick={false}
                         onRemoveLabel={onRemoveLabel ? (label) => onRemoveLabel(convo, label) : undefined}
                         onAddLabel={onAddLabel ? () => onAddLabel(convo) : undefined}
                     />

@@ -1,12 +1,14 @@
 import React, { useState, useMemo } from 'react';
-import { FiSearch, FiChevronDown, FiX, FiCheck, FiBookmark } from 'react-icons/fi';
+import { FiSearch, FiChevronDown, FiX, FiCheck } from 'react-icons/fi';
+import TemplateFeatureBadges from './TemplateFeatureBadges';
 
 export default function FollowUpTemplateSelect({
     selectedTemplateName = '',
     templates = [],
     onSelectTemplate,
     placeholder = 'Selecione o template do follow-up...',
-    onOpenChange
+    onOpenChange,
+    blockedTemplates = {}
 }) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -117,6 +119,7 @@ export default function FollowUpTemplateSelect({
                             <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-white/5 text-slate-400 shrink-0">
                                 {selectedTemplateObj.category || 'MARKETING'}
                             </span>
+                            <TemplateFeatureBadges template={selectedTemplateObj} />
                         </>
                     ) : (
                         <span className="text-xs font-bold text-slate-500">
@@ -184,15 +187,21 @@ export default function FollowUpTemplateSelect({
                                     <div className="space-y-1 bg-amber-500/5 p-1 rounded-xl border border-amber-500/10">
                                         {pinnedTemplates.map((t) => {
                                             const isSelected = selectedTemplateName === t.name;
+                                            const blockReason = !isSelected ? blockedTemplates[t.name] : null;
+                                            const isBlocked = Boolean(blockReason);
                                             return (
                                                 <button
                                                     key={t.id || t.name}
                                                     type="button"
-                                                    onClick={() => handleSelect(t)}
-                                                    className={`w-full text-left px-3 py-2.5 rounded-xl transition-all flex items-center justify-between group ${
-                                                        isSelected
-                                                            ? 'bg-amber-500/20 text-white font-black border border-amber-500/30'
-                                                            : 'hover:bg-amber-500/10 text-slate-200'
+                                                    disabled={isBlocked}
+                                                    title={isBlocked ? blockReason : t.name}
+                                                    onClick={() => !isBlocked && handleSelect(t)}
+                                                    className={`w-full text-left px-3 py-2.5 rounded-xl transition-all flex items-center justify-between gap-2 group ${
+                                                        isBlocked
+                                                            ? 'opacity-45 cursor-not-allowed bg-slate-900/40 text-slate-400'
+                                                            : isSelected
+                                                                ? 'bg-amber-500/20 text-white font-black border border-amber-500/30'
+                                                                : 'hover:bg-amber-500/10 text-slate-200'
                                                     }`}
                                                 >
                                                     <div className="flex items-center gap-2 min-w-0">
@@ -203,8 +212,13 @@ export default function FollowUpTemplateSelect({
                                                         <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
                                                             {t.category || 'MARKETING'}
                                                         </span>
+                                                        <TemplateFeatureBadges template={t} />
                                                     </div>
-                                                    {isSelected && (
+                                                    {isBlocked ? (
+                                                        <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
+                                                            🔒 {blockReason}
+                                                        </span>
+                                                    ) : isSelected && (
                                                         <FiCheck size={14} className="text-amber-400 shrink-0" />
                                                     )}
                                                 </button>
@@ -225,15 +239,21 @@ export default function FollowUpTemplateSelect({
                                     <div className="space-y-1">
                                         {otherTemplates.map((t) => {
                                             const isSelected = selectedTemplateName === t.name;
+                                            const blockReason = !isSelected ? blockedTemplates[t.name] : null;
+                                            const isBlocked = Boolean(blockReason);
                                             return (
                                                 <button
                                                     key={t.id || t.name}
                                                     type="button"
-                                                    onClick={() => handleSelect(t)}
-                                                    className={`w-full text-left px-3 py-2 rounded-xl transition-all flex items-center justify-between group ${
-                                                        isSelected
-                                                            ? 'bg-violet-600/20 text-white font-black border border-violet-500/30'
-                                                            : 'hover:bg-white/5 text-slate-300'
+                                                    disabled={isBlocked}
+                                                    title={isBlocked ? blockReason : t.name}
+                                                    onClick={() => !isBlocked && handleSelect(t)}
+                                                    className={`w-full text-left px-3 py-2 rounded-xl transition-all flex items-center justify-between gap-2 group ${
+                                                        isBlocked
+                                                            ? 'opacity-45 cursor-not-allowed bg-slate-900/40 text-slate-400'
+                                                            : isSelected
+                                                                ? 'bg-violet-600/20 text-white font-black border border-violet-500/30'
+                                                                : 'hover:bg-white/5 text-slate-300'
                                                     }`}
                                                 >
                                                     <div className="flex items-center gap-2 min-w-0">
@@ -243,8 +263,13 @@ export default function FollowUpTemplateSelect({
                                                         <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-white/5 text-slate-400 shrink-0">
                                                             {t.category || 'MARKETING'}
                                                         </span>
+                                                        <TemplateFeatureBadges template={t} />
                                                     </div>
-                                                    {isSelected && (
+                                                    {isBlocked ? (
+                                                        <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
+                                                            🔒 {blockReason}
+                                                        </span>
+                                                    ) : isSelected && (
                                                         <FiCheck size={14} className="text-violet-400 shrink-0" />
                                                     )}
                                                 </button>

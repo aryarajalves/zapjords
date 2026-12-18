@@ -7,7 +7,6 @@ from core.logger import setup_logger
 # Handlers
 from .handlers.bulk import handle_bulk_send
 from .handlers.funnel import handle_funnel_execution
-from .handlers.chatwoot import handle_chatwoot_private_message
 from .handlers.whatsapp import handle_whatsapp_event
 from .handlers.memory import handle_agent_memory_webhook
 
@@ -43,9 +42,6 @@ async def start_worker():
     logger.info("📡 Configurando consumidor: zapvoice_funnel_executions")
     await rabbitmq.consume("zapvoice_funnel_executions", handle_funnel_execution, prefetch_count=5)
     
-    logger.info("📡 Configurando consumidor: chatwoot_private_messages")
-    await rabbitmq.consume("chatwoot_private_messages", handle_chatwoot_private_message, prefetch_count=50, requeue_on_error=True)
-
     logger.info("🚀 Worker rodando e aguardando processamento...")
     
     try:

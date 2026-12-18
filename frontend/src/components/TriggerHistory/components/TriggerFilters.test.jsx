@@ -24,50 +24,108 @@ describe('TriggerFilters Component', () => {
     setPage: vi.fn()
   };
 
-  it('deve renderizar campos de busca, ordenação e filtros padrão', () => {
-    render(<TriggerFilters {...defaultProps} />);
+  it('deve renderizar campos de busca, ordenação e filtros padrão sem botões soltos de navegação', () => {
+    render(
+      <TriggerFilters
+        {...defaultProps}
+        onNavigateToBulk={vi.fn()}
+        onNavigateToFunnels={vi.fn()}
+        onNavigateToChat={vi.fn()}
+        setShowOnlyPinned={vi.fn()}
+        setShowOnlyAbTest={vi.fn()}
+        setShowOnlyTemplateAborted={vi.fn()}
+      />
+    );
     expect(screen.getByPlaceholderText('Buscar por funil...')).toBeInTheDocument();
     expect(screen.getByText('Todo o período')).toBeInTheDocument();
     expect(screen.getByText('Todos os status')).toBeInTheDocument();
+    expect(screen.getByTestId('history-extra-filters-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('history-more-options-btn')).toBeInTheDocument();
+
+    // Dropdowns começam fechados (não poluem a barra)
+    expect(screen.queryByText('Disparo em Massa')).not.toBeInTheDocument();
+    expect(screen.queryByText('Funis')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('filter-ab-test-only-btn')).not.toBeInTheDocument();
   });
 
-  it('deve chamar onNavigateToBulk quando botão "Disparo em Massa" for clicado', () => {
+  it('deve abrir dropdown "Mais opções" e acionar Disparo em Massa, Funis e Chat', () => {
     const onNavigateToBulk = vi.fn();
-    render(<TriggerFilters {...defaultProps} onNavigateToBulk={onNavigateToBulk} />);
-    
-    const bulkBtn = screen.getByText('Disparo em Massa');
-    expect(bulkBtn).toBeInTheDocument();
-    fireEvent.click(bulkBtn);
-    expect(onNavigateToBulk).toHaveBeenCalledTimes(1);
-  });
-
-  it('deve renderizar o botão de Funis ao lado e disparar o callback ao ser clicado', () => {
     const onNavigateToFunnels = vi.fn();
-    render(<TriggerFilters {...defaultProps} onNavigateToFunnels={onNavigateToFunnels} />);
-    
-    const funnelsBtn = screen.getByText('Funis');
-    expect(funnelsBtn).toBeInTheDocument();
-    fireEvent.click(funnelsBtn);
+    const onNavigateToChat = vi.fn();
+    render(
+      <TriggerFilters
+        {...defaultProps}
+        onNavigateToBulk={onNavigateToBulk}
+        onNavigateToFunnels={onNavigateToFunnels}
+        onNavigateToChat={onNavigateToChat}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('history-more-options-btn'));
+    fireEvent.click(screen.getByText('Disparo em Massa'));
+    expect(onNavigateToBulk).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('history-more-options-menu')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('history-more-options-btn'));
+    fireEvent.click(screen.getByText('Funis'));
     expect(onNavigateToFunnels).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('history-more-options-btn'));
+    fireEvent.click(screen.getByText('Chat'));
+    expect(onNavigateToChat).toHaveBeenCalledTimes(1);
   });
 
-  it('deve renderizar e acionar os filtros de Teste A/B e Template Abortado', () => {
+  it('deve abrir dropdown "Filtros", exibir contagem ativa e acionar Fixados, Teste A/B e Template Abortado', () => {
+    const setShowOnlyPinned = vi.fn();
     const setShowOnlyAbTest = vi.fn();
     const setShowOnlyTemplateAborted = vi.fn();
     render(
       <TriggerFilters
         {...defaultProps}
+        showOnlyPinned={true}
+        setShowOnlyPinned={setShowOnlyPinned}
         showOnlyAbTest={false}
         setShowOnlyAbTest={setShowOnlyAbTest}
-        showOnlyTemplateAborted={false}
+        showOnlyTemplateAborted={true}
         setShowOnlyTemplateAborted={setShowOnlyTemplateAborted}
       />
     );
+
+    expect(screen.getByText('Filtros (2)')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('history-extra-filters-btn'));
+
+    fireEvent.click(screen.getByTestId('filter-pinned-only-btn'));
+    expect(setShowOnlyPinned).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByTestId('filter-ab-test-only-btn'));
     expect(setShowOnlyAbTest).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByTestId('filter-template-aborted-only-btn'));
     expect(setShowOnlyTemplateAborted).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('Limpar filtros'));
+    expect(setShowOnlyPinned).toHaveBeenLastCalledWith(false);
+    expect(setShowOnlyAbTest).toHaveBeenLastCalledWith(false);
+    expect(setShowOnlyTemplateAborted).toHaveBeenLastCalledWith(false);
+  });
+
+  it('fecha os dropdowns com ESC e ao clicar fora', () => {
+    render(
+      <TriggerFilters
+        {...defaultProps}
+        onNavigateToBulk={vi.fn()}
+        setShowOnlyAbTest={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('history-extra-filters-btn'));
+    expect(screen.getByTestId('history-extra-filters-menu')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('history-extra-filters-menu')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('history-more-options-btn'));
+    expect(screen.getByTestId('history-more-options-menu')).toBeInTheDocument();
+    fireEvent.click(document.querySelector('.fixed.inset-0'));
+    expect(screen.queryByTestId('history-more-options-menu')).not.toBeInTheDocument();
   });
 });

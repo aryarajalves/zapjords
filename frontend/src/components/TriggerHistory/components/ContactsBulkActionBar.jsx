@@ -18,7 +18,9 @@ export default function ContactsBulkActionBar({
   setIsConfirmRestOpen,
   loadingRest,
   setIsConfirmBlockOpen,
-  loadingBlock
+  loadingBlock,
+  handleOpenCancelQueueConfirm,
+  loadingCancelQueue
 }) {
   const selectable = (displayContacts || []).filter(c => !c?.failure_resolution);
   const isAllPageSelected = selectable.length > 0 && (
@@ -80,6 +82,23 @@ export default function ContactsBulkActionBar({
                 <line x1="22" y1="2" x2="11" y2="13" />
               </svg>
               {selectedPhones.length > 0 ? `Disparar (${selectedPhones.length})` : `Disparar Todos (${totalCount})`}
+            </button>
+          )}
+          {contactsFilter === 'queue' && handleOpenCancelQueueConfirm && (
+            <button
+              type="button"
+              onClick={() => handleOpenCancelQueueConfirm()}
+              disabled={loadingCancelQueue || loadingAllTarget}
+              className="flex-1 px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-black uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-1.5 shadow-md shadow-rose-950/20 disabled:opacity-50 cursor-pointer"
+              id="contacts-bulk-cancel-queue-button"
+              data-testid="contacts-bulk-cancel-queue-button"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="15" y1="9" x2="9" y2="15" />
+                <line x1="9" y1="9" x2="15" y2="15" />
+              </svg>
+              {selectedPhones.length > 0 ? `Cancelar (${selectedPhones.length})` : `Cancelar Todos (${totalCount})`}
             </button>
           )}
         </div>

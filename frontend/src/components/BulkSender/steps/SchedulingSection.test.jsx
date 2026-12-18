@@ -40,7 +40,7 @@ describe('SchedulingSection — Prazo Limite de Envio (Opcional)', () => {
         
         expect(screen.getByText(/Personalizado/i)).toBeInTheDocument();
         expect(screen.getByTestId('bulk-clear-max-dispatch-time-btn')).toBeInTheDocument();
-        expect(screen.getByText(/Disparo e mensagens na fila serão abortados se ultrapassar esta data\/horário/i)).toBeInTheDocument();
+        expect(screen.getByText(/Contatos ainda não enviados serão abortados se ultrapassar esta data\/horário/i)).toBeInTheDocument();
     });
 
     it('deve chamar setMaxDispatchTime ao alterar a data e hora limite no input', () => {
@@ -61,5 +61,15 @@ describe('SchedulingSection — Prazo Limite de Envio (Opcional)', () => {
         fireEvent.click(clearBtn);
         
         expect(setMaxDispatchTimeMock).toHaveBeenCalledWith('');
+    });
+
+    it('usa o horário local (não UTC) como mínimo dos seletores de data', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 11, 17, 19, 0));
+        const { container } = render(<SchedulingSection {...baseProps} />);
+        const inputs = container.querySelectorAll('input[type="datetime-local"]');
+        expect(inputs[0].getAttribute('min')).toBe('2026-12-17T19:00');
+        expect(inputs[1].getAttribute('min')).toBe('2026-12-17T19:00');
+        vi.useRealTimers();
     });
 });

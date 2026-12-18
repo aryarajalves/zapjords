@@ -2,7 +2,7 @@ import os
 import math
 from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import or_
+from sqlalchemy import case, or_
 from sqlalchemy.orm import Session, selectinload
 
 from models import User, Client, UserInvitation, PasswordResetToken, ApiKey, user_clients
@@ -366,7 +366,13 @@ async def list_users(
         query = query.filter(User.role == role)
 
     total = query.count()
-    users = query.order_by(User.created_at.desc(), User.id.desc()).offset((page - 1) * limit).limit(limit).all()
+    super_admin_first = case((User.role == "super_admin", 0), else_=1)
+    users = (
+        query.order_by(super_admin_first.asc(), User.created_at.desc(), User.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
     out = []
     for u in users:
         try:

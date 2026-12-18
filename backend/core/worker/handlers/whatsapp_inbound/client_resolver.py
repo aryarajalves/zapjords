@@ -81,22 +81,10 @@ async def sync_contact_window(
     from_phone: str,
     raw_from: str,
     contacts_map: dict,
-    is_bulk_contact: bool,
-    cw
+    is_bulk_contact: bool
 ) -> Optional[int]:
-    """Sincroniza conversa no Chatwoot (se não for bulk), atualiza ContactWindow e tabela customizada."""
+    """Atualiza ContactWindow e tabela customizada (Chatwoot desativado: não há conversa externa)."""
     resolved_convo_id = None
-    try:
-        if not is_bulk_contact:
-            conv_res = await cw.ensure_conversation(from_phone, contacts_map.get(raw_from, "Contato"))
-            if isinstance(conv_res, dict):
-                resolved_convo_id = conv_res.get("conversation_id")
-            elif isinstance(conv_res, int) or (isinstance(conv_res, str) and conv_res.isdigit()):
-                resolved_convo_id = int(conv_res)
-        else:
-            logger.info(f"⏭️ [WINDOW-META] Contato {from_phone} é de disparo em massa (bulk). Pulando ensure_conversation para evitar conversa fantasma.")
-    except Exception as e_conv:
-        logger.error(f"⚠️ [WINDOW-META] Erro ao sincronizar conversa com Chatwoot: {e_conv}")
 
     now_utc = datetime.now(timezone.utc)
     window = db.query(models.ContactWindow).filter(

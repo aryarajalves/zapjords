@@ -6,6 +6,7 @@ import { useBulkExclusion } from './useBulkExclusion';
 import { useBulkDataLoaders } from './useBulkDataLoaders';
 import { executeBulkSend } from './bulkSendExecutor';
 import { extractTemplateVariables, extractTemplateButtons } from './templateUtils';
+import { DEFAULT_FOLLOWUP_BUSINESS_HOURS } from '../../utils/followupBusinessHours';
 
 export {
     useBulkExclusion,
@@ -78,6 +79,7 @@ export const useBulkSender = (onViewChange, onSuccess) => {
     const [isFollowupEnabled, setIsFollowupEnabled] = useState(false);
     const [followups, setFollowups] = useState([]);
     const [stopTags, setStopTags] = useState([]);
+    const [followupBusinessHours, setFollowupBusinessHours] = useState(DEFAULT_FOLLOWUP_BUSINESS_HOURS);
 
     // Step 2: Execution & Contacts
     const [finalContacts, setFinalContacts] = useState([]);
@@ -149,6 +151,7 @@ export const useBulkSender = (onViewChange, onSuccess) => {
                 setIsFollowupEnabled(false);
                 setFollowups([]);
                 setStopTags([]);
+                setFollowupBusinessHours(DEFAULT_FOLLOWUP_BUSINESS_HOURS);
                 setFinalContacts([]);
                 setSelectionMetadata({});
                 setIsValidated(false);
@@ -183,6 +186,22 @@ export const useBulkSender = (onViewChange, onSuccess) => {
         setIsValidated(metadata?.isValidated || false);
     }, []);
 
+    const handleCopyFinalList = async () => {
+        const phones = (finalContacts || [])
+            .map(c => String(c?.phone ?? '').trim())
+            .filter(Boolean);
+        if (phones.length === 0) {
+            toast.error("A lista de contatos está vazia. Selecione contatos antes de copiar.");
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(phones.join('\n'));
+            toast.success(`${phones.length} contato(s) copiado(s) para a área de transferência!`);
+        } catch (err) {
+            toast.error("Não foi possível copiar a lista. Tente novamente.");
+        }
+    };
+
     const handleReset = () => {
         setStep(1);
         setSelectedTemplate("");
@@ -205,10 +224,12 @@ export const useBulkSender = (onViewChange, onSuccess) => {
         setIsFollowupEnabled(false);
         setFollowups([]);
         setStopTags([]);
+        setFollowupBusinessHours(DEFAULT_FOLLOWUP_BUSINESS_HOURS);
         toast.success("Configurações resetadas!");
     };
 
-    const handleSend = async () => {
+    const handleSend = async (options = {}) => {
+        const recurringIsActive = options?.recurringIsActive !== false;
         await executeBulkSend({
             activeClient,
             finalContacts,
@@ -241,8 +262,10 @@ export const useBulkSender = (onViewChange, onSuccess) => {
             isFollowupEnabled,
             followups,
             stopTags,
+            followupBusinessHours,
             isDynamicLabel,
             isRecurring,
+            recurringIsActive,
             recurrenceFrequency,
             recurrenceDaysOfWeek,
             recurrenceDayOfMonth,
@@ -265,6 +288,7 @@ export const useBulkSender = (onViewChange, onSuccess) => {
         isFollowupEnabled, setIsFollowupEnabled,
         followups, setFollowups,
         stopTags, setStopTags,
+        followupBusinessHours, setFollowupBusinessHours,
         sendPrivateMessage, setSendPrivateMessage, privateMessageText, setPrivateMessageText,
         privateMessageDelay, setPrivateMessageDelay, privateMessageDelayUnit, setPrivateMessageDelayUnit,
         privateMessageConcurrency, setPrivateMessageConcurrency, selectedChatwootLabels, setSelectedChatwootLabels,
@@ -284,7 +308,7 @@ export const useBulkSender = (onViewChange, onSuccess) => {
         recurrenceDaysOfWeek, setRecurrenceDaysOfWeek, recurrenceDayOfMonth, setRecurrenceDayOfMonth,
         recurrenceTime, setRecurrenceTime, expansionModal, setExpansionModal,
         whatsappProfile,
-        handleTemplateChange, handleRecipientSelect, handleReset, handleSaveExclusion, clearExclusionList,
+        handleTemplateChange, handleRecipientSelect, handleReset, handleCopyFinalList, handleSaveExclusion, clearExclusionList,
         handleExclusionFileUpload, confirmExclusionColumn, loadExclusionContactsByTag,
         selectedExclusionPipelines, setSelectedExclusionPipelines,
         selectedExclusionStages, setSelectedExclusionStages,

@@ -7,10 +7,10 @@ from sqlalchemy import func, or_
 import math
 from database import SessionLocal
 from core.deps import get_current_user
+from core.logger import logger
 from core.permissions import require_premium, require_user, require_feature
 from models import User, RecurringTrigger, WebhookLead
 from core.recurrent_logic import calculate_next_run, filter_contacts_by_audience, enrich_contacts_with_audience_data
-from chatwoot_client import ChatwootClient
 import schemas
 
 router = APIRouter(prefix="/schedules", tags=["schedules"])
@@ -427,25 +427,12 @@ async def trigger_recurring_manual(
         final_contacts = [c for c in rt.contacts_list if c.get('phone') not in exclusions]
         
     if rt.tag:
-        # Buscar em tempo real do Chatwoot para garantir que removidos da etiqueta não apareçam
-        try:
-            chatwoot = ChatwootClient(client_id=client_id)
-            cw_contacts = await chatwoot.get_contacts_by_label(rt.tag)
-            tag_contacts = []
-            for c in cw_contacts:
-                phone_raw = c.get("phone_number") or ""
-                phone_digits = "".join(filter(str.isdigit, phone_raw))
-                if len(phone_digits) >= 8:
-                    tag_contacts.append({"phone": phone_digits, "name": c.get("name")})
-        except Exception as e:
-            # Fallback para banco local se Chatwoot não estiver acessível
-            from core.logger import logger
-            logger.warning(f"⚠️ [RECURRING TRIGGER] Fallback para banco local ao buscar etiqueta '{rt.tag}': {e}")
-            leads = db.query(WebhookLead).filter(
-                WebhookLead.client_id == client_id,
-                func.concat(',', func.replace(func.coalesce(WebhookLead.tags, ''), ', ', ','), ',').ilike(f"%,{rt.tag.strip()},%")
-            ).all()
-            tag_contacts = [{"phone": l.phone, "name": l.name} for l in leads]
+        # Contatos da etiqueta vêm da Aba de Contatos local (Chatwoot desativado)
+        leads = db.query(WebhookLead).filter(
+            WebhookLead.client_id == client_id,
+            func.concat(',', func.replace(func.coalesce(WebhookLead.tags, ''), ', ', ','), ',').ilike(f"%,{rt.tag.strip()},%")
+        ).all()
+        tag_contacts = [{"phone": l.phone, "name": l.name} for l in leads]
         
         phones_in_list = {c.get('phone') for c in final_contacts}
         for tc in tag_contacts:
@@ -497,6 +484,7 @@ async def trigger_recurring_manual(
         template_language=rt.template_language,
         template_components=rt.template_components,
         contacts_list=final_contacts,
+        total_contacts=len(final_contacts),
         delay_seconds=rt.delay_seconds,
         concurrency_limit=rt.concurrency_limit,
         private_message=rt.private_message,
@@ -514,6 +502,13 @@ async def trigger_recurring_manual(
         scheduled_time=datetime.now(timezone.utc)
     )
     db.add(new_st)
+    db.flush()
+    if getattr(rt, "followups", None):
+        try:
+            from services.followup_service import create_recurring_followups
+            create_recurring_followups(db, rt, new_st)
+        except Exception as e_fu:
+            logger.error(f"❌ [RECURRING MANUAL] Erro ao criar follow-ups da recorrência {rt.id} (execução #{new_st.id}): {e_fu}")
     db.commit()
     db.refresh(new_st)
 

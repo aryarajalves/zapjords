@@ -59,18 +59,6 @@ async def handle_condition_node(db, trigger, node, chatwoot, contact_phone, edge
                         if t.strip():
                             contact_all_tags.add(normalize_text(t.strip()))
 
-            # 3. Fallback legado: Coletar etiquetas do Chatwoot legado se disponível
-            if chatwoot and clean_phone:
-                try:
-                    contact_res = await chatwoot.search_contact(clean_phone)
-                    if contact_res and contact_res.get("payload"):
-                        contact_id = contact_res["payload"][0]["id"]
-                        contact_labels = await chatwoot.get_contact_labels(contact_id)
-                        for t in contact_labels:
-                            contact_all_tags.add(normalize_text(t))
-                except Exception as cw_err:
-                    logger.warning(f"⚠️ [CONDITION_TAG] Erro ao consultar Chatwoot legado: {cw_err}")
-
             # Avaliar de acordo com o operador lógico (all = E, any = OU)
             if tag_operator == "all":
                 matched = all(req_tag in contact_all_tags for req_tag in required_tags)
@@ -175,54 +163,39 @@ async def handle_condition_node(db, trigger, node, chatwoot, contact_phone, edge
             log_node_execution(db, trigger, current_node_id, "failed", "Nó de IA sem pergunta configurada.")
             return "error"
 
-        # Tentar carregar conversation_id se não fornecido
-        if not conversation_id:
-            logger.info(f"🔍 [AI_CONDITION] Sem conversation_id. Buscando conversa do contato {contact_phone}...")
-            conversations = await chatwoot.get_contact_conversations(phone=contact_phone)
-            if conversations:
-                conversation_id = conversations[0]["id"]
-            else:
-                logger.warning(f"⚠️ [AI_CONDITION] Nenhuma conversa encontrada para {contact_phone}. Seguindo fluxo 'error'.")
-                log_node_execution(db, trigger, current_node_id, "failed", "Nenhuma conversa encontrada no Atendimento.")
-                return "error"
+        # Histórico vem do Chat Local do ZapVoice (Chatwoot foi desativado)
+        clean_phone = ''.join(filter(str.isdigit, str(contact_phone or '')))
+        suffix = clean_phone[-8:] if len(clean_phone) >= 8 else clean_phone
+        import models
+        chat_convo = None
+        if suffix:
+            chat_convo = db.query(models.ChatConversation).filter(
+                models.ChatConversation.client_id == trigger.client_id,
+                models.ChatConversation.phone.like(f"%{suffix}")
+            ).order_by(models.ChatConversation.last_message_at.desc()).first()
+        if not chat_convo:
+            logger.warning(f"⚠️ [AI_CONDITION] Nenhuma conversa no Chat Local para {contact_phone}. Seguindo fluxo 'error'.")
+            log_node_execution(db, trigger, current_node_id, "failed", "Nenhuma conversa encontrada no Atendimento.")
+            return "error"
 
-        logger.info(f"📖 [AI_CONDITION] Buscando mensagens para conversa {conversation_id} (limite: {ai_limit})...")
-        messages_res = await chatwoot.get_messages(conversation_id)
-        
-        raw_msgs = []
-        if isinstance(messages_res, list):
-            raw_msgs = messages_res
-        elif isinstance(messages_res, dict):
-            raw_msgs = messages_res.get("payload", []) or messages_res.get("data", []) or []
+        logger.info(f"📖 [AI_CONDITION] Buscando mensagens da conversa local {chat_convo.id} (limite: {ai_limit})...")
+        local_msgs = db.query(models.ChatMessage).filter(
+            models.ChatMessage.conversation_id == chat_convo.id,
+            models.ChatMessage.sender_type.in_(["contact", "user"])
+        ).order_by(models.ChatMessage.timestamp.desc()).limit(ai_limit).all()
 
-        # Filtrar e formatar mensagens textuais válidas
         valid_msgs = []
-        for msg in raw_msgs:
-            if not isinstance(msg, dict):
-                continue
-            if msg.get("private"):
-                continue
-            content = msg.get("content")
+        for msg in local_msgs:
+            content = msg.content
             if not content:
-                attachments = msg.get("attachments")
-                if attachments and isinstance(attachments, list):
+                if msg.media_url:
                     content = "[Mídia/Anexo enviado]"
                 else:
                     continue
-            
-            msg_type = msg.get("message_type")
-            if msg_type == 0:
-                sender = "Contato"
-            elif msg_type == 1:
-                sender = "Agente"
-            else:
-                continue
-
-            created_at = msg.get("created_at") or 0
             valid_msgs.append({
-                "sender": sender,
+                "sender": "Contato" if msg.sender_type == "contact" else "Agente",
                 "content": content,
-                "created_at": created_at
+                "created_at": msg.timestamp.timestamp() if msg.timestamp else 0
             })
 
         # Ordenar e pegar as mais recentes
@@ -230,7 +203,7 @@ async def handle_condition_node(db, trigger, node, chatwoot, contact_phone, edge
         recent_msgs = valid_msgs[-ai_limit:]
 
         if not recent_msgs:
-            logger.warning(f"⚠️ [AI_CONDITION] Histórico de mensagens vazio para conversa {conversation_id}. Seguindo fluxo 'error'.")
+            logger.warning(f"⚠️ [AI_CONDITION] Histórico de mensagens vazio para conversa local {chat_convo.id}. Seguindo fluxo 'error'.")
             log_node_execution(db, trigger, current_node_id, "failed", "Histórico de mensagens do contato está vazio.")
             return "error"
 

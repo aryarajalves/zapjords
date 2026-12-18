@@ -50,6 +50,8 @@ export function useSalesKanban({ onViewChange, products = [] }) {
     const [sortBy, setSortByState] = useState(readSavedSort);
     const queryRef = useRef({ search: '', sort: sortBy });
     const boardRequestRef = useRef(0);
+    const selectedPipelineIdRef = useRef(selectedPipelineId);
+    selectedPipelineIdRef.current = selectedPipelineId;
     queryRef.current = { search: debouncedSearch, sort: sortBy };
 
     const setSortBy = useCallback((value) => {
@@ -97,18 +99,28 @@ export function useSalesKanban({ onViewChange, products = [] }) {
             setPipelines(data);
 
             if (data.length > 0) {
-                setSelectedPipelineId(prev => {
-                    if (prev && data.some(p => p.id === prev)) return prev;
+                const currentId = selectedPipelineIdRef.current;
+                let resolvedId = currentId && data.some(p => p.id === currentId)
+                    ? currentId
+                    : null;
+                if (!resolvedId) {
                     try {
                         const saved = localStorage.getItem('kanban_selected_pipeline_' + clientId);
                         const savedId = saved ? Number(saved) : null;
-                        if (savedId && data.some(p => p.id === savedId)) return savedId;
+                        if (savedId && data.some(p => p.id === savedId)) resolvedId = savedId;
                     } catch {
                         // ignore
                     }
+                }
+                if (!resolvedId) {
                     const defaultPipe = data.find(p => p.is_default) || data[0];
-                    return defaultPipe.id;
-                });
+                    resolvedId = defaultPipe.id;
+                }
+                // Só ativa isBoardLoading se o pipeline realmente mudou (evita gap sem travar quando já carregado)
+                if (resolvedId && resolvedId !== currentId) {
+                    setIsBoardLoading(true);
+                    setSelectedPipelineId(resolvedId);
+                }
             }
         } catch (err) {
             console.error('Erro ao buscar pipelines:', err);
@@ -365,13 +377,9 @@ export function useSalesKanban({ onViewChange, products = [] }) {
         }
         if (onViewChange) {
             onViewChange('chat_conversations');
+        } else {
+            window.dispatchEvent(new CustomEvent('navigate-view', { detail: 'chat_conversations' }));
         }
-        window.dispatchEvent(new CustomEvent('navigate-view', { detail: 'chat_conversations' }));
-        setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('select-chat-convo', {
-                detail: { phone, contact_name: contactName }
-            }));
-        }, 150);
     };
 
     const filteredStages = useMemo(() => {

@@ -68,7 +68,7 @@ describe('FollowUpSection Component Tests', () => {
         expect(setFollowups).toHaveBeenCalled();
     });
 
-    it('quando ativado, deve exibir regras de qualificação, gerenciador de tags e etapas', () => {
+    it('quando ativado, deve exibir regras de qualificação, gerenciador de tags e card compacto (sem abrir modal)', () => {
         const followups = [
             {
                 id: 1,
@@ -97,9 +97,17 @@ describe('FollowUpSection Component Tests', () => {
         expect(screen.getByText('Ativado')).toBeDefined();
         expect(screen.getByText('Regras Automáticas de Qualificação e Parada')).toBeDefined();
         expect(screen.getByText('comprou')).toBeDefined();
-        expect(screen.getByText('Follow-up Etapa 1')).toBeDefined();
-        expect(screen.getByText('Quero Desconto')).toBeDefined();
-        expect(screen.getByText('Não tenho interesse')).toBeDefined();
+        expect(screen.getByText('#1')).toBeDefined();
+        expect(screen.getByText('template_oferta')).toBeDefined();
+        expect(screen.getByText('24h após o anterior')).toBeDefined();
+        // O modal permanece fechado até clicar no card
+        expect(screen.queryByTestId('followup-step-modal')).toBeNull();
+
+        // Ao clicar no card compacto, abre o modal grande com prévia e ações de botões
+        fireEvent.click(screen.getByTestId('followup-step-card-0'));
+        expect(screen.getByTestId('followup-step-modal')).toBeDefined();
+        expect(screen.getAllByText('Quero Desconto').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getAllByText('Não tenho interesse').length).toBeGreaterThanOrEqual(2);
     });
 
     it('ao clicar ou focar no input de etiquetas de parada, deve abrir o dropdown com as opções', () => {
@@ -156,38 +164,40 @@ describe('FollowUpSection Component Tests', () => {
         expect(setStopTags).toHaveBeenCalled();
     });
 
-    it('deve chamar setFollowups ao clicar em Adicionar Follow-up', () => {
-        const setFollowups = vi.fn();
+    it('deve adicionar nova etapa e abrir o modal ao clicar em + Adicionar follow-up', () => {
+        const Wrapper = () => {
+            const [steps, setSteps] = React.useState([
+                {
+                    id: 1,
+                    template_name: 'template_oferta',
+                    language: 'pt_BR',
+                    schedule_type: 'relative',
+                    relative_delay_hours: 24,
+                    button_actions: {}
+                }
+            ]);
+            return (
+                <FollowUpSection
+                    isFollowupEnabled={true}
+                    setIsFollowupEnabled={vi.fn()}
+                    followups={steps}
+                    setFollowups={setSteps}
+                    stopTags={[]}
+                    setStopTags={vi.fn()}
+                    templates={mockTemplates}
+                    funnels={mockFunnels}
+                />
+            );
+        };
 
-        render(
-            <FollowUpSection
-                isFollowupEnabled={true}
-                setIsFollowupEnabled={vi.fn()}
-                followups={[
-                    {
-                        id: 1,
-                        template_name: 'template_oferta',
-                        language: 'pt_BR',
-                        schedule_type: 'relative',
-                        relative_delay_hours: 24,
-                        button_actions: {}
-                    }
-                ]}
-                setFollowups={setFollowups}
-                stopTags={[]}
-                setStopTags={vi.fn()}
-                templates={mockTemplates}
-                funnels={mockFunnels}
-            />
-        );
+        render(<Wrapper />);
+        fireEvent.click(screen.getByTestId('add-followup-step-btn'));
 
-        const addStepBtn = screen.getByText('Adicionar Follow-up');
-        fireEvent.click(addStepBtn);
-
-        expect(setFollowups).toHaveBeenCalled();
+        expect(screen.getByTestId('followup-step-card-1')).toBeDefined();
+        expect(screen.getByText('Follow-up Etapa 2 de 2')).toBeDefined();
     });
 
-    it('deve exibir seletor de funil pesquisável quando a ação do botão for bloqueio no follow-up', () => {
+    it('deve exibir seletor de funil pesquisável dentro do modal quando a ação do botão for bloqueio', () => {
         const followups = [
             {
                 id: 1,
@@ -214,6 +224,8 @@ describe('FollowUpSection Component Tests', () => {
             />
         );
 
+        fireEvent.click(screen.getByTestId('followup-step-card-0'));
+
         // Deve exibir o seletor de funil mesmo sendo bloqueio
         expect(screen.getByText('Funil a disparar —')).toBeDefined();
         expect(screen.getByText('Nenhum funil (apenas bloquear contato)')).toBeDefined();
@@ -223,5 +235,74 @@ describe('FollowUpSection Component Tests', () => {
         const funnelTrigger = screen.getByText('Nenhum funil (apenas bloquear contato)');
         fireEvent.click(funnelTrigger);
         expect(screen.getByText('Funil Black Friday')).toBeDefined();
+    });
+
+    it('navega entre etapas com setas, duplica, altera horário comercial por etapa e remove com confirmação', () => {
+        const Wrapper = () => {
+            const [steps, setSteps] = React.useState([
+                {
+                    id: 1,
+                    template_name: 'template_oferta',
+                    language: 'pt_BR',
+                    schedule_type: 'relative',
+                    relative_delay_hours: 13,
+                    button_actions: {},
+                    business_hours: { enabled: false, start: '08:00', end: '18:00', days: [0, 1, 2, 3, 4, 5, 6] }
+                },
+                {
+                    id: 2,
+                    template_name: 'template_oferta',
+                    language: 'pt_BR',
+                    schedule_type: 'relative',
+                    relative_delay_hours: 24,
+                    button_actions: {},
+                    business_hours: { enabled: false, start: '08:00', end: '18:00', days: [0, 1, 2, 3, 4, 5, 6] }
+                }
+            ]);
+            return (
+                <FollowUpSection
+                    isFollowupEnabled={true}
+                    setIsFollowupEnabled={vi.fn()}
+                    followups={steps}
+                    setFollowups={setSteps}
+                    stopTags={[]}
+                    setStopTags={vi.fn()}
+                    templates={mockTemplates}
+                    funnels={mockFunnels}
+                />
+            );
+        };
+
+        render(<Wrapper />);
+        fireEvent.click(screen.getByTestId('followup-step-card-0'));
+        expect(screen.getByText('Follow-up Etapa 1 de 2')).toBeDefined();
+
+        // Não fecha ao clicar no backdrop escuro
+        fireEvent.click(screen.getByTestId('followup-step-modal'));
+        expect(screen.getByTestId('followup-step-modal')).toBeDefined();
+
+        // Ativa horário comercial só na Etapa 1
+        fireEvent.click(screen.getByRole('switch'));
+        expect(screen.getByText('08:00–18:00')).toBeDefined();
+
+        // Avança para Etapa 2 pela seta: horário comercial da Etapa 2 continua desligado
+        fireEvent.click(screen.getByLabelText('Próxima etapa'));
+        expect(screen.getByText('Follow-up Etapa 2 de 2')).toBeDefined();
+        expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+
+        // Duplica Etapa 2 -> cópia vem com template em branco ("Selecionar template...") e passa para Etapa 3 de 3
+        fireEvent.click(screen.getByTitle('Duplicar esta etapa'));
+        expect(screen.getByText('Follow-up Etapa 3 de 3')).toBeDefined();
+        expect(screen.getByTestId('followup-step-card-2').textContent).toContain('Selecionar template...');
+
+        // Remove Etapa 3 via popup de confirmação (não fecha ao clicar fora, fecha via Cancelar ou Remover)
+        fireEvent.click(screen.getByTitle('Remover esta etapa'));
+        expect(screen.getByTestId('followup-delete-confirm-modal')).toBeDefined();
+        fireEvent.click(screen.getByText('Remover Etapa'));
+        expect(screen.getByText('Follow-up Etapa 2 de 2')).toBeDefined();
+
+        // Fecha com ESC
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.queryByTestId('followup-step-modal')).toBeNull();
     });
 });

@@ -66,13 +66,15 @@ export const useRecipientSelector = ({
                 if (res && res.ok && active) {
                     const data = await res.json();
                     const blockedSet = new Set(data.blocked_phones || []);
-                    
+                    const restingSet = new Set(data.resting_phones || []);
+
                     const checkedSet = new Set(phonesToCheck);
                     setContacts(prev => prev.map(c => {
                         if (checkedSet.has(c.phone)) {
                             return {
                                 ...c,
-                                is_blocked: blockedSet.has(c.phone)
+                                is_blocked: blockedSet.has(c.phone),
+                                is_resting: restingSet.has(c.phone)
                             };
                         }
                         return c;
@@ -99,6 +101,13 @@ export const useRecipientSelector = ({
             setFilterBlockedOnly(false);
         }
     }, [filterBlockedOnly, blockedCount]);
+
+    // Sem nenhum contato excluído restante, o filtro "só excluídos" deixaria a tabela vazia: limpa sozinho.
+    useEffect(() => {
+        if (filterExcludedOnly && excludedCount === 0) {
+            setFilterExcludedOnly(false);
+        }
+    }, [filterExcludedOnly, excludedCount]);
 
     const filteredContacts = useMemo(() => {
         return applyFilters(contacts, {
@@ -304,7 +313,7 @@ export const useRecipientSelector = ({
             if (res && res.ok) {
                 setContacts(prev => prev.map(c => {
                     if (c.phone === phone) {
-                        return { ...c, is_blocked: false };
+                        return { ...c, is_blocked: false, is_resting: false };
                     }
                     return c;
                 }));

@@ -205,6 +205,11 @@ export default function KanbanSelector({
                             const pipeStageIds = pipeStages.map(s => s.id);
                             const selectedInPipe = pipeStageIds.filter(id => selectedStages.includes(id));
                             const isAllPipeStagesSelected = pipeStages.length > 0 && selectedInPipe.length === pipeStages.length;
+                            const selectedPipeCardsCount = selectedInPipe.length === 0
+                                ? (pipe.deals_count || 0)
+                                : pipeStages
+                                    .filter(st => selectedStages.includes(st.id))
+                                    .reduce((sum, st) => sum + (st.deals_count || 0), 0);
 
                             return (
                                 <div key={pipe.id} className="p-4 bg-black/40 border border-white/5 rounded-2xl space-y-3">
@@ -213,7 +218,7 @@ export default function KanbanSelector({
                                             <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
                                             {pipe.name}
                                             <span className="text-[10px] font-normal text-slate-400">
-                                                ({selectedInPipe.length === 0 ? "Todas as colunas ativas" : `${selectedInPipe.length} coluna(s) marcada(s)`})
+                                                ({selectedInPipe.length === 0 ? "Todas as colunas ativas" : `${selectedInPipe.length} coluna(s) marcada(s)`} • <strong className="text-indigo-300">{selectedPipeCardsCount} {selectedPipeCardsCount === 1 ? 'card' : 'cards'}</strong>)
                                             </span>
                                         </div>
                                         <button
@@ -245,7 +250,14 @@ export default function KanbanSelector({
                                                         }`}
                                                     >
                                                         <span className={`w-1.5 h-1.5 rounded-full ${isStSelected ? (isRedTheme ? 'bg-rose-400' : 'bg-indigo-400') : 'bg-slate-500'}`}></span>
-                                                        {st.name}
+                                                        <span>{st.name}</span>
+                                                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                                                            isStSelected
+                                                                ? 'bg-white/15 text-white'
+                                                                : 'bg-black/40 text-slate-400'
+                                                        }`}>
+                                                            {st.deals_count ?? 0}
+                                                        </span>
                                                     </button>
                                                 );
                                             })}
@@ -254,6 +266,27 @@ export default function KanbanSelector({
                                 </div>
                             );
                         })}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs">
+                        <span className="text-slate-400">Total estimado para este filtro:</span>
+                        <span className={`font-bold font-mono px-2.5 py-1 rounded-lg border ${
+                            isRedTheme
+                                ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                                : 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30'
+                        }`}>
+                            {(() => {
+                                const totalSelectedCards = pipelines
+                                    .filter(p => selectedPipelines.includes(p.id))
+                                    .reduce((acc, p) => {
+                                        const stages = p.stages || [];
+                                        const activeStages = stages.filter(st => selectedStages.includes(st.id));
+                                        if (activeStages.length === 0) return acc + (p.deals_count || 0);
+                                        return acc + activeStages.reduce((s, st) => s + (st.deals_count || 0), 0);
+                                    }, 0);
+                                return `${totalSelectedCards} ${totalSelectedCards === 1 ? 'card selecionado' : 'cards selecionados'}`;
+                            })()}
+                        </span>
                     </div>
                 </div>
             )}

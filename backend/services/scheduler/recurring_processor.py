@@ -306,22 +306,6 @@ async def process_recurring_triggers(db, now_utc):
             except Exception as e_local:
                 logger.warning(f"⚠️ [RECURRING SCHEDULER] Erro ao consultar banco local para etiqueta '{rt.tag}': {e_local}")
 
-            if not tag_contacts:
-                try:
-                    chatwoot = ChatwootClient(client_id=rt.client_id)
-                    cw_contacts = await chatwoot.get_contacts_by_label(rt.tag)
-                    if cw_contacts and isinstance(cw_contacts, list):
-                        for c in cw_contacts:
-                            phone_raw = c.get("phone_number") or c.get("phone") or ""
-                            phone_digits = "".join(filter(str.isdigit, phone_raw))
-                            if len(phone_digits) >= 8:
-                                tag_contacts.append({"phone": phone_digits, "name": c.get("name") or ""})
-                        logger.info(f"📦 Chatwoot retornou {len(tag_contacts)} contatos com a etiqueta '{rt.tag}'")
-                except Exception as e_cw:
-                    logger.warning(f"⚠️ [RECURRING SCHEDULER] Fallback Chatwoot para etiqueta '{rt.tag}': {e_cw}")
-
-                except Exception as e:
-                    logger.error(f"❌ Erro ao buscar tag '{rt.tag}' no banco local: {e}")
             
             phones_in_list = {c.get('phone') for c in final_contacts}
             for tc in tag_contacts:
@@ -351,6 +335,7 @@ async def process_recurring_triggers(db, now_utc):
                 template_language=rt.template_language,
                 template_components=rt.template_components,
                 contacts_list=final_contacts,
+                total_contacts=len(final_contacts),
                 delay_seconds=rt.delay_seconds,
                 concurrency_limit=rt.concurrency_limit,
                 private_message=rt.private_message,
@@ -405,6 +390,7 @@ async def process_recurring_triggers(db, now_utc):
                 template_language=rt.template_language,
                 template_components=rt.template_components,
                 contacts_list=final_contacts,
+                total_contacts=len(final_contacts),
                 delay_seconds=rt.delay_seconds,
                 concurrency_limit=rt.concurrency_limit,
                 private_message=rt.private_message,
@@ -427,6 +413,13 @@ async def process_recurring_triggers(db, now_utc):
                 scheduled_time=now_utc
             )
             db.add(new_st)
+            db.flush()
+            if getattr(rt, "followups", None):
+                try:
+                    from services.followup_service import create_recurring_followups
+                    create_recurring_followups(db, rt, new_st)
+                except Exception as e_fu:
+                    logger.error(f"❌ [RECURRING SCHEDULER] Erro ao criar follow-ups da recorrência {rt.id} (execução #{new_st.id}): {e_fu}")
             logger.info(f"✅ Recurring Trigger {rt.id} enfileirado com sucesso.")
         
         # Update Recurring Trigger next run

@@ -63,6 +63,7 @@ class SalesPipelineStageResponse(SalesPipelineStageBase):
     id: int
     pipeline_id: int
     client_id: int
+    deals_count: int = 0
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
