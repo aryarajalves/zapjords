@@ -1,5 +1,6 @@
 """
-Ferramentas MCP de contatos (contatos:ler) e bloqueados (bloqueados:ler).
+Ferramentas MCP de contatos (contatos:ler), leitura de bloqueados (bloqueados:ler)
+e bloqueio/desbloqueio (bloqueados:escrever).
 Reaproveitam routers/leads/query_routes.py e routers/blocked.py.
 """
 from typing import Annotated, List, Literal, Optional
@@ -7,12 +8,13 @@ from typing import Annotated, List, Literal, Optional
 from pydantic import Field
 from mcp.server.mcpserver import Context
 
-from core.permissions import require_feature, require_user
+from core.permissions import require_feature, require_premium, require_user
 from ..executor import executar, chamar, carregar_usuario, serializar
 from .. import config
 
 ESCOPO_CONTATOS = "contatos:ler"
 ESCOPO_BLOQUEADOS = "bloqueados:ler"
+ESCOPO_BLOQUEADOS_ESCRITA = "bloqueados:escrever"
 
 _FiltroBloqueio = Optional[Literal["blocked", "resting", "normal", "not_blocked"]]
 
@@ -155,4 +157,52 @@ async def listar_bloqueados(
     return await executar(ctx, "listar_bloqueados", ESCOPO_BLOQUEADOS, acao)
 
 
-FERRAMENTAS = [listar_contatos, exportar_contatos, consultar_contato_por_telefone, listar_bloqueados]
+async def bloquear_contato(
+    ctx: Context,
+    telefone: Annotated[Optional[str], Field(description="Telefone com DDI e DDD (ex: 5511999998888)", max_length=30)] = None,
+    email: Annotated[Optional[str], Field(description="E-mail opcional para bloquear", max_length=255)] = None,
+    nome: Annotated[Optional[str], Field(description="Nome do contato", max_length=200)] = None,
+    motivo: Annotated[Optional[str], Field(description="Motivo do bloqueio (ex: Botão de bloqueio no AgentFlow)", max_length=300)] = "Bloqueio via MCP",
+) -> dict:
+    """Envia um contato (telefone e/ou e-mail) para a aba Contatos Bloqueados. Escopo: bloqueados:escrever."""
+    from routers.blocked import block_contact, BlockedContactCreate, BlockedContactResponse
+
+    async def acao(db, auth):
+        user = carregar_usuario(db, auth)
+        await require_premium(current_user=user)
+        dados = BlockedContactCreate(
+            phone=telefone,
+            email=email,
+            name=nome,
+            reason=(motivo or "Bloqueio via MCP").strip(),
+        )
+        criado = await chamar(block_contact, db, auth, user, data=dados)
+        return {"bloqueado": serializar(criado, BlockedContactResponse)}
+
+    return await executar(ctx, "bloquear_contato", ESCOPO_BLOQUEADOS_ESCRITA, acao)
+
+
+async def desbloquear_contato(
+    ctx: Context,
+    telefone: Annotated[str, Field(description="Telefone do contato para remover do bloqueio ou repouso", min_length=8, max_length=30)],
+) -> dict:
+    """Remove um contato da aba Contatos Bloqueados (ou repouso) pelo telefone. Escopo: bloqueados:escrever."""
+    from routers.blocked import unblock_contact_by_phone
+
+    async def acao(db, auth):
+        user = carregar_usuario(db, auth)
+        await require_premium(current_user=user)
+        await chamar(unblock_contact_by_phone, db, auth, user, phone=telefone)
+        return {"ok": True, "telefone": telefone, "mensagem": "Contato removido da lista de bloqueio/repouso."}
+
+    return await executar(ctx, "desbloquear_contato", ESCOPO_BLOQUEADOS_ESCRITA, acao)
+
+
+FERRAMENTAS = [
+    listar_contatos,
+    exportar_contatos,
+    consultar_contato_por_telefone,
+    listar_bloqueados,
+    bloquear_contato,
+    desbloquear_contato,
+]

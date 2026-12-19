@@ -419,7 +419,9 @@ def fetch_memory_logs(
             is_bulk = bool(trigger and getattr(trigger, 'is_bulk', False))
             msg_type = item.message_type or ""
             # Classificação do tipo de mensagem
-            if msg_type == "TEMPLATE" or bool(item.template_name):
+            if msg_type == "TESTE":
+                kind = "teste"
+            elif msg_type == "TEMPLATE" or bool(item.template_name):
                 kind = "template"
             elif is_funnel:
                 kind = "funil"
@@ -489,6 +491,111 @@ def fetch_chat_logs(
     except Exception as e:
         print(f"❌ [SETTINGS] Erro ao buscar logs de chat (AgentFlow): {e}")
         return {"items": [], "total": 0}
+
+def _log_test_memory_webhook(
+    client_id: int,
+    phone: str,
+    url: str,
+    success: bool,
+    status_code: int,
+    error_msg: Optional[str] = None
+):
+    from database import SessionLocal
+    from models import MessageStatus, ScheduledTrigger
+    import uuid
+
+    try:
+        with SessionLocal() as db_log:
+            trig = (
+                db_log.query(ScheduledTrigger)
+                .filter(
+                    ScheduledTrigger.client_id == client_id,
+                    ScheduledTrigger.product_name == "WEBHOOK_TEST",
+                )
+                .first()
+            )
+            if not trig:
+                trig = ScheduledTrigger(
+                    client_id=client_id,
+                    product_name="WEBHOOK_TEST",
+                    status="completed",
+                    is_bulk=False,
+                    is_stress_test=True,
+                    contact_phone="TESTE_WEBHOOK",
+                    contact_name="Teste Webhook Memória",
+                    total_contacts=0,
+                    total_sent=0,
+                    total_delivered=0,
+                    total_failed=0,
+                )
+                db_log.add(trig)
+                db_log.flush()
+
+            entry = MessageStatus(
+                trigger_id=trig.id,
+                message_id=f"test_mem_{uuid.uuid4().hex[:12]}",
+                phone_number=phone or "TESTE_WEBHOOK",
+                status="sent",
+                message_type="TESTE",
+                template_name="template_teste",
+                content=f"[TESTE] HTTP {status_code} — {url}",
+                memory_webhook_status="success" if success else "failed",
+                memory_webhook_error=None if success else (error_msg or f"HTTP {status_code}")[:500],
+                timestamp=datetime.datetime.now(datetime.timezone.utc),
+            )
+            db_log.add(entry)
+            db_log.commit()
+    except Exception as e_log:
+        logger.warning(f"⚠️ [SETTINGS] Falha ao registrar log de teste de memória (client_id={client_id}): {e_log}")
+
+
+def _log_test_chat_webhook(
+    client_id: int,
+    url: str,
+    success: bool,
+    status_code: int,
+    error_msg: Optional[str] = None
+):
+    from database import SessionLocal
+    from models import ChatConversation, ChatMessage
+
+    try:
+        with SessionLocal() as db_log:
+            convo = (
+                db_log.query(ChatConversation)
+                .filter(
+                    ChatConversation.client_id == client_id,
+                    ChatConversation.phone == "TESTE_WEBHOOK",
+                )
+                .first()
+            )
+            if not convo:
+                convo = ChatConversation(
+                    client_id=client_id,
+                    phone="TESTE_WEBHOOK",
+                    contact_name="Teste Webhook (AgentFlow)",
+                    status="resolved",
+                    unread_count=0,
+                    labels=[],
+                )
+                db_log.add(convo)
+                db_log.flush()
+
+            entry = ChatMessage(
+                conversation_id=convo.id,
+                sender_type="teste",
+                message_type="text",
+                content=f"[TESTE] HTTP {status_code} — {url}",
+                status="sent" if success else "failed",
+                agentflow_webhook_status="success" if success else "failed",
+                agentflow_webhook_error=None if success else (error_msg or f"HTTP {status_code}")[:500],
+                timestamp=datetime.datetime.now(datetime.timezone.utc),
+            )
+            db_log.add(entry)
+            db_log.commit()
+    except Exception as e_log:
+        logger.warning(f"⚠️ [SETTINGS] Falha ao registrar log de teste do chat (client_id={client_id}): {e_log}")
+
 
 @router.post("/test-memory-webhook")
 async def test_memory_webhook(
@@ -573,14 +680,31 @@ async def test_memory_webhook(
             
             # Tentar pegar o corpo da resposta para feedback, mas limitar tamanho
             resp_body = response.text[:500]
-            
+            is_ok = 200 <= response.status_code < 300
+            _log_test_memory_webhook(
+                client_id=x_client_id,
+                phone=real_phone,
+                url=req.url,
+                success=is_ok,
+                status_code=response.status_code,
+                error_msg=None if is_ok else resp_body,
+            )
+
             return {
                 "status": response.status_code,
-                "success": 200 <= response.status_code < 300,
+                "success": is_ok,
                 "response_body": resp_body
             }
     except Exception as e:
         print(f"[SETTINGS ERROR] Webhook test failed: {e}")
+        _log_test_memory_webhook(
+            client_id=x_client_id,
+            phone=real_phone,
+            url=req.url,
+            success=False,
+            status_code=500,
+            error_msg=str(e),
+        )
         return {
             "status": 500,
             "success": False,
@@ -619,13 +743,28 @@ async def test_chat_messages_webhook(
             print(f"[SETTINGS] Testing chat messages webhook for client {x_client_id} -> {req.url}")
             response = await client.post(req.url, json=test_payload)
             resp_body = response.text[:500]
+            is_ok = 200 <= response.status_code < 300
+            _log_test_chat_webhook(
+                client_id=x_client_id,
+                url=req.url,
+                success=is_ok,
+                status_code=response.status_code,
+                error_msg=None if is_ok else resp_body,
+            )
             return {
                 "status": response.status_code,
-                "success": 200 <= response.status_code < 300,
+                "success": is_ok,
                 "response_body": resp_body
             }
     except Exception as e:
         print(f"[SETTINGS ERROR] Chat messages webhook test failed: {e}")
+        _log_test_chat_webhook(
+            client_id=x_client_id,
+            url=req.url,
+            success=False,
+            status_code=500,
+            error_msg=str(e),
+        )
         return {
             "status": 500,
             "success": False,

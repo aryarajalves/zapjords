@@ -59,6 +59,7 @@ export default function MemoryLogsModal({
               <option value="funil">Nó de Funil</option>
               <option value="disparo_sessao">Disparo (Sessão)</option>
               <option value="direto">Direto</option>
+              <option value="teste">Teste</option>
             </select>
             <select
               value={memoryStatusFilter}
@@ -145,6 +146,8 @@ export default function MemoryLogsModal({
                               <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 font-bold uppercase text-[10px]">Nó de Funil</span>
                             ) : log.kind === 'interacao' ? (
                               <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 font-bold uppercase text-[10px]">Interação</span>
+                            ) : log.kind === 'teste' ? (
+                              <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 font-bold uppercase text-[10px]">Teste</span>
                             ) : log.kind === 'disparo_sessao' ? (
                               <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 font-bold uppercase text-[10px]">Disparo (Sessão)</span>
                             ) : (

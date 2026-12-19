@@ -56,6 +56,7 @@ export default function ChatLogsModal({
               <option value="">Todas as origens</option>
               <option value="contact">Contact</option>
               <option value="user">Cliente</option>
+              <option value="teste">Teste</option>
             </select>
             <select
               value={chatStatusFilter}
@@ -126,7 +127,11 @@ export default function ChatLogsModal({
                             {log.phone}
                           </td>
                           <td className="px-4 py-3 text-gray-400 capitalize">
-                            {log.sender_type === 'user' ? 'Cliente' : log.sender_type === 'agent' ? 'Agente' : log.sender_type}
+                            {log.sender_type === 'teste' ? (
+                              <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 font-bold uppercase text-[10px]">
+                                Teste
+                              </span>
+                            ) : log.sender_type === 'user' ? 'Cliente' : log.sender_type === 'agent' ? 'Agente' : log.sender_type}
                           </td>
                           <td className="px-4 py-3 text-gray-500 dark:text-gray-400 max-w-[300px] truncate" title={log.content}>
                             {log.content || '-'}

@@ -32,6 +32,7 @@ const mockFetch = () => vi.fn(async (url, opts = {}) => {
     return { ok: true, json: async () => ({ id: 8, name: 'Nova', api_key: 'zv_live_chave_de_teste', scopes: ['conversas:ler'] }) };
   }
   if (u.includes('/api-keys?kind=mcp')) return { ok: true, json: async () => [KEY] };
+  if (u.includes('/settings')) return { ok: true, json: async () => ({ WEBHOOK_BASE_URL: 'https://api.aryaraj.shop' }) };
   return { ok: true, json: async () => [] };
 });
 
@@ -59,9 +60,12 @@ describe('McpAccessPanel', () => {
     globalThis.fetch = mockFetch();
     render(<McpAccessPanel user={{ id: 1, client_id: 3 }} activeClient={{ id: 3 }} />);
 
-    // Aba inicial: Conexão (URL + exemplo de configuração)
+    // Aba inicial: Conexão (URL pública via WEBHOOK_BASE_URL + exemplo de configuração)
     expect(screen.getByRole('tab', { name: /Conexão/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('mcp-url').textContent).toMatch(/\/mcp$/);
+    await waitFor(() => {
+      expect(screen.getByTestId('mcp-url').textContent).toBe('https://api.aryaraj.shop/mcp');
+    });
+    expect(screen.getByTestId('mcp-config-example').textContent).toContain('https://api.aryaraj.shop/mcp');
     expect(screen.getByTestId('mcp-config-example').textContent).toContain('zv_live_SUA_CHAVE_AQUI');
     expect(screen.queryByLabelText('Nome da chave MCP')).not.toBeInTheDocument();
 

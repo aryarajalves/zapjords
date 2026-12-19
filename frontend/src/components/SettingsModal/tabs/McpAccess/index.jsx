@@ -3,7 +3,7 @@ import { FiActivity, FiCheckSquare, FiKey, FiLink, FiShield } from 'react-icons/
 import useMcpAccess from './useMcpAccess';
 import useMcpDispatchApprovals from './useMcpDispatchApprovals';
 import { buildMcpUrl } from './mcpAccessUtils';
-import { API_URL } from '../../../../config';
+import { API_URL, WEBHOOK_BASE_URL } from '../../../../config';
 import McpAccessUrlCard from './McpAccessUrlCard';
 import McpAccessKeyForm from './McpAccessKeyForm';
 import McpAccessKeyList from './McpAccessKeyList';
@@ -21,7 +21,7 @@ const SECTIONS = [
 // Seção "Acesso via MCP (ZapVoice como servidor)" organizada em sub-abas internas
 const McpAccessPanel = ({ user, activeClient }) => {
     const mcp = useMcpAccess({ user, activeClient });
-    const mcpUrl = buildMcpUrl(API_URL);
+    const mcpUrl = buildMcpUrl(mcp.publicBaseUrl || WEBHOOK_BASE_URL || API_URL);
     const approvals = useMcpDispatchApprovals({ user, activeClient });
     const [section, setSection] = useState('connection');
 

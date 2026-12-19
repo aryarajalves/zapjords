@@ -6,6 +6,7 @@ mensagem MCP (initialize, tools/list, tools/call) é processada sem chave válid
 com escopo MCP. A identidade fica em scope["state"]["mcp_auth"] para as ferramentas.
 """
 import contextlib
+import contextvars
 import json
 from typing import Optional
 
@@ -15,6 +16,9 @@ from . import config
 from .autenticacao import autenticar, extrair_token, extrair_ip
 
 logger = setup_logger("mcp_asgi")
+
+# Identidade da chave autenticada na requisição atual (usada em tools/list para filtrar por escopo)
+mcp_auth_atual: contextvars.ContextVar[Optional[object]] = contextvars.ContextVar("mcp_auth_atual", default=None)
 
 
 async def _responder_json(send, status: int, corpo: dict, extra_headers: Optional[list] = None) -> None:
@@ -93,4 +97,8 @@ class McpAsgiApp:
             db.close()
 
         scope.setdefault("state", {})["mcp_auth"] = auth
-        await self._servidor.session_manager.handle_request(scope, receive, send)
+        token_ctx = mcp_auth_atual.set(auth)
+        try:
+            await self._servidor.session_manager.handle_request(scope, receive, send)
+        finally:
+            mcp_auth_atual.reset(token_ctx)

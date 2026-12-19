@@ -12,6 +12,7 @@ const useMcpAccess = ({ user, activeClient }) => {
     const [revokingId, setRevokingId] = useState(null);
     const [createdKey, setCreatedKey] = useState(null);
     const [savingKeyId, setSavingKeyId] = useState(null);
+    const [publicBaseUrl, setPublicBaseUrl] = useState('');
 
     const clientId = activeClient?.id || user?.client_id || '';
 
@@ -44,6 +45,16 @@ const useMcpAccess = ({ user, activeClient }) => {
             setCatalog(Array.isArray(catalogData) ? catalogData : []);
             setKeys(Array.isArray(keysData) ? keysData : []);
             setUsage(Array.isArray(usageData) ? usageData : []);
+
+            try {
+                const settingsData = await request('/settings/');
+                const webhookBase = settingsData?.WEBHOOK_BASE_URL;
+                if (typeof webhookBase === 'string' && webhookBase.trim()) {
+                    setPublicBaseUrl(webhookBase.trim());
+                }
+            } catch {
+                // Mantém fallback (WEBHOOK_BASE_URL do frontend / API_URL) se /settings não responder
+            }
         } catch (err) {
             toast.error(err.message || 'Erro ao carregar o acesso via MCP.');
         } finally {
@@ -118,6 +129,7 @@ const useMcpAccess = ({ user, activeClient }) => {
 
     return {
         catalog, keys, usage, loading, creating, revokingId, createdKey, savingKeyId,
+        publicBaseUrl,
         setCreatedKey, createKey, revokeKey, updateKey, reload: loadAll,
     };
 };

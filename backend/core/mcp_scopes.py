@@ -41,6 +41,16 @@ MCP_SCOPES: Dict[str, dict] = {
         "ferramentas": ["listar_bloqueados"],
         "avisos": [],
     },
+    "bloqueados:escrever": {
+        "grupo": "Contatos",
+        "descricao": "Bloquear e desbloquear contatos na aba Contatos Bloqueados.",
+        "sensivel": False,
+        "escrita": True,
+        "nome": "Bloquear / desbloquear contatos",
+        "detalhe": "Deixa a IA enviar um contato para a aba Contatos Bloqueados (telefone e/ou e-mail, nome e motivo) ou removê-lo do bloqueio/repouso pelo telefone.",
+        "ferramentas": ["bloquear_contato", "desbloquear_contato"],
+        "avisos": ["Contatos bloqueados deixam de receber disparos automáticos na empresa da chave (e no mesmo projeto, quando houver)."],
+    },
     "templates:ler": {
         "grupo": "Templates",
         "descricao": "Listar templates do WhatsApp.",
@@ -102,6 +112,17 @@ MCP_SCOPES: Dict[str, dict] = {
         "ferramentas": ["criar_funil_simplificado"],
         "avisos": ["O funil é criado sem gatilhos: ele só roda depois que você configurar o gatilho no painel."],
     },
+    "funis:disparar": {
+        "grupo": "Funis",
+        "descricao": "Disparar um funil existente para um contato específico pelo telefone.",
+        "sensivel": False,
+        "escrita": True,
+        "custo": True,
+        "nome": "Disparar funis",
+        "detalhe": "Deixa a IA iniciar imediatamente a execução de um funil existente para um contato (telefone), respeitando bloqueios e evitando execução duplicada por padrão.",
+        "ferramentas": ["disparar_funil"],
+        "avisos": ["Envia mensagens reais para o contato informado no WhatsApp e pode gerar custo na Meta caso o funil use templates."],
+    },
     "webhooks:ler": {
         "grupo": "Webhooks",
         "descricao": "Ver integrações de webhook, histórico e disparos.",
@@ -151,6 +172,16 @@ MCP_SCOPES: Dict[str, dict] = {
         "detalhe": "Deixa a IA consultar o CRM: funis de venda, etapas, negócios com valores e o catálogo de produtos.",
         "ferramentas": ["listar_funis_venda_crm", "listar_etapas_crm", "listar_negocios_crm", "buscar_negocio_por_telefone", "listar_produtos_crm"],
         "avisos": [],
+    },
+    "crm:escrever": {
+        "grupo": "CRM",
+        "descricao": "Criar ou mover negócios (cards) entre etapas do CRM.",
+        "sensivel": False,
+        "escrita": True,
+        "nome": "Editar CRM (mover/criar negócios)",
+        "detalhe": "Deixa a IA mover negócios existentes entre etapas ou criar/atualizar o card de um contato pelo telefone (funil, coluna, produto, valor, motivo de desistência e observações).",
+        "ferramentas": ["mover_negocio_etapa_crm", "criar_ou_mover_negocio_crm"],
+        "avisos": ["Altera diretamente os cards do CRM da empresa da chave (não apaga registros e não envia mensagens)."],
     },
 }
 
