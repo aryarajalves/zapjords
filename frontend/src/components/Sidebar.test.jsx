@@ -202,4 +202,24 @@ describe('Sidebar', () => {
     expect(onCloseMobile).toHaveBeenCalledTimes(1);
     expect(onSettings).toHaveBeenCalledTimes(1);
   });
+
+  it('marca o botão ativo com data-active e aria-current e rola a barra lateral até ele', () => {
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const { rerender } = render(<Sidebar {...baseProps} activeView="funnels" />);
+    const funnelsBtn = screen.getByTestId('nav-item-funnels');
+    expect(funnelsBtn).toHaveAttribute('data-active', 'true');
+    expect(funnelsBtn).toHaveAttribute('aria-current', 'page');
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+
+    scrollIntoViewMock.mockClear();
+    rerender(<Sidebar {...baseProps} activeView="log_viewer" />);
+    const serverLogsBtn = screen.getByTestId('nav-item-server_logs');
+    expect(serverLogsBtn).toHaveAttribute('data-active', 'true');
+    expect(serverLogsBtn).toHaveAttribute('aria-current', 'page');
+    expect(funnelsBtn).not.toHaveAttribute('data-active');
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    expect(scrollIntoViewMock.mock.instances[0]).toBe(serverLogsBtn);
+  });
 });

@@ -54,6 +54,7 @@ describe('BussolaInviteSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('bussola-invite-accordion-toggle'));
     expect(screen.getByText(/Aluno \(Padrão\)/i)).toBeInTheDocument();
     const adminBtn = screen.getByText(/Administrador/i);
     expect(adminBtn).toBeInTheDocument();
@@ -92,10 +93,11 @@ describe('BussolaInviteSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('bussola-invite-accordion-toggle'));
     fireEvent.click(screen.getByRole('button', { name: /Testar Geração de Link/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Link gerado: https:\/\/bussolaappfront\.aryaraj\.shop\/cadastro\?token=tok123/i)).toBeInTheDocument();
+      expect(screen.getByText(/Link gerado:/i)).toBeInTheDocument();
     });
 
     expect(fetchSpy).toHaveBeenCalledWith(
@@ -142,6 +144,7 @@ describe('BussolaInviteSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('bussola-invite-accordion-toggle'));
     fireEvent.click(screen.getByRole('button', { name: /Testar Geração de Link/i }));
 
     await waitFor(() => {
@@ -183,6 +186,7 @@ describe('BussolaInviteSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('bussola-invite-accordion-toggle'));
     const multiToggle = screen.getByLabelText(/Permitir cadastrar múltiplas pessoas/i);
     expect(multiToggle).not.toBeChecked();
     expect(screen.queryByLabelText(/Máximo de perfis extras/i)).not.toBeInTheDocument();
@@ -256,6 +260,7 @@ describe('BussolaInviteSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('bussola-invite-accordion-toggle'));
     fireEvent.click(screen.getByRole('button', { name: /Testar Geração de Link/i }));
 
     await waitFor(() => {

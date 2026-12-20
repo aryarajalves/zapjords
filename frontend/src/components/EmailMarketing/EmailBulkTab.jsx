@@ -16,6 +16,7 @@ export default function EmailBulkTab({ onNavigateHistory }) {
   const { activeClient } = useClient();
   const [templates, setTemplates] = useState([]);
   const [availableTags, setAvailableTags] = useState([]);
+  const [tagCounts, setTagCounts] = useState({});
   const [loading, setLoading] = useState(false);
   const [sendLoading, setSendLoading] = useState(false);
 
@@ -97,10 +98,11 @@ export default function EmailBulkTab({ onNavigateHistory }) {
   const fetchTags = async () => {
     if (!activeClient) return;
     try {
-      const res = await fetch(`${API_URL}/leads/filters`, { headers: getHeaders() });
+      const res = await fetch(`${API_URL}/leads/filters?only_with_email=true`, { headers: getHeaders() });
       if (res.ok) {
         const data = await res.json();
         setAvailableTags(data.tags || []);
+        setTagCounts(data.tag_counts || {});
       }
     } catch (err) {
       console.error("Erro ao carregar etiquetas:", err);
@@ -254,6 +256,7 @@ export default function EmailBulkTab({ onNavigateHistory }) {
               audienceType={audienceType}
               setAudienceType={setAudienceType}
               availableTags={availableTags}
+              tagCounts={tagCounts}
               selectedTag={formData.tag_name}
               onSelectTag={(tag) => setFormData(prev => ({ ...prev, tag_name: tag }))}
               selectedPipeline={selectedPipeline}

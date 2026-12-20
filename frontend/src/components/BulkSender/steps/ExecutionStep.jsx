@@ -347,15 +347,22 @@ const ExecutionStep = ({
 
 
 
-                        <div className="flex flex-col gap-4 pt-6">
+                        <div className="flex flex-col gap-3 pt-6">
                             <button
                                 onClick={() => handleSendWithQualityCheck({ recurringIsActive: true })}
                                 disabled={isSending}
-                                className={`w-full py-7 rounded-[2rem] font-black text-xl uppercase tracking-[0.4em] shadow-2xl transition-all active:scale-95 flex items-center justify-center gap-6 group relative overflow-hidden ${isSending ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-emerald-900/40'}`}
+                                className={`w-full py-5 px-6 rounded-[2rem] shadow-2xl transition-all active:scale-95 flex flex-col items-center justify-center gap-1 group relative overflow-hidden ${isSending ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-emerald-900/40'}`}
                             >
                                 <div className="absolute inset-0 bg-white/20 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 skew-x-12"></div>
-                                {isSending ? 'Processando...' : isRecurring ? 'Agendar Disparo Recorrente' : scheduledTime ? 'Agendar Disparo' : 'Iniciar Disparo'}
-                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" className={isSending ? 'animate-spin' : 'group-hover:translate-x-2 transition-transform'}><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+                                <span className={`font-black uppercase flex items-center justify-center gap-3 ${isRecurring ? 'text-base tracking-wider' : 'text-xl tracking-[0.25em]'}`}>
+                                    {isSending ? 'Processando...' : isRecurring ? 'Ativar e Agendar Recorrência' : scheduledTime ? 'Agendar Disparo' : 'Iniciar Disparo'}
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" className={`shrink-0 ${isSending ? 'animate-spin' : 'group-hover:translate-x-1 transition-transform'}`}><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+                                </span>
+                                {isRecurring && !isSending && (
+                                    <span className="text-[11px] font-medium normal-case tracking-normal text-emerald-50/90">
+                                        Roda sozinho no horário configurado (não dispara agora)
+                                    </span>
+                                )}
                             </button>
 
                             {isRecurring && (
@@ -363,9 +370,14 @@ const ExecutionStep = ({
                                     type="button"
                                     onClick={() => handleSendWithQualityCheck({ recurringIsActive: false })}
                                     disabled={isSending}
-                                    className={`w-full py-4 rounded-2xl font-black text-xs uppercase tracking-[0.2em] border transition-all active:scale-95 cursor-pointer ${isSending ? 'bg-slate-800/40 text-slate-600 border-white/5 cursor-not-allowed' : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/30'}`}
+                                    className={`w-full py-3.5 px-4 rounded-2xl border transition-all active:scale-95 cursor-pointer flex flex-col items-center gap-0.5 ${isSending ? 'bg-slate-800/40 text-slate-600 border-white/5 cursor-not-allowed' : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/30'}`}
                                 >
-                                    Apenas Criar Pausado (sem disparar)
+                                    <span className="font-black text-xs uppercase tracking-[0.15em]">
+                                        Salvar como Rascunho Pausado
+                                    </span>
+                                    <span className="text-[10px] font-medium normal-case tracking-normal text-amber-200/80">
+                                        Fica inativo até você apertar Play (▶)
+                                    </span>
                                 </button>
                             )}
                             

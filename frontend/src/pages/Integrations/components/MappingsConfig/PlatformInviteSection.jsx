@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FiUserPlus, FiPlus, FiTrash2, FiClock, FiBookOpen, FiInfo, FiRefreshCw, FiAlertCircle } from 'react-icons/fi';
+import { FiUserPlus, FiPlus, FiTrash2, FiClock, FiBookOpen, FiInfo, FiRefreshCw, FiAlertCircle, FiChevronDown } from 'react-icons/fi';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { useClient } from '../../../../contexts/ClientContext';
@@ -23,6 +23,7 @@ export default function PlatformInviteSection({ mapping, mIndex, updateMapping, 
   const [loadingCourses, setLoadingCourses] = useState(false);
   const [coursesMessage, setCoursesMessage] = useState(null);
   const [manualMode, setManualMode] = useState({});
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const fetchCourses = async () => {
     if (!activeClient?.id) return;
@@ -97,20 +98,36 @@ export default function PlatformInviteSection({ mapping, mIndex, updateMapping, 
               </p>
             </div>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              className="sr-only peer"
-              checked={isAutoInvite}
-              onChange={(e) => updateMapping(mIndex, 'auto_create_invite', e.target.checked)}
-            />
-            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-emerald-600"></div>
-          </label>
+          <div className="flex items-center gap-3 shrink-0">
+            <label
+              className="relative inline-flex items-center cursor-pointer"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                checked={isAutoInvite}
+                onChange={(e) => updateMapping(mIndex, 'auto_create_invite', e.target.checked)}
+              />
+              <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-emerald-600"></div>
+            </label>
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              data-testid="platform-invite-accordion-toggle"
+              onClick={() => setIsExpanded((prev) => !prev)}
+              className="p-1 text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+              title={isExpanded ? 'Recolher' : 'Expandir'}
+            >
+              <FiChevronDown size={16} className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
         </div>
 
-        {/* Conteúdo Aberto quando Ativo */}
-        {isAutoInvite && (
-          <div className="space-y-4 pt-2 animate-in slide-in-from-top-2 duration-300">
+        {/* Conteúdo Aberto quando Ativo e Expandido */}
+        {isExpanded && (
+          isAutoInvite ? (
+          <div className="space-y-4 pt-2 border-t border-emerald-500/10">
             {/* Linha de Configurações Básicas: Role e Duração */}
             <div className={`grid grid-cols-1 ${compact ? '' : 'md:grid-cols-2'} gap-4`}>
               {/* Função / Papel com Seletor Visual Pill para eliminar bug de fundo branco */}
@@ -307,6 +324,11 @@ export default function PlatformInviteSection({ mapping, mIndex, updateMapping, 
               </div>
             </div>
           </div>
+          ) : (
+            <p className="pt-2 border-t border-emerald-500/10 text-[10px] text-gray-500 italic">
+              Ative a chave ao lado para configurar o convite automático da Área de Membros.
+            </p>
+          )
         )}
       </div>
     </div>

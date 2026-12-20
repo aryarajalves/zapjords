@@ -31,6 +31,10 @@ export function formatTextToHtml(text) {
 export function useEmailTemplates({ activeClient }) {
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(6);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState(null);
 
@@ -67,15 +71,26 @@ export function useEmailTemplates({ activeClient }) {
     };
   };
 
-  const fetchTemplates = async () => {
+  const fetchTemplates = async (targetPage = page, targetLimit = limit) => {
     if (!activeClient) return;
     try {
       setLoading(true);
-      const res = await fetch(`${API_URL}/email/templates`, { headers: getHeaders() });
+      const res = await fetch(
+        `${API_URL}/email/templates?page=${targetPage}&limit=${targetLimit}`,
+        { headers: getHeaders() }
+      );
 
       if (res.ok) {
         const data = await res.json();
-        setTemplates(data || []);
+        if (Array.isArray(data)) {
+          setTemplates(data);
+          setTotal(data.length);
+          setTotalPages(1);
+        } else {
+          setTemplates(data?.items || []);
+          setTotal(Number(data?.total ?? 0));
+          setTotalPages(Math.max(1, Number(data?.total_pages ?? 1)));
+        }
       }
     } catch (err) {
       console.error("Erro ao listar templates de e-mail:", err);
@@ -85,8 +100,22 @@ export function useEmailTemplates({ activeClient }) {
   };
 
   useEffect(() => {
-    fetchTemplates();
+    setPage(1);
+    fetchTemplates(1, limit);
   }, [activeClient]);
+
+  const handlePageChange = (newPage) => {
+    const safePage = Math.max(1, Math.min(totalPages, newPage));
+    setPage(safePage);
+    fetchTemplates(safePage, limit);
+  };
+
+  const handleLimitChange = (newLimit) => {
+    const parsed = Number(newLimit) || 6;
+    setLimit(parsed);
+    setPage(1);
+    fetchTemplates(1, parsed);
+  };
 
   const handleOpenModal = (tmpl = null) => {
     if (tmpl) {
@@ -207,6 +236,12 @@ export function useEmailTemplates({ activeClient }) {
   return {
     templates,
     loading,
+    page,
+    limit,
+    total,
+    totalPages,
+    handlePageChange,
+    handleLimitChange,
     isModalOpen,
     setIsModalOpen,
     editingTemplate,

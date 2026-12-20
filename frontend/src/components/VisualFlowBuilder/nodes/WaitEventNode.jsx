@@ -64,19 +64,31 @@ const WaitEventNode = ({ id, data }) => {
                 </div>
             </div>
 
-            {/* Portas de Saída */}
-            <div className="flex justify-between mt-4 pt-2 border-t border-gray-100 dark:border-gray-700 relative">
-                <div className="flex flex-col items-start relative">
-                    <span className="text-[9px] font-black text-emerald-500 uppercase tracking-wider select-none flex items-center gap-0.5">
+            {/* Portas de Saída (Lateral Direita) */}
+            <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-gray-700 space-y-2">
+                <div className="relative flex items-center justify-end pr-1">
+                    <span className="text-[10px] font-black text-emerald-500 uppercase tracking-wider select-none flex items-center gap-1">
                         <FiCheck className="stroke-[3]" /> Realizado
                     </span>
-                    <Handle type="source" position={Position.Right} id="realizado" className="w-3 h-3 bg-emerald-500 !left-6" />
+                    <Handle
+                        type="source"
+                        position={Position.Right}
+                        id="realizado"
+                        style={{ right: -22, top: '50%' }}
+                        className="w-3 h-3 bg-emerald-500 border-2 border-white dark:border-gray-800"
+                    />
                 </div>
-                <div className="flex flex-col items-end relative">
-                    <span className="text-[9px] font-black text-rose-500 uppercase tracking-wider select-none flex items-center gap-0.5">
+                <div className="relative flex items-center justify-end pr-1">
+                    <span className="text-[10px] font-black text-rose-500 uppercase tracking-wider select-none flex items-center gap-1">
                         <FiX className="stroke-[3]" /> Não Realizado
                     </span>
-                    <Handle type="source" position={Position.Right} id="nao_realizado" className="w-3 h-3 bg-rose-500 !left-auto !right-6" />
+                    <Handle
+                        type="source"
+                        position={Position.Right}
+                        id="nao_realizado"
+                        style={{ right: -22, top: '50%' }}
+                        className="w-3 h-3 bg-rose-500 border-2 border-white dark:border-gray-800"
+                    />
                 </div>
             </div>
         </div>

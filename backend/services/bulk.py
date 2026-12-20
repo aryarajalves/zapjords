@@ -626,7 +626,8 @@ async def process_bulk_send(
                             else:
                                 is_skipped_24h = isinstance(res, dict) and res.get("skipped_24h") is True
                                 if is_skipped_24h:
-                                    record_skipped_status(trigger_id, meta["phone"])
+                                    skip_reason = res.get("skip_reason") or "Template já enviado nas últimas 24h"
+                                    record_skipped_status(trigger_id, meta["phone"], reason=skip_reason)
                                     batch_skipped += 1
                                 else:
                                     reason = "Erro na API da Meta ou dados inválidos"

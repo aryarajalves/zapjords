@@ -38,4 +38,13 @@ describe('ContactTabContent - campo único de etiquetas', () => {
 
     expect(updateMapping).toHaveBeenCalledWith(2, { chatwoot_label: ['Aluno', 'Comprador'], internal_tags: '' });
   });
+
+  it('renderiza o menu de etiquetas acima do modal de integração (z-[100000])', async () => {
+    const mapping = { chatwoot_label: [], internal_tags: '' };
+    render(<ContactTabContent mapping={mapping} mIndex={0} updateMapping={vi.fn()} chatwootLabels={[{ title: 'Comprador' }]} existingInternalTags={[]} />);
+
+    fireEvent.click(screen.getByText('Adicione etiquetas...').closest('[role="button"]'));
+    const menu = await screen.findByTestId('label-multiselect-menu');
+    expect(menu.className).toContain('z-[100000]');
+  });
 });

@@ -238,25 +238,34 @@ export const useRecipientSelector = ({
                 return toast.error("Nenhum número válido encontrado");
             }
 
-            setContacts(prev => {
-                const existingPhones = new Set(prev.map(c => normalizePhone(c.phone)));
-                const seenInBatch = new Set();
-                const uniqueIncoming = incoming.filter(c => {
-                    if (existingPhones.has(c.phone) || seenInBatch.has(c.phone)) return false;
-                    seenInBatch.add(c.phone);
-                    return true;
-                });
-                const duplicatesCount = incoming.length - uniqueIncoming.length;
-                if (duplicatesCount > 0) {
-                    toast.success(
-                        `Lista processada: ${incoming.length} linhas (${uniqueIncoming.length} contatos únicos, ${duplicatesCount} duplicados descartados)`,
-                        { icon: 'ℹ️', id: 'duplicates-ignored', duration: 5000 }
-                    );
-                } else {
-                    toast.success(`Lista processada: ${uniqueIncoming.length} contatos únicos carregados com sucesso!`);
-                }
-                return [...prev, ...uniqueIncoming];
+            const existingPhones = new Set(contacts.map(c => normalizePhone(c.phone)));
+            const seenInBatch = new Set();
+            const uniqueIncoming = incoming.filter(c => {
+                if (existingPhones.has(c.phone) || seenInBatch.has(c.phone)) return false;
+                seenInBatch.add(c.phone);
+                return true;
             });
+            const duplicatesCount = incoming.length - uniqueIncoming.length;
+
+            if (uniqueIncoming.length > 0) {
+                setContacts(prev => {
+                    const prevPhones = new Set(prev.map(c => normalizePhone(c.phone)));
+                    const toAdd = uniqueIncoming.filter(c => !prevPhones.has(c.phone));
+                    return toAdd.length > 0 ? [...prev, ...toAdd] : prev;
+                });
+            }
+
+            if (duplicatesCount > 0) {
+                toast.success(
+                    `Lista processada: ${incoming.length} linhas (${uniqueIncoming.length} contatos únicos, ${duplicatesCount} duplicados descartados)`,
+                    { icon: 'ℹ️', id: 'duplicates-ignored', duration: 5000 }
+                );
+            } else {
+                toast.success(
+                    `Lista processada: ${uniqueIncoming.length} contatos únicos carregados com sucesso!`,
+                    { id: 'list-processed' }
+                );
+            }
 
             setInputText('');
             setShowList(true);

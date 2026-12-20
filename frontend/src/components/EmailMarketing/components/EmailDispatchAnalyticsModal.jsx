@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FiX,
   FiBarChart2,
@@ -63,6 +64,15 @@ export default function EmailDispatchAnalyticsModal({ dispatch, onClose }) {
     setCurrentPage(1);
   }, [dispatch]);
 
+  useEffect(() => {
+    if (!dispatch) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [dispatch, onClose]);
+
   if (!dispatch) return null;
 
   const kpis = data?.kpis || {
@@ -97,8 +107,8 @@ export default function EmailDispatchAnalyticsModal({ dispatch, onClose }) {
 
   const topLinks = data?.top_clicked_links || [];
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-fade-in">
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-fade-in">
       <div
         className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
         onClick={e => e.stopPropagation()}
@@ -426,6 +436,7 @@ export default function EmailDispatchAnalyticsModal({ dispatch, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

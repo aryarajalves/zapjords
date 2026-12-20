@@ -7,6 +7,7 @@ export default function EmailAudienceSelector({
   audienceType,
   setAudienceType,
   availableTags,
+  tagCounts = {},
   selectedTag,
   onSelectTag,
   selectedPipeline,
@@ -136,6 +137,7 @@ export default function EmailAudienceSelector({
           </label>
           <SearchableTagSelect
             tags={availableTags}
+            tagCounts={tagCounts}
             selectedTag={selectedTag}
             onSelect={onSelectTag}
           />

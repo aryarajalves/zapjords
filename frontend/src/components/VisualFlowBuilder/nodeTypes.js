@@ -15,6 +15,7 @@ import PixelNode from './nodes/PixelNode';
 import CrmActionsNode from './nodes/CrmActionsNode';
 import HotLeadsNode from './nodes/HotLeadsNode';
 import SendTemplateNode from './nodes/SendTemplateNode';
+import SendEmailNode from './nodes/SendEmailNode';
 import CheckWindowNode from './nodes/CheckWindowNode';
 import WaitEventNode from './nodes/WaitEventNode';
 import InputDataNode from './nodes/InputDataNode';
@@ -41,6 +42,7 @@ const nodeTypes = {
     crmActionsNode: CrmActionsNode,
     hotLeadsNode: HotLeadsNode,
     sendTemplateNode: SendTemplateNode,
+    sendEmailNode: SendEmailNode,
     checkWindowNode: CheckWindowNode,
     waitEventNode: WaitEventNode,
     inputDataNode: InputDataNode,

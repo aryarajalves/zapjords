@@ -56,7 +56,7 @@ export default function SearchableTemplateSelect({ templates, selectedId, onSele
             )}
           </div>
 
-          <div className="max-h-56 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50">
+          <div className="max-h-56 overflow-y-auto overflow-x-hidden divide-y divide-gray-100 dark:divide-gray-700/50">
             {filteredTemplates.length === 0 ? (
               <div className="p-3 text-xs text-center text-gray-400 italic">
                 Nenhum template encontrado para "{searchQuery}"
@@ -71,17 +71,17 @@ export default function SearchableTemplateSelect({ templates, selectedId, onSele
                     setIsOpen(false);
                     setSearchQuery('');
                   }}
-                  className={`w-full px-3 py-2.5 text-left text-xs hover:bg-blue-500/10 dark:hover:bg-blue-500/20 transition-all flex flex-col gap-0.5 cursor-pointer ${
+                  className={`w-full min-w-0 overflow-hidden px-3 py-2.5 text-left text-xs hover:bg-blue-500/10 dark:hover:bg-blue-500/20 transition-all flex flex-col gap-0.5 cursor-pointer ${
                     String(t.id) === String(selectedId)
                       ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold'
                       : 'text-gray-700 dark:text-gray-200'
                   }`}
                 >
-                  <div className="font-bold flex items-center gap-1.5">
-                    <span>✉️</span>
-                    <span>{t.name}</span>
+                  <div className="font-bold flex items-center gap-1.5 min-w-0 w-full">
+                    <span className="shrink-0">✉️</span>
+                    <span className="truncate">{t.name}</span>
                   </div>
-                  <div className="text-[11px] text-gray-500 dark:text-gray-400 font-normal truncate">
+                  <div className="text-[11px] text-gray-500 dark:text-gray-400 font-normal truncate w-full">
                     Assunto: {t.subject}
                   </div>
                 </button>

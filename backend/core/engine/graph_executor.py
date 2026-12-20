@@ -21,6 +21,7 @@ from .nodes.business_hours import handle_business_hours_node
 from .nodes.crm_actions import handle_crm_actions_node
 from .nodes.hot_leads import handle_hot_leads_node
 from .nodes.send_template import handle_send_template_node
+from .nodes.send_email import handle_send_email_node
 from .nodes.check_window import handle_check_window_node
 from .nodes.wait_event import handle_wait_event_node
 from .nodes.input_data import handle_input_data_node
@@ -177,6 +178,8 @@ async def execute_graph_funnel(trigger, graph_data, chatwoot, conversation_id, c
                     logger.info(f"⏸️ [GRAPH] Nó {current_node_id} (Template) pausou a execução (Suspended).")
                     return
                 source_handle = res
+            elif node_type in ["sendEmailNode", "send_email"]:
+                source_handle = await handle_send_email_node(db, trigger, node, contact_phone, apply_vars_func)
             elif node_type in ["checkWindowNode", "check_window"]:
                 source_handle = await handle_check_window_node(db, trigger, node, chatwoot, contact_phone, conversation_id)
             elif node_type in ["waitEventNode", "wait_event"]:
@@ -187,15 +190,19 @@ async def execute_graph_funnel(trigger, graph_data, chatwoot, conversation_id, c
                 source_handle = res
             elif node_type in ["inputDataNode", "input_data"]:
                 res = await handle_input_data_node(db, trigger, node, chatwoot, conversation_id, contact_phone, apply_vars_func, funnel)
-                if isinstance(res, dict): conversation_id = res.get("conversation_id", conversation_id)
-                if res == "stop":
+                if isinstance(res, dict):
+                    conversation_id = res.get("conversation_id", conversation_id)
+                    res_status = res.get("status")
+                else:
+                    res_status = res
+                if res_status == "stop":
                     logger.info(f"⏸️ [GRAPH] Nó {current_node_id} (InputData) pausou a execução (Suspended).")
                     return
-                elif res == "abort":
+                elif res_status == "abort":
                     logger.warning(f"❌ [GRAPH] Nó {current_node_id} abortado.")
                     log_node_execution(db, trigger, current_node_id, "failed", f"Nó {node_type} ({current_node_id}) falhou durante a execução.")
                     return
-                source_handle = res
+                source_handle = res_status
             elif node_type in ["newConversationNode", "new_conversation"]:
                 source_handle = await handle_new_conversation_node(db, trigger, node, contact_phone, conversation_id)
             elif node_type in ["kanbanNode", "kanban_node", "salesKanbanNode"]:

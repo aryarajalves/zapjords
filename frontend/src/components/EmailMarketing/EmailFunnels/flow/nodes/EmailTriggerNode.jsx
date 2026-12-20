@@ -56,8 +56,8 @@ export default function EmailTriggerNode({ data }) {
       {/* Handle de Saída para o Próximo Passo */}
       <Handle
         type="source"
-        position={Position.Bottom}
-        className="!w-4.5 !h-4.5 !bg-blue-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(59,130,246,0.95)] !bottom-[-9px] !left-1/2 -translate-x-1/2 !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
+        position={Position.Right}
+        className="!w-4.5 !h-4.5 !bg-blue-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(59,130,246,0.95)] !right-[-9px] !top-1/2 -translate-y-1/2 !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
       />
     </div>
   );

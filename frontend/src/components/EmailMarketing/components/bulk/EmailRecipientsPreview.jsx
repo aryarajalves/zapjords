@@ -18,7 +18,7 @@ export default function EmailRecipientsPreview({
   recipients,
   previewLoading
 }) {
-  const [showRecipientsList, setShowRecipientsList] = useState(true);
+  const [showRecipientsList, setShowRecipientsList] = useState(false);
   const [recipientSearch, setRecipientSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [expandedRowKeys, setExpandedRowKeys] = useState({});

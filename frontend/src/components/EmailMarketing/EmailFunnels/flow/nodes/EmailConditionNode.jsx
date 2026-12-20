@@ -27,8 +27,8 @@ export default function EmailConditionNode({ id, data }) {
       {/* Handle Entrada Superior */}
       <Handle
         type="target"
-        position={Position.Top}
-        className="!w-4.5 !h-4.5 !bg-violet-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(139,92,246,0.95)] !top-[-9px] !left-1/2 -translate-x-1/2 !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
+        position={Position.Left}
+        className="!w-4.5 !h-4.5 !bg-violet-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(139,92,246,0.95)] !left-[-9px] !top-1/2 -translate-y-1/2 !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
       />
 
       {/* Cabeçalho */}
@@ -85,36 +85,32 @@ export default function EmailConditionNode({ id, data }) {
           </div>
         )}
 
-        {/* Indicadores Visuais das Duas Saídas */}
-        <div className="pt-2 border-t border-white/5 grid grid-cols-2 gap-2 text-[10px] font-bold">
-          <div className="flex items-center gap-1 text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-lg border border-emerald-500/20">
+        {/* Indicadores Visuais das Duas Saídas (Lateral Direita) */}
+        <div className="pt-2 border-t border-white/5 space-y-2 text-[10px] font-bold">
+          <div className="relative flex items-center justify-end gap-1.5 text-emerald-400 bg-emerald-500/10 px-2.5 py-1.5 rounded-lg border border-emerald-500/20">
             <FiCheckCircle size={12} />
             <span>SIM (Atende)</span>
+            <Handle
+              type="source"
+              id="true"
+              position={Position.Right}
+              style={{ right: -24, top: '50%' }}
+              className="!w-4.5 !h-4.5 !bg-emerald-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(16,185,129,0.95)] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
+            />
           </div>
-          <div className="flex items-center justify-end gap-1 text-rose-400 bg-rose-500/10 px-2 py-1 rounded-lg border border-rose-500/20">
-            <span>NÃO (Outro)</span>
+          <div className="relative flex items-center justify-end gap-1.5 text-rose-400 bg-rose-500/10 px-2.5 py-1.5 rounded-lg border border-rose-500/20">
             <FiXCircle size={12} />
+            <span>NÃO (Outro)</span>
+            <Handle
+              type="source"
+              id="false"
+              position={Position.Right}
+              style={{ right: -24, top: '50%' }}
+              className="!w-4.5 !h-4.5 !bg-rose-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(244,63,94,0.95)] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
+            />
           </div>
         </div>
       </div>
-
-      {/* Saída 1: SIM (Esquerda) */}
-      <Handle
-        type="source"
-        id="true"
-        position={Position.Bottom}
-        style={{ left: '25%' }}
-        className="!w-4.5 !h-4.5 !bg-emerald-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(16,185,129,0.95)] !bottom-[-9px] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
-      />
-
-      {/* Saída 2: NÃO (Direita) */}
-      <Handle
-        type="source"
-        id="false"
-        position={Position.Bottom}
-        style={{ left: '75%' }}
-        className="!w-4.5 !h-4.5 !bg-rose-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(244,63,94,0.95)] !bottom-[-9px] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
-      />
     </div>
   );
 }

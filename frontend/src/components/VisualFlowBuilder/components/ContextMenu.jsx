@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
     FiMessageSquare, FiImage, FiMic, FiClock, FiCpu, 
     FiShuffle, FiLink, FiTag, FiUser, FiCalendar, 
-    FiGlobe, FiGift, FiTarget, FiSearch, FiSliders, FiZap, FiFileText, FiDatabase, FiGitBranch, FiFolder, FiTrello, FiUserPlus
+    FiGlobe, FiGift, FiTarget, FiSearch, FiSliders, FiZap, FiFileText, FiDatabase, FiGitBranch, FiFolder, FiTrello, FiUserPlus, FiMail
 } from 'react-icons/fi';
 import { useAuth } from '../../../AuthContext';
 
@@ -56,6 +56,15 @@ const ContextMenu = ({ top, left, onClose, onAddNode }) => {
             colorClass: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-500 group-hover:bg-emerald-200',
             hoverBg: 'hover:bg-emerald-50 dark:hover:bg-emerald-900/30 hover:text-emerald-600',
             keywords: ['template meta', 'modelo', 'meta', 'mensagem ativa', 'whatsapp oficial', 'template']
+        },
+        {
+            type: 'sendEmailNode',
+            label: 'Enviar E-mail',
+            category: 'Conteúdo',
+            icon: FiMail,
+            colorClass: 'bg-sky-100 dark:bg-sky-900/50 text-sky-500 group-hover:bg-sky-200',
+            hoverBg: 'hover:bg-sky-50 dark:hover:bg-sky-900/30 hover:text-sky-600',
+            keywords: ['email', 'e-mail', 'enviar email', 'template email', 'smtp', 'brevo', 'correio']
         },
         {
             type: 'checkWindowNode',

@@ -92,7 +92,7 @@ export default function LabelMultiSelect({ value = [], onChange, options = [], p
     <div
       ref={menuRef}
       data-testid="label-multiselect-menu"
-      className="fixed z-[9999] bg-white dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden"
+      className="fixed z-[100000] bg-white dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden"
       style={coords.up ? { left: coords.left, width: coords.width, bottom: coords.bottom } : { left: coords.left, width: coords.width, top: coords.top }}
     >
       <div className="p-2 border-b border-gray-100 dark:border-white/5">

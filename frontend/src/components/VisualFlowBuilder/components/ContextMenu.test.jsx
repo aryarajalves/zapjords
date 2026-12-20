@@ -35,6 +35,7 @@ vi.mock('react-icons/fi', () => ({
   FiGitBranch: () => <span data-testid="icon-gitbranch" />,
   FiFolder: () => <span data-testid="icon-folder" />,
   FiTrello: () => <span data-testid="icon-trello" />,
+  FiMail: () => <span data-testid="icon-mail" />,
 }));
 
 const defaultProps = {
@@ -76,6 +77,10 @@ describe('ContextMenu', () => {
     const folderButton = screen.getByText('Pasta / Seção Organizadora');
     fireEvent.click(folderButton);
     expect(defaultProps.onAddNode).toHaveBeenCalledWith('folderNode');
+
+    const emailButton = screen.getByText('Enviar E-mail');
+    fireEvent.click(emailButton);
+    expect(defaultProps.onAddNode).toHaveBeenCalledWith('sendEmailNode');
   });
 
   it('chama onClose ao sair com o mouse (onMouseLeave)', () => {

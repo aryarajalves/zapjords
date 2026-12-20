@@ -23,8 +23,8 @@ export default function EmailSplitNode({ id, data }) {
       {/* Handle Entrada Superior */}
       <Handle
         type="target"
-        position={Position.Top}
-        className="!w-4.5 !h-4.5 !bg-cyan-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(6,182,212,0.95)] !top-[-9px] !left-1/2 -translate-x-1/2 !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
+        position={Position.Left}
+        className="!w-4.5 !h-4.5 !bg-cyan-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(6,182,212,0.95)] !left-[-9px] !top-1/2 -translate-y-1/2 !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
       />
 
       {/* Cabeçalho */}
@@ -71,34 +71,30 @@ export default function EmailSplitNode({ id, data }) {
           />
         </div>
 
-        {/* Indicadores Visuais das Duas Saídas */}
-        <div className="pt-2 border-t border-white/5 grid grid-cols-2 gap-2 text-[10px] font-bold">
-          <div className="text-cyan-300 bg-cyan-500/10 px-2 py-1 rounded-lg border border-cyan-500/20 text-center">
-            ROTA A ({splitRatio}%)
+        {/* Indicadores Visuais das Duas Saídas (Lateral Direita) */}
+        <div className="pt-2 border-t border-white/5 space-y-2 text-[10px] font-bold">
+          <div className="relative flex items-center justify-end text-cyan-300 bg-cyan-500/10 px-2.5 py-1.5 rounded-lg border border-cyan-500/20">
+            <span>ROTA A ({splitRatio}%)</span>
+            <Handle
+              type="source"
+              id="branch_a"
+              position={Position.Right}
+              style={{ right: -24, top: '50%' }}
+              className="!w-4.5 !h-4.5 !bg-cyan-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(6,182,212,0.95)] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
+            />
           </div>
-          <div className="text-fuchsia-300 bg-fuchsia-500/10 px-2 py-1 rounded-lg border border-fuchsia-500/20 text-center">
-            ROTA B ({100 - splitRatio}%)
+          <div className="relative flex items-center justify-end text-fuchsia-300 bg-fuchsia-500/10 px-2.5 py-1.5 rounded-lg border border-fuchsia-500/20">
+            <span>ROTA B ({100 - splitRatio}%)</span>
+            <Handle
+              type="source"
+              id="branch_b"
+              position={Position.Right}
+              style={{ right: -24, top: '50%' }}
+              className="!w-4.5 !h-4.5 !bg-fuchsia-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(217,70,239,0.95)] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
+            />
           </div>
         </div>
       </div>
-
-      {/* Saída Rota A (Esquerda) */}
-      <Handle
-        type="source"
-        id="branch_a"
-        position={Position.Bottom}
-        style={{ left: '25%' }}
-        className="!w-4.5 !h-4.5 !bg-cyan-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(6,182,212,0.95)] !bottom-[-9px] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
-      />
-
-      {/* Saída Rota B (Direita) */}
-      <Handle
-        type="source"
-        id="branch_b"
-        position={Position.Bottom}
-        style={{ left: '75%' }}
-        className="!w-4.5 !h-4.5 !bg-fuchsia-500 !border-[2.5px] !border-white !shadow-[0_0_12px_rgba(217,70,239,0.95)] !bottom-[-9px] !z-50 hover:!scale-125 !transition-transform !cursor-crosshair"
-      />
     </div>
   );
 }

@@ -95,8 +95,8 @@ describe('ScheduleCalendar Component', () => {
 
         // Wait for fetch events to complete and verify events are rendered on grid
         await waitFor(() => {
-            expect(screen.getByText('Template Boas Vindas')).toBeInTheDocument();
-            expect(screen.getByText('Funil Promocional')).toBeInTheDocument();
+            expect(screen.getAllByText('Template Boas Vindas').length).toBeGreaterThan(0);
+            expect(screen.getAllByText('Funil Promocional').length).toBeGreaterThan(0);
         });
     });
 

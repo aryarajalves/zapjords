@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FiTrello, FiAlertCircle } from 'react-icons/fi';
+import { FiTrello, FiAlertCircle, FiChevronDown } from 'react-icons/fi';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
 import { useClient } from '../../../../contexts/ClientContext';
@@ -12,6 +12,7 @@ export default function KanbanSection({ mapping, mIndex, updateMapping }) {
   const [stages, setStages] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   // 1. Carregar pipelines e catálogo de produtos
   useEffect(() => {
@@ -107,12 +108,25 @@ export default function KanbanSection({ mapping, mIndex, updateMapping }) {
     <div className="pt-6 border-t border-gray-50 dark:border-slate-800">
       <div className="bg-blue-500/5 dark:bg-blue-500/[0.03] border border-blue-500/10 rounded-2xl p-5 space-y-4">
         {/* Cabeçalho do Card */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-blue-500/10 rounded-lg flex items-center justify-center text-blue-500">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={isExpanded}
+          data-testid="kanban-accordion-toggle"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsExpanded((prev) => !prev);
+            }
+          }}
+          className="flex items-center justify-between gap-3 cursor-pointer select-none"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 bg-blue-500/10 rounded-lg flex items-center justify-center text-blue-500 shrink-0">
               <FiTrello size={16} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h5 className="text-[11px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-tight">
                 Kanban de Vendas (CRM)
               </h5>
@@ -121,21 +135,31 @@ export default function KanbanSection({ mapping, mIndex, updateMapping }) {
               </p>
             </div>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              className="sr-only peer"
-              checked={isKanbanActive}
-              onChange={(e) => updateMapping(mIndex, 'kanban_active', e.target.checked)}
-              data-testid="kanban-active-toggle"
+          <div className="flex items-center gap-3 shrink-0">
+            <label
+              className="relative inline-flex items-center cursor-pointer"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                checked={isKanbanActive}
+                onChange={(e) => updateMapping(mIndex, 'kanban_active', e.target.checked)}
+                data-testid="kanban-active-toggle"
+              />
+              <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-blue-600"></div>
+            </label>
+            <FiChevronDown
+              size={16}
+              className={`text-blue-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
             />
-            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-blue-600"></div>
-          </label>
+          </div>
         </div>
 
         {/* Formulário de Configuração do Kanban */}
-        {isKanbanActive && (
-          <div className="space-y-4 pt-2 animate-in slide-in-from-top-2 duration-300" data-testid="kanban-config-fields">
+        {isExpanded && (
+          isKanbanActive ? (
+          <div className="space-y-4 pt-2 border-t border-blue-500/10" data-testid="kanban-config-fields">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Pipeline */}
               <div className="space-y-1.5">
@@ -243,6 +267,11 @@ export default function KanbanSection({ mapping, mIndex, updateMapping }) {
               </div>
             )}
           </div>
+          ) : (
+            <p className="pt-2 border-t border-blue-500/10 text-[10px] text-gray-500 italic">
+              Ative a chave ao lado para configurar o movimento do contato no Kanban de Vendas.
+            </p>
+          )
         )}
       </div>
     </div>

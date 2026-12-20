@@ -6,7 +6,8 @@ import {
   FiCheckCircle,
   FiAlertCircle,
   FiLoader,
-  FiPlay
+  FiPlay,
+  FiChevronDown
 } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import { API_URL } from '../../../../config';
@@ -34,6 +35,7 @@ export default function BussolaInviteSection({
   const currentValidity = mapping.bussola_validity_type || 'never';
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const handleTestInvite = async () => {
     setTesting(true);
@@ -98,12 +100,25 @@ export default function BussolaInviteSection({
     <div className="pt-6 border-t border-gray-50 dark:border-slate-800">
       <div className="bg-amber-500/5 dark:bg-amber-500/[0.03] border border-amber-500/10 rounded-2xl p-5 space-y-4">
         {/* Cabeçalho do Card */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-amber-500/10 rounded-lg flex items-center justify-center text-amber-500">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={isExpanded}
+          data-testid="bussola-invite-accordion-toggle"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsExpanded((prev) => !prev);
+            }
+          }}
+          className="flex items-center justify-between gap-3 cursor-pointer select-none"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 bg-amber-500/10 rounded-lg flex items-center justify-center text-amber-500 shrink-0">
               <FiCompass size={16} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h5 className="text-[11px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-tight">
                 Criação Automática de Acesso (App Bússola Astrológica)
               </h5>
@@ -112,20 +127,30 @@ export default function BussolaInviteSection({
               </p>
             </div>
           </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              className="sr-only peer"
-              checked={isAutoInvite}
-              onChange={(e) => updateMapping(mIndex, 'bussola_auto_create_invite', e.target.checked)}
+          <div className="flex items-center gap-3 shrink-0">
+            <label
+              className="relative inline-flex items-center cursor-pointer"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                checked={isAutoInvite}
+                onChange={(e) => updateMapping(mIndex, 'bussola_auto_create_invite', e.target.checked)}
+              />
+              <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-amber-500"></div>
+            </label>
+            <FiChevronDown
+              size={16}
+              className={`text-amber-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
             />
-            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-amber-500"></div>
-          </label>
+          </div>
         </div>
 
-        {/* Conteúdo Aberto quando Ativo */}
-        {isAutoInvite && (
-          <div className="space-y-4 pt-2 animate-in slide-in-from-top-2 duration-300">
+        {/* Conteúdo Aberto quando Ativo e Expandido */}
+        {isExpanded && (
+          isAutoInvite ? (
+          <div className="space-y-4 pt-2 border-t border-amber-500/10">
             {/* Linha de Configurações Básicas: Role e Validade */}
             <div className={`grid grid-cols-1 ${compact ? '' : 'md:grid-cols-2'} gap-4`}>
               {/* Função / Papel */}
@@ -241,6 +266,11 @@ export default function BussolaInviteSection({
               </div>
             </div>
           </div>
+          ) : (
+            <p className="pt-2 border-t border-amber-500/10 text-[10px] text-gray-500 italic">
+              Ative a chave ao lado para configurar o convite automático do App Bússola.
+            </p>
+          )
         )}
       </div>
     </div>

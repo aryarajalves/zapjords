@@ -106,6 +106,7 @@ describe('KanbanSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('kanban-accordion-toggle'));
     await waitFor(() => {
       expect(screen.getByText('Pipeline Vendas (Padrão)')).toBeDefined();
     });
@@ -134,6 +135,7 @@ describe('KanbanSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('kanban-accordion-toggle'));
     await waitFor(() => {
       expect(screen.getByText(/Mentoria Elite \(R\$ 1\.500,00\)/)).toBeDefined();
     });
@@ -161,6 +163,7 @@ describe('KanbanSection', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('kanban-accordion-toggle'));
     await waitFor(() => {
       expect(screen.getByTestId('kanban-lost-reason-container')).toBeDefined();
     }, { timeout: 3000 });

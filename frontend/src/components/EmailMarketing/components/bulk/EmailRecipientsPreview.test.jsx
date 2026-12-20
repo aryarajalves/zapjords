@@ -22,6 +22,10 @@ describe('EmailRecipientsPreview Unit Tests', () => {
 
     render(<EmailRecipientsPreview recipients={recipients} previewLoading={false} />);
 
+    // Inicia oculto por padrão
+    expect(screen.queryByText('vanessa.cliente@astrowake.com')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Ver e-mails/i }));
+
     expect(screen.getByText('vanessa.cliente@astrowake.com')).toBeInTheDocument();
     expect(screen.getByText('(Vanessa Silva)')).toBeInTheDocument();
 

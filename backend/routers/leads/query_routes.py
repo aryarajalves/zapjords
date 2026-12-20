@@ -288,6 +288,7 @@ def get_lead_ddi_ddd_filters(
 @router.get("/leads/filters", summary="Obter valores únicos para filtros")
 def get_lead_filters(
     only_leads: bool = False,
+    only_with_email: bool = False,
     client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_user)
@@ -312,19 +313,30 @@ def get_lead_filters(
         .filter(filter_clause)\
         .distinct().all()
     
-    # Get all tags, split them and return unique sorted list
-    all_tags_raw = db.query(models.WebhookLead.tags)\
-        .filter(filter_clause, models.WebhookLead.tags != None)\
-        .distinct().all()
-    
+    # Get all tags, split them and return unique sorted list + contagem por etiqueta
+    tag_query = db.query(models.WebhookLead.tags).filter(filter_clause, models.WebhookLead.tags != None)
+    if only_with_email:
+        tag_query = tag_query.filter(
+            models.WebhookLead.email.isnot(None),
+            models.WebhookLead.email != "",
+            models.WebhookLead.email.like("%@%"),
+        )
+    all_tags_rows = tag_query.all()
+
     unique_tags_map = {}
-    for row in all_tags_raw:
+    tag_counts_lower = {}
+    for row in all_tags_rows:
         if row[0]:
+            # Evita contar o mesmo contato duas vezes para a mesma etiqueta (case-insensitive)
+            seen_in_lead = set()
             parts = [t.strip() for t in row[0].split(',') if t.strip()]
             for p in parts:
                 key = p.lower()
                 if key not in unique_tags_map:
                     unique_tags_map[key] = p
+                if key not in seen_in_lead:
+                    seen_in_lead.add(key)
+                    tag_counts_lower[key] = tag_counts_lower.get(key, 0) + 1
 
     # Buscar também etiquetas internas mapeadas nas configurações de integração do cliente (a menos que only_leads seja True)
     if not only_leads:
@@ -378,10 +390,14 @@ def get_lead_filters(
     except Exception as e:
         logger.error(f"Erro ao buscar clientes criadores de leads: {e}")
 
+    sorted_tags = sorted(list(unique_tags_map.values()), key=lambda x: x.lower())
+    tag_counts = {tag: tag_counts_lower.get(tag.lower(), 0) for tag in sorted_tags}
+
     return {
         "event_types": [e[0] for e in event_types if e[0]],
         "product_names": [p[0] for p in product_names if p[0]],
-        "tags": sorted(list(unique_tags_map.values()), key=lambda x: x.lower()),
+        "tags": sorted_tags,
+        "tag_counts": tag_counts,
         "imported_by_clients": imported_by_clients
     }
 

@@ -1,6 +1,6 @@
 import React from 'react';
-import { FiLink } from 'react-icons/fi';
 import TemplatePreview from '../../../BulkSender/common/TemplatePreview';
+import MediaHeaderUploader from '../../../BulkSender/common/MediaHeaderUploader';
 import TemplateSelectorDropdown from '../../TemplateSelectorDropdown';
 import ButtonActionsSection from '../../../BulkSender/steps/ButtonActionsSection';
 import AbTestConfigSection from '../../../BulkSender/steps/AbTestConfigSection';
@@ -34,6 +34,13 @@ export default function ViewMessageModalEditMode({
     ? extractAbCombinedVariables(abVariants, templates).filter((v) => v.key !== 'HEADER_0')
     : extractTemplateVariables(selectedTemplateObj);
   const templateButtons = extractTemplateButtons(selectedTemplateObj);
+  const hasAnyUtilityTemplate = abTestEnabled
+    ? (abVariants || []).some((v) => {
+        if (!v?.template_name) return false;
+        const tpl = (templates || []).find((t) => t.name === v.template_name);
+        return String(tpl?.category || '').toUpperCase() === 'UTILITY';
+      })
+    : String(selectedTemplateObj?.category || '').toUpperCase() === 'UTILITY';
 
   return (
     <div className="space-y-6">
@@ -83,11 +90,20 @@ export default function ViewMessageModalEditMode({
         />
       )}
 
-      {/* Proteção Utilidade -> Marketing */}
-      {setAbortOnUtilityToMarketing && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25">
-          <div>
-            <p className="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+      {/* Proteção Utilidade -> Marketing (apenas quando houver template de Utilidade) */}
+      {hasAnyUtilityTemplate && setAbortOnUtilityToMarketing && (
+        <div
+          data-testid="recurring-edit-utility-guard-card"
+          className={`flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border transition-colors ${
+            abortOnUtilityToMarketing
+              ? 'bg-emerald-500/10 border-emerald-500/30'
+              : 'bg-slate-900/60 border-white/10'
+          }`}
+        >
+          <div className="space-y-0.5">
+            <p className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+              abortOnUtilityToMarketing ? 'text-emerald-300' : 'text-slate-300'
+            }`}>
               <span>🛡️</span> Proteção Utilidade → Marketing
             </p>
             <p className="text-[11px] text-slate-300">
@@ -96,15 +112,29 @@ export default function ViewMessageModalEditMode({
           </div>
           <button
             type="button"
+            role="switch"
+            aria-checked={Boolean(abortOnUtilityToMarketing)}
             data-testid="recurring-edit-utility-guard-toggle"
             onClick={() => setAbortOnUtilityToMarketing(!abortOnUtilityToMarketing)}
-            className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider transition-all ${
+            className={`px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider flex items-center gap-2.5 flex-shrink-0 transition-all cursor-pointer ${
               abortOnUtilityToMarketing
-                ? 'bg-amber-500/20 text-amber-200 border-amber-400/50'
-                : 'bg-slate-900/70 text-slate-400 border-white/10'
+                ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
+                : 'bg-slate-950/80 text-slate-400 border-white/10 hover:text-slate-200'
             }`}
           >
-            {abortOnUtilityToMarketing ? 'Ativada' : 'Desativada'}
+            <span className={`w-2 h-2 rounded-full ${abortOnUtilityToMarketing ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+            <span>{abortOnUtilityToMarketing ? 'Ativada' : 'Desativada'}</span>
+            <span
+              className={`w-9 h-5 rounded-full relative transition-colors ${
+                abortOnUtilityToMarketing ? 'bg-emerald-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${
+                  abortOnUtilityToMarketing ? 'left-[18px]' : 'left-0.5'
+                }`}
+              />
+            </span>
           </button>
         </div>
       )}
@@ -114,22 +144,11 @@ export default function ViewMessageModalEditMode({
         <div className="space-y-6 pt-4 border-t border-white/5">
           {/* Cabeçalho de Mídia se aplicável (modo simples; no Teste A/B cada variante tem seu próprio MediaHeaderUploader) */}
           {!abTestEnabled && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat) && (
-            <div className="p-5 bg-slate-800/40 border border-white/5 rounded-3xl space-y-3">
-              <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                <FiLink className="text-purple-400" />
-                URL da Mídia do Cabeçalho ({headerFormat})
-              </label>
-              <input 
-                type="text"
-                value={templateParams['HEADER_0'] || ''}
-                onChange={(e) => handleParamChange('HEADER_0', e.target.value)}
-                placeholder={`Cole o link público da ${headerFormat.toLowerCase()}...`}
-                className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-3 text-white font-medium text-xs outline-none focus:border-purple-500/50 shadow-inner"
-              />
-              <p className="text-[10px] text-slate-500 italic">
-                Preencha com uma URL de imagem/vídeo direta para envio (ex: https://site.com/imagem.jpg).
-              </p>
-            </div>
+            <MediaHeaderUploader
+              format={headerFormat}
+              templateParams={templateParams}
+              handleParamChange={handleParamChange}
+            />
           )}
 
           {/* Variáveis do Corpo */}

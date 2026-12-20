@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+import math
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 import models
 from core.deps import get_current_user, get_db, get_validated_client_id
@@ -123,17 +127,44 @@ async def send_test_email(
 
 @router.get("/templates", summary="Listar Templates de E-mail")
 def list_email_templates(
+    page: Optional[int] = Query(None, ge=1, description="Página atual (ativa modo paginado)"),
+    limit: Optional[int] = Query(None, ge=1, le=100, description="Itens por página (máx. 100)"),
+    search: Optional[str] = Query(None, max_length=100, description="Filtro por nome ou assunto"),
     client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
-    templates = (
-        db.query(models.EmailTemplate)
-        .filter_by(client_id=client_id, is_active=True)
-        .order_by(models.EmailTemplate.updated_at.desc())
-        .all()
-    )
-    return templates
+    query = db.query(models.EmailTemplate).filter_by(client_id=client_id, is_active=True)
+
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                models.EmailTemplate.name.ilike(term),
+                models.EmailTemplate.subject.ilike(term),
+            )
+        )
+
+    query = query.order_by(models.EmailTemplate.updated_at.desc(), models.EmailTemplate.id.desc())
+
+    # Retrocompatível: sem page/limit retorna array direto para seletores/dropdowns
+    if page is None and limit is None:
+        return query.all()
+
+    effective_page = page or 1
+    effective_limit = limit or 6
+    total = query.count()
+    total_pages = max(1, math.ceil(total / effective_limit))
+    offset = (effective_page - 1) * effective_limit
+    items = query.offset(offset).limit(effective_limit).all()
+
+    return {
+        "items": items,
+        "total": total,
+        "page": effective_page,
+        "limit": effective_limit,
+        "total_pages": total_pages,
+    }
 
 
 @router.post("/templates", summary="Criar Template de E-mail")

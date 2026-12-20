@@ -1,7 +1,87 @@
 from datetime import datetime, timezone, timedelta
 from typing import Optional
+import zoneinfo
 from sqlalchemy import or_
 import models
+
+BRAZIL_TZ = zoneinfo.ZoneInfo("America/Sao_Paulo")
+
+
+def format_skip_24h_reason(last_sent_at: Optional[datetime]) -> str:
+    """Formata o motivo do skip de 24h incluindo data e hora de Brasília do último envio."""
+    base = "Template já enviado nas últimas 24h"
+    if not last_sent_at:
+        return base
+    dt = last_sent_at
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dt_br = dt.astimezone(BRAZIL_TZ)
+    return f"{base} (último envio em {dt_br.strftime('%d/%m/%Y às %H:%M:%S')})"
+
+
+def get_last_template_sent_at(db, client_id: int, phone: str, template_name: str) -> Optional[datetime]:
+    """
+    Retorna o timestamp UTC do último envio sem erro do mesmo template para o telefone
+    dentro da janela efetiva de 24h (MessageStatus ou ContactTemplateHistory), ou None.
+    """
+    clean_tpl = _clean_template_name(template_name)
+    if not phone or not clean_tpl:
+        return None
+
+    clean_phone = ''.join(filter(str.isdigit, str(phone)))
+    if not clean_phone:
+        return None
+
+    suffix = clean_phone[-10:] if len(clean_phone) >= 10 else clean_phone
+    cutoff = _get_effective_cutoff(db, client_id, clean_tpl)
+
+    msg_q = db.query(models.MessageStatus.timestamp).filter(
+        or_(
+            models.MessageStatus.template_name == clean_tpl,
+            models.MessageStatus.template_name.like(f"{clean_tpl}|%"),
+        ),
+        models.MessageStatus.timestamp > cutoff,
+        models.MessageStatus.status.in_(["sent", "delivered", "read"]),
+        or_(
+            models.MessageStatus.phone_number == clean_phone,
+            models.MessageStatus.phone_number.like(f"%{suffix}"),
+        ),
+    )
+    if client_id:
+        msg_q = msg_q.outerjoin(
+            models.ScheduledTrigger,
+            models.MessageStatus.trigger_id == models.ScheduledTrigger.id,
+        ).filter(
+            or_(
+                models.ScheduledTrigger.client_id == client_id,
+                models.MessageStatus.trigger_id == None,
+            )
+        )
+    latest_msg = msg_q.order_by(models.MessageStatus.timestamp.desc()).first()
+
+    hist_q = db.query(models.ContactTemplateHistory.dispatched_at).filter(
+        or_(
+            models.ContactTemplateHistory.template_name == clean_tpl,
+            models.ContactTemplateHistory.template_name.like(f"{clean_tpl}|%"),
+        ),
+        models.ContactTemplateHistory.dispatched_at > cutoff,
+        or_(
+            models.ContactTemplateHistory.phone == clean_phone,
+            models.ContactTemplateHistory.phone.like(f"%{suffix}"),
+        ),
+    )
+    if client_id:
+        hist_q = hist_q.filter(models.ContactTemplateHistory.client_id == client_id)
+    latest_hist = hist_q.order_by(models.ContactTemplateHistory.dispatched_at.desc()).first()
+
+    candidates = []
+    if latest_msg and latest_msg[0]:
+        dt = latest_msg[0]
+        candidates.append(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
+    if latest_hist and latest_hist[0]:
+        dt = latest_hist[0]
+        candidates.append(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
+    return max(candidates) if candidates else None
 
 
 def _clean_template_name(template_name: str) -> str:

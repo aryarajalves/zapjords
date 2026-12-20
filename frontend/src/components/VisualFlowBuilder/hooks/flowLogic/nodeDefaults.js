@@ -66,6 +66,10 @@ export const createNodeDefaultData = (type, callbacks = {}) => {
         defaultData.templateName = '';
         defaultData.language = 'pt_BR';
         defaultData.mappings = [];
+    } else if (type === 'sendEmailNode') {
+        defaultData.emailTemplateId = '';
+        defaultData.emailTemplateName = '';
+        defaultData.emailSubject = '';
     } else if (type === 'waitEventNode') {
         defaultData.eventType = 'compra_aprovada';
         defaultData.waitValue = 1;

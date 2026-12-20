@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FiChevronDown, FiSearch } from 'react-icons/fi';
 
-export default function SearchableTagSelect({ tags, selectedTag, onSelect }) {
+export default function SearchableTagSelect({ tags, tagCounts = {}, selectedTag, onSelect }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -51,7 +51,7 @@ export default function SearchableTagSelect({ tags, selectedTag, onSelect }) {
             )}
           </div>
 
-          <div className="max-h-56 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700/50">
+          <div className="max-h-56 overflow-y-auto overflow-x-hidden divide-y divide-gray-100 dark:divide-gray-700/50">
             <button
               type="button"
               onClick={() => {
@@ -59,11 +59,11 @@ export default function SearchableTagSelect({ tags, selectedTag, onSelect }) {
                 setIsOpen(false);
                 setSearchQuery('');
               }}
-              className={`w-full px-3 py-2.5 text-left text-xs hover:bg-blue-500/10 dark:hover:bg-blue-500/20 transition-all font-semibold cursor-pointer ${
+              className={`w-full min-w-0 overflow-hidden px-3 py-2.5 text-left text-xs hover:bg-blue-500/10 dark:hover:bg-blue-500/20 transition-all font-semibold cursor-pointer ${
                 !selectedTag ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold' : 'text-gray-600 dark:text-gray-300'
               }`}
             >
-              🏷️ Todas as etiquetas (Sem filtro)
+              <span className="truncate block">🏷️ Todas as etiquetas (Sem filtro)</span>
             </button>
 
             {filteredTags.length === 0 ? (
@@ -71,27 +71,40 @@ export default function SearchableTagSelect({ tags, selectedTag, onSelect }) {
                 Nenhuma etiqueta encontrada para "{searchQuery}"
               </div>
             ) : (
-              filteredTags.map(t => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    onSelect(t);
-                    setIsOpen(false);
-                    setSearchQuery('');
-                  }}
-                  className={`w-full px-3 py-2.5 text-left text-xs hover:bg-blue-500/10 dark:hover:bg-blue-500/20 transition-all flex items-center justify-between cursor-pointer ${
-                    selectedTag === t
-                      ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold'
-                      : 'text-gray-700 dark:text-gray-200'
-                  }`}
-                >
-                  <div className="font-bold flex items-center gap-1.5">
-                    <span>🏷️</span>
-                    <span>{t}</span>
-                  </div>
-                </button>
-              ))
+              filteredTags.map(t => {
+                const count = tagCounts[t] ?? tagCounts[t.toLowerCase()];
+                const hasCount = typeof count === 'number';
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      onSelect(t);
+                      setIsOpen(false);
+                      setSearchQuery('');
+                    }}
+                    className={`w-full min-w-0 overflow-hidden px-3 py-2.5 text-left text-xs hover:bg-blue-500/10 dark:hover:bg-blue-500/20 transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                      selectedTag === t
+                        ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold'
+                        : 'text-gray-700 dark:text-gray-200'
+                    }`}
+                  >
+                    <div className="font-bold flex items-center gap-1.5 min-w-0">
+                      <span className="shrink-0">🏷️</span>
+                      <span className="truncate">{t}</span>
+                    </div>
+                    {hasCount && (
+                      <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        count > 0
+                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20'
+                          : 'bg-gray-100 dark:bg-slate-700/60 text-gray-400'
+                      }`}>
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
             )}
           </div>
         </div>

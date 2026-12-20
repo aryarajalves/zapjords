@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'react-hot-toast';
-import { FiPlus, FiFileText } from 'react-icons/fi';
+import { FiPlus, FiFileText, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { useClient } from '../../contexts/ClientContext';
 import EmailButtonModal from './EmailButtonModal';
 
@@ -80,15 +80,71 @@ export default function EmailTemplatesTab() {
           <p className="text-xs text-gray-500">Clique em "Novo Template" acima para criar seu primeiro modelo de e-mail.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {templatesManager.templates.map(tmpl => (
-            <EmailTemplateCard
-              key={tmpl.id}
-              template={tmpl}
-              onEdit={handleOpenEditModal}
-              onDelete={templatesManager.openDeleteModal}
-            />
-          ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {templatesManager.templates.map(tmpl => (
+              <EmailTemplateCard
+                key={tmpl.id}
+                template={tmpl}
+                onEdit={handleOpenEditModal}
+                onDelete={templatesManager.openDeleteModal}
+              />
+            ))}
+          </div>
+
+          {/* Barra de Paginação */}
+          <div
+            data-testid="email-templates-pagination"
+            className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/70 border border-gray-100 dark:border-white/10 rounded-xl px-4 py-3 text-xs"
+          >
+            <div className="flex items-center gap-3 text-gray-500 dark:text-gray-400">
+              <span>
+                Exibindo <strong className="text-gray-800 dark:text-white">{templatesManager.templates.length}</strong> de{' '}
+                <strong className="text-gray-800 dark:text-white">{templatesManager.total}</strong> templates
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span>Por página:</span>
+                {[6, 9, 12].map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => templatesManager.handleLimitChange?.(size)}
+                    className={`px-2 py-1 rounded-md font-bold transition-colors cursor-pointer ${
+                      templatesManager.limit === size
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-gray-100 dark:bg-slate-900 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Página anterior"
+                disabled={templatesManager.page <= 1}
+                onClick={() => templatesManager.handlePageChange?.(templatesManager.page - 1)}
+                className="p-1.5 rounded-lg border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <FiChevronLeft size={14} />
+              </button>
+              <span className="font-bold text-gray-700 dark:text-gray-200">
+                Página {templatesManager.page} de {templatesManager.totalPages}
+              </span>
+              <button
+                type="button"
+                aria-label="Próxima página"
+                disabled={templatesManager.page >= templatesManager.totalPages}
+                onClick={() => templatesManager.handlePageChange?.(templatesManager.page + 1)}
+                className="p-1.5 rounded-lg border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <FiChevronRight size={14} />
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

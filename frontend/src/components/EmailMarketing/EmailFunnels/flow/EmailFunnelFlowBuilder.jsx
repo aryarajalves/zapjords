@@ -13,6 +13,7 @@ import { emailNodeTypes } from './nodeTypes';
 import EmailFunnelSidebar from './EmailFunnelSidebar';
 import EmailContextMenu from './EmailContextMenu';
 import DeleteNodeConfirmModal from './DeleteNodeConfirmModal';
+import DuplicateNodeConfirmModal from './DuplicateNodeConfirmModal';
 import {
   createDefaultNodeData,
   mapStepToNodeType,
@@ -45,6 +46,7 @@ export default function EmailFunnelFlowBuilder({
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
   const reactFlowWrapper = useRef(null);
   const [nodeToDelete, setNodeToDelete] = useState(null);
+  const [nodeToDuplicate, setNodeToDuplicate] = useState(null);
 
   // Atualizar dados de um nó específico
   const handleUpdateNode = useCallback((nodeId, newData) => {
@@ -73,30 +75,40 @@ export default function EmailFunnelFlowBuilder({
     setNodeToDelete(null);
   }, [nodeToDelete]);
 
-  // Duplicar um nó específico
+  // Solicitar duplicação de um nó específico (abre modal centralizado de confirmação)
   const handleDuplicateNode = useCallback((nodeId) => {
     setNodes((nds) => {
       const sourceNode = nds.find((n) => n.id === nodeId);
-      if (!sourceNode || sourceNode.type === 'triggerNode') return nds;
-
-      const newId = `node_${Date.now()}`;
-      const duplicatedNode = {
-        ...sourceNode,
-        id: newId,
-        position: {
-          x: sourceNode.position.x + 30,
-          y: sourceNode.position.y + 60
-        },
-        data: {
-          ...sourceNode.data,
-          onUpdateNode: handleUpdateNode,
-          onDeleteNode: handleDeleteNode,
-          onDuplicateNode: handleDuplicateNode
-        }
-      };
-      return [...nds, duplicatedNode];
+      if (sourceNode && sourceNode.type !== 'triggerNode') {
+        setNodeToDuplicate(sourceNode);
+      }
+      return nds;
     });
-  }, [handleUpdateNode, handleDeleteNode]);
+  }, []);
+
+  // Confirmar duplicação criando um objeto de nó limpo (evita herdar metadados internos que travam o arraste)
+  const handleConfirmDuplicateNode = useCallback(() => {
+    if (!nodeToDuplicate) return;
+    const newId = `node_${Date.now()}`;
+    const duplicatedNode = {
+      id: newId,
+      type: nodeToDuplicate.type,
+      position: {
+        x: (nodeToDuplicate.position?.x || 0) + 360,
+        y: (nodeToDuplicate.position?.y || 0) + 20
+      },
+      selected: false,
+      draggable: true,
+      data: {
+        ...nodeToDuplicate.data,
+        onUpdateNode: handleUpdateNode,
+        onDeleteNode: handleDeleteNode,
+        onDuplicateNode: handleDuplicateNode
+      }
+    };
+    setNodes((nds) => [...nds, duplicatedNode]);
+    setNodeToDuplicate(null);
+  }, [nodeToDuplicate, handleUpdateNode, handleDeleteNode, handleDuplicateNode]);
 
   // Inicializar nós e arestas: novo funil vem APENAS com o nó de início (trigger_1)!
   useEffect(() => {
@@ -389,6 +401,13 @@ export default function EmailFunnelFlowBuilder({
         node={nodeToDelete}
         onCancel={() => setNodeToDelete(null)}
         onConfirm={handleConfirmDeleteNode}
+      />
+
+      {/* Modal de Confirmação Centralizado para Duplicar Nó */}
+      <DuplicateNodeConfirmModal
+        node={nodeToDuplicate}
+        onCancel={() => setNodeToDuplicate(null)}
+        onConfirm={handleConfirmDuplicateNode}
       />
 
           {/* Dica no rodapé do canvas */}

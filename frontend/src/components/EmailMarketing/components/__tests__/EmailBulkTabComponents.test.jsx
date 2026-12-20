@@ -60,6 +60,8 @@ describe('EmailBulkTab Subcomponents', () => {
       );
 
       expect(screen.getByText('2 contatos')).toBeDefined();
+      expect(screen.queryByText('cliente1@teste.com')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /Ver e-mails/i }));
       expect(screen.getByText('cliente1@teste.com')).toBeDefined();
       expect(screen.getByText('cliente2@teste.com')).toBeDefined();
     });

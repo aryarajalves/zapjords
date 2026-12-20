@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FiHome, FiLayers, FiClock, FiSettings, FiLogOut, FiSlash, FiUsers, FiGitMerge, FiPlus, FiCalendar, FiZap, FiDollarSign, FiHelpCircle, FiMessageSquare, FiTrello, FiX, FiServer, FiMail, FiTrendingUp, FiCheckSquare } from 'react-icons/fi';
 import ClientSelector from './ClientSelector';
 import ConfirmModal from './ConfirmModal';
@@ -23,6 +23,17 @@ export default function Sidebar({
     onCloseMobile
 }) {
     const { activeClient } = useClient();
+    const navRef = useRef(null);
+
+    // Rola automaticamente a barra lateral até o botão ativo ao abrir ou trocar de painel
+    useEffect(() => {
+        const navEl = navRef.current;
+        if (!navEl) return;
+        const activeBtn = navEl.querySelector('[data-active="true"]');
+        if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+            activeBtn.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+    }, [activeView, activeClient?.id, isOpenMobile]);
     const appName = appBranding?.name || 'ZapVoice';
     const appLogo = appBranding?.logo;
     const logoSize = appBranding?.logoSize || 'medium';
@@ -160,7 +171,7 @@ export default function Sidebar({
 
             <ClientSelector onCreateClick={onClientCreate} />
 
-            <nav className="flex-1 p-4 space-y-4 overflow-y-auto">
+            <nav ref={navRef} className="flex-1 p-4 space-y-4 overflow-y-auto">
                 {activeClient && categories.map((category) => {
                     // Mapeia os caminhos/ids do frontend para as strings de blocked_features do backend
                     const featureMapping = {
@@ -226,6 +237,8 @@ export default function Sidebar({
                                             key={item.id}
                                             data-testid={`nav-item-${item.id}`}
                                             data-audit-nav-item={item.id}
+                                            data-active={isActive ? 'true' : undefined}
+                                            aria-current={isActive ? 'page' : undefined}
                                             onClick={() => {
                                                 onViewChange(item.id);
                                                 if (onCloseMobile) onCloseMobile();

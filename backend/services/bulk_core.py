@@ -76,12 +76,25 @@ async def send_smart_message(
         c_id = int(c_id_raw) if isinstance(c_id_raw, (int, float)) else None
         if template_name and c_id:
             from database import SessionLocal
-            from services.template_history_service import is_template_sent_in_last_24h, record_template_dispatch
+            from services.template_history_service import (
+                format_skip_24h_reason,
+                get_last_template_sent_at,
+                is_template_sent_in_last_24h,
+                record_template_dispatch,
+            )
             async with _BULK_DB_SEMAPHORE:
                 with SessionLocal() as db_chk:
                     if is_template_sent_in_last_24h(db_chk, c_id, phone, template_name):
-                        logger.info(f"⏭️ [24h Check] Ignorado para {phone}: Template '{template_name}' já enviado nas últimas 24h.")
-                        return {"error": True, "detail": "Pulado: Template já enviado nas últimas 24h", "skipped_24h": True, "success": False}
+                        last_sent_at = get_last_template_sent_at(db_chk, c_id, phone, template_name)
+                        skip_reason = format_skip_24h_reason(last_sent_at)
+                        logger.info(f"⏭️ [24h Check] Ignorado para {phone}: {skip_reason}.")
+                        return {
+                            "error": True,
+                            "detail": f"Pulado: {skip_reason}",
+                            "skip_reason": skip_reason,
+                            "skipped_24h": True,
+                            "success": False,
+                        }
 
         # 1. Verificação Local da Janela 24h
         can_use_smart_send = True

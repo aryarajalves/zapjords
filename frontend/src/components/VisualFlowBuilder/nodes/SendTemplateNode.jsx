@@ -7,7 +7,7 @@ import { fetchWithAuth } from '../../../AuthContext';
 import { API_URL } from '../../../config';
 import NodeHeader from '../components/NodeHeader';
 import VariableSelector from '../components/VariableSelector';
-import SearchableSelect from '../../../pages/Integrations/components/SearchableSelect';
+import TemplateRichDropdown, { TemplateMetaBadges } from '../components/TemplateRichDropdown';
 
 const SendTemplateNode = ({ id, data }) => {
     const { activeClient } = useClient();
@@ -180,37 +180,33 @@ const SendTemplateNode = ({ id, data }) => {
                 {/* Seleção do Template */}
                 <div>
                     <label className="text-[10px] font-bold text-gray-400 uppercase mb-1 block">Modelo (Template)</label>
-                    <div className="nodrag nopan">
-                        <SearchableSelect
-                            options={sortedAndFilteredTemplates.map(t => ({
-                                value: t.name,
-                                label: `${t.is_pinned ? '📌 ' : ''}${t.name} (${t.language})`,
-                                tags: t.tags,
-                                is_pinned: t.is_pinned
-                            }))}
-                            value={templateName}
-                            onChange={(selectedName) => {
-                                const t = templates.find(temp => temp.name === selectedName);
-                                data.onChange(id, {
-                                    templateName: selectedName,
-                                    language: t ? t.language : 'pt_BR',
-                                    mappings: [] // Limpa ao trocar
-                                });
-                            }}
-                            placeholder={loading ? "Carregando templates..." : "Selecione um Template..."}
-                            allowNone
-                        />
-                    </div>
+                    <TemplateRichDropdown
+                        templates={sortedAndFilteredTemplates}
+                        value={templateName}
+                        onChange={(selectedName) => {
+                            const t = templates.find(temp => temp.name === selectedName);
+                            data.onChange(id, {
+                                templateName: selectedName,
+                                language: t ? t.language : 'pt_BR',
+                                mappings: [] // Limpa ao trocar
+                            });
+                        }}
+                        placeholder={loading ? "Carregando templates..." : "Selecione um Template..."}
+                        allowNone
+                    />
                 </div>
 
-                {/* Exibição do Idioma (Apenas Visualização) */}
+                {/* Exibição do Idioma + Metadados (Apenas Visualização) */}
                 {templateName && (
-                    <div className="flex items-center gap-2 bg-gray-50 dark:bg-gray-900/50 p-2 rounded border border-gray-100 dark:border-gray-700/50">
-                        <FiGlobe className="text-emerald-500" size={14} />
-                        <div className="flex flex-col">
-                            <span className="text-[9px] font-bold text-gray-400 uppercase leading-none">Idioma</span>
-                            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 mt-0.5">{language}</span>
+                    <div className="flex flex-col gap-1.5 bg-gray-50 dark:bg-gray-900/50 p-2 rounded border border-gray-100 dark:border-gray-700/50">
+                        <div className="flex items-center gap-2">
+                            <FiGlobe className="text-emerald-500" size={14} />
+                            <div className="flex flex-col">
+                                <span className="text-[9px] font-bold text-gray-400 uppercase leading-none">Idioma</span>
+                                <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 mt-0.5">{language}</span>
+                            </div>
                         </div>
+                        {selectedTemplate && <TemplateMetaBadges template={selectedTemplate} />}
                     </div>
                 )}
 
@@ -285,15 +281,27 @@ const SendTemplateNode = ({ id, data }) => {
                 </div>
             )}
 
-            {/* Portas de Saída Multi-Saída Success / Fail */}
-            <div className="flex justify-between mt-4 pt-2 border-t border-gray-100 dark:border-gray-700 relative">
-                <div className="flex flex-col items-start relative">
-                    <span className="text-[9px] font-black text-emerald-500 uppercase tracking-wider select-none">✔ Sucesso</span>
-                    <Handle type="source" position={Position.Right} id="success" className="w-3 h-3 bg-emerald-500 !left-6" />
+            {/* Portas de Saída Multi-Saída Success / Fail (Lateral Direita) */}
+            <div className="mt-3 pt-2.5 border-t border-gray-100 dark:border-gray-700 space-y-2">
+                <div className="relative flex items-center justify-end pr-1">
+                    <span className="text-[10px] font-black text-emerald-500 uppercase tracking-wider select-none">✔ Sucesso</span>
+                    <Handle
+                        type="source"
+                        position={Position.Right}
+                        id="success"
+                        style={{ right: -22, top: '50%' }}
+                        className="w-3 h-3 bg-emerald-500 border-2 border-white dark:border-gray-800"
+                    />
                 </div>
-                <div className="flex flex-col items-end relative">
-                    <span className="text-[9px] font-black text-rose-500 uppercase tracking-wider select-none">❌ Falha</span>
-                    <Handle type="source" position={Position.Right} id="fail" className="w-3 h-3 bg-rose-500 !left-auto !right-6" />
+                <div className="relative flex items-center justify-end pr-1">
+                    <span className="text-[10px] font-black text-rose-500 uppercase tracking-wider select-none">❌ Falha</span>
+                    <Handle
+                        type="source"
+                        position={Position.Right}
+                        id="fail"
+                        style={{ right: -22, top: '50%' }}
+                        className="w-3 h-3 bg-rose-500 border-2 border-white dark:border-gray-800"
+                    />
                 </div>
             </div>
         </div>

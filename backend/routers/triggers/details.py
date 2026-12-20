@@ -502,13 +502,29 @@ async def get_trigger_messages(
             
             lead_tags = ", ".join(tags_for_phone(client_tags_map, item.phone_number)) or None
 
+            reason_out = item.failure_reason
+            if (
+                item.status == "skipped"
+                and trigger.template_name
+                and reason_out
+                and "últimas 24h" in reason_out
+                and "último envio em" not in reason_out
+            ):
+                try:
+                    from services.template_history_service import format_skip_24h_reason, get_last_template_sent_at
+                    last_dt = get_last_template_sent_at(db, client_id, item.phone_number, trigger.template_name)
+                    if last_dt:
+                        reason_out = format_skip_24h_reason(last_dt)
+                except Exception:
+                    pass
+
             item_dict = {
                 "id": item.id,
                 "trigger_id": item.trigger_id,
                 "message_id": item.message_id,
                 "phone_number": item.phone_number,
                 "status": item.status,
-                "failure_reason": item.failure_reason,
+                "failure_reason": reason_out,
                 "is_interaction": item.is_interaction,
                 "message_type": item.message_type,
                 "meta_price_category": item.meta_price_category,
