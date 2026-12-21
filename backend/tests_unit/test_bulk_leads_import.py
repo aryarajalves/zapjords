@@ -40,7 +40,7 @@ def test_bulk_create_leads_success(db, mock_user):
     
     response = bulk_create_leads(
         request=request,
-        x_client_id=1,
+        client_id=1,
         db=db,
         current_user=mock_user
     )

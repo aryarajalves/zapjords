@@ -60,7 +60,7 @@ async def test_bulk_message_delivery_triggers_memory_webhook(mock_notify, db_ses
         }
         
         # We need to mock handle_deferred_post_delivery to avoid sleep
-        with patch("core.worker.handlers.whatsapp.handle_deferred_post_delivery", return_value=asyncio.sleep(0)):
+        with patch("core.worker.handlers.whatsapp.handle_deferred_post_delivery", new_callable=AsyncMock):
             await handle_whatsapp_event(delivered_event)
         
         db_session.commit()

@@ -21,6 +21,7 @@ class TestBulkDuplication(unittest.IsolatedAsyncioTestCase):
         
         def base_query(model):
             q = MagicMock()
+            q.filter().count.return_value = 0
             if model is models.ScheduledTrigger:
                 q.get.return_value = self.mock_trigger
             elif model is models.BlockedContact.phone:
