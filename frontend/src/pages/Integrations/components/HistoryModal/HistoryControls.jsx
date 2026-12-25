@@ -1,6 +1,35 @@
 import React from 'react';
 import { FiSearch, FiRefreshCw, FiZap } from 'react-icons/fi';
 import { getEventLabel } from '../../constants';
+import HistoryFilterDropdown from './components/HistoryFilterDropdown';
+
+const MANYCHAT_FILTER_OPTIONS = [
+  { value: '', label: 'TODOS', textClass: 'text-gray-200' },
+  {
+    value: 'failed',
+    label: 'COM ERRO',
+    textClass: 'text-red-300',
+    activePillClass: 'bg-red-500/15 hover:bg-red-500/20 border-red-500/40',
+  },
+  {
+    value: 'success',
+    label: 'SUCESSO',
+    textClass: 'text-emerald-300',
+    activePillClass: 'bg-emerald-500/15 hover:bg-emerald-500/20 border-emerald-500/40',
+  },
+  {
+    value: 'pending',
+    label: 'PENDENTE',
+    textClass: 'text-amber-300',
+    activePillClass: 'bg-amber-500/15 hover:bg-amber-500/20 border-amber-500/40',
+  },
+  {
+    value: 'skipped',
+    label: 'IGNORADO',
+    textClass: 'text-gray-300',
+    activePillClass: 'bg-white/10 hover:bg-white/15 border-white/20',
+  },
+];
 
 const HistoryControls = ({
   webhookHistoryLength,
@@ -14,6 +43,9 @@ const HistoryControls = ({
   webhookHistoryStatusFilter,
   handleSyncAllHistory,
   isSyncingAll,
+  handleRetryManychat,
+  isRetryingManychat = false,
+  selectedHistoryIds = [],
   setWebhookHistoryStatusFilter,
   webhookHistoryMappingFilter,
   setWebhookHistoryMappingFilter,
@@ -22,6 +54,8 @@ const HistoryControls = ({
   setStressTestFilter,
   webhookHistoryDeliveryFilter = '',
   setWebhookHistoryDeliveryFilter,
+  webhookHistoryManychatFilter = '',
+  setWebhookHistoryManychatFilter,
   webhookHistoryDateFilter = '',
   setWebhookHistoryDateFilter,
   eventTypes = [],
@@ -68,6 +102,25 @@ const HistoryControls = ({
           >
             <FiRefreshCw size={13} className="group-hover:rotate-180 transition-transform duration-500" />
             ATUALIZAR
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleRetryManychat?.(integrationId, selectedHistoryIds)}
+            disabled={isRetryingManychat || webhookHistoryLength === 0}
+            className="flex items-center gap-2 text-[11px] font-bold bg-indigo-500/10 hover:bg-indigo-600 text-indigo-300 hover:text-white px-4 py-2.5 rounded-xl border border-indigo-500/25 hover:border-indigo-500 transition-all active:scale-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-indigo-500/10 group"
+            title={
+              selectedHistoryIdsLength > 0
+                ? `Re-tentar integração ManyChat para os ${selectedHistoryIdsLength} registro(s) selecionado(s)`
+                : 'Re-tentar integração ManyChat apenas para os contatos que deram erro'
+            }
+          >
+            <FiZap size={13} className={isRetryingManychat ? 'animate-pulse' : ''} />
+            {isRetryingManychat
+              ? 'RE-TENTANDO MANYCHAT...'
+              : selectedHistoryIdsLength > 0
+                ? `RE-TENTAR MANYCHAT (${selectedHistoryIdsLength})`
+                : 'RE-TENTAR MANYCHAT'}
           </button>
 
           <button
@@ -152,6 +205,18 @@ const HistoryControls = ({
               <option value="failed" className="bg-[#0f172a] text-red-300">FALHA / CANCELADO</option>
             </select>
           </div>
+
+          <HistoryFilterDropdown
+            label="ManyChat"
+            ariaLabel="Filtrar por status do ManyChat"
+            value={webhookHistoryManychatFilter}
+            onChange={(val) => {
+              setWebhookHistoryManychatFilter?.(val);
+              setHistoryCurrentPage(1);
+            }}
+            options={MANYCHAT_FILTER_OPTIONS}
+            searchPlaceholder="Filtrar status ManyChat..."
+          />
 
           <div className="flex items-center gap-2 bg-white/5 px-3 py-1 rounded-xl border border-white/5">
             <span className="text-[10px] font-black text-gray-400 tracking-wider uppercase whitespace-nowrap">Data:</span>

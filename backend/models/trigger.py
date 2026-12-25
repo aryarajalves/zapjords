@@ -332,6 +332,10 @@ class WebhookEventMapping(Base):
 
     # Ações de Cliente MCP Externo (Streamable HTTP) executadas antes do disparo
     mcp_actions = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+    mcp_fallback_template_id = Column(BigInteger, nullable=True)
+    mcp_fallback_template_name = Column(String, nullable=True)
+    mcp_fallback_variables_mapping = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+    mcp_fallback_button_actions = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     
     is_active = Column(Boolean, default=True)
     cost_per_message = Column(Float, default=0.0)

@@ -90,7 +90,7 @@ export default function TaskSearchSelect({ options = [], value, onChange, ariaLa
               className="w-full pl-7 pr-2 py-1.5 text-xs rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
           </div>
-          <ul role="listbox" className="overflow-y-auto custom-scrollbar p-1" style={{ maxHeight: LIST_MAX_HEIGHT - 50 }}>
+          <ul role="listbox" className="overflow-y-auto overflow-x-hidden no-scrollbar p-1" style={{ maxHeight: LIST_MAX_HEIGHT - 50 }}>
             {filtered.length === 0 ? (
               <li className="px-3 py-3 text-center text-xs text-slate-500">Nenhum resultado</li>
             ) : filtered.map((o) => {

@@ -6,6 +6,7 @@ import { FiServer, FiPlus } from 'react-icons/fi';
 import { API_URL } from '../../../../config';
 import { fetchWithAuth } from '../../../../AuthContext';
 import McpActionCard from './McpActionCard';
+import McpFallbackTemplateSection from './McpFallbackTemplateSection';
 
 export default function McpActionsSection({
   mapping,
@@ -13,6 +14,8 @@ export default function McpActionsSection({
   updateMapping,
   customFieldsMapping = {},
   allowPresetImport = true,
+  templates = [],
+  funnels = [],
 }) {
   const [servers, setServers] = useState([]);
   const [presets, setPresets] = useState([]);
@@ -217,6 +220,17 @@ export default function McpActionsSection({
             customFieldsMapping={customFieldsMapping}
           />
         </div>
+      )}
+
+      {templates.length > 0 && (
+        <McpFallbackTemplateSection
+          mapping={mapping}
+          mIndex={mIndex}
+          updateMapping={updateMapping}
+          templates={templates}
+          funnels={funnels}
+          customFieldsMapping={customFieldsMapping}
+        />
       )}
     </div>
   );

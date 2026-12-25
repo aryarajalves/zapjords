@@ -23,7 +23,8 @@ def build_and_schedule_whatsapp_trigger(
     status: str,
     is_contact_blacklisted: bool,
     components: list,
-    private_msg_text: str
+    private_msg_text: str,
+    button_actions_override=None,
 ):
     """
     Instancia e salva o ScheduledTrigger principal do WhatsApp no banco de dados.
@@ -92,6 +93,7 @@ def build_and_schedule_whatsapp_trigger(
         chatwoot_contact_id=webhook_contact_id,
         chatwoot_inbox_id=webhook_inbox_id,
         chatwoot_account_id=webhook_account_id,
+        button_actions=button_actions_override if button_actions_override is not None else getattr(mapping, "button_actions", None),
         processed_data=variables,
         is_stress_test=bool((history.processed_data or {}).get("is_stress_test"))
     )

@@ -87,7 +87,7 @@ export default function McpToolCombobox({ tools = [], value = '', onChange, aria
           className="w-full bg-transparent text-xs text-white placeholder-slate-400 outline-none"
         />
       </div>
-      <div className="max-h-60 overflow-y-auto py-1">
+      <div role="listbox" className="max-h-60 overflow-y-auto overflow-x-hidden no-scrollbar py-1">
         {filteredTools.length === 0 ? (
           <div className="px-3 py-3 text-xs text-slate-400 text-center">
             Nenhuma ferramenta encontrada.
@@ -100,12 +100,14 @@ export default function McpToolCombobox({ tools = [], value = '', onChange, aria
               <button
                 key={tool.name}
                 type="button"
+                role="option"
+                aria-selected={active}
                 onClick={() => {
                   onChange(tool.name);
                   setIsOpen(false);
                   setQuery('');
                 }}
-                className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer flex flex-col gap-0.5 ${
+                className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer flex flex-col gap-0.5 hover:ring-0 ${
                   active
                     ? 'bg-indigo-600/30 text-indigo-200 font-semibold'
                     : 'text-slate-200 hover:bg-slate-800'

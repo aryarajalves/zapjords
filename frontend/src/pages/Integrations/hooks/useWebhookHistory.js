@@ -10,6 +10,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
   const [isResending, setIsResending] = useState(false);
   const [isSyncing, setIsSyncing] = useState({});
   const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const [isRetryingManychat, setIsRetryingManychat] = useState(false);
   const [selectedHistoryIds, setSelectedHistoryIds] = useState([]);
   const [historyPageSize, setHistoryPageSize] = useState(20);
   const [historyCurrentPage, setHistoryCurrentPage] = useState(1);
@@ -19,6 +20,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
   const [webhookHistoryStatusFilter, setWebhookHistoryStatusFilter] = useState('');
   const [webhookHistoryMappingFilter, setWebhookHistoryMappingFilter] = useState('');
   const [webhookHistoryDeliveryFilter, setWebhookHistoryDeliveryFilter] = useState('');
+  const [webhookHistoryManychatFilter, setWebhookHistoryManychatFilter] = useState('');
   const [webhookHistoryDateFilter, setWebhookHistoryDateFilter] = useState('');
   const [stressTestFilter, setStressTestFilter] = useState(false);
   const [webhookHistorySearch, setWebhookHistorySearch] = useState('');
@@ -31,6 +33,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     limit: 20,
     mapping: '',
     delivery: '',
+    manychatStatus: '',
     date: '',
     stressTest: false
   });
@@ -39,6 +42,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     limit: historyPageSize,
     mapping: webhookHistoryMappingFilter,
     delivery: webhookHistoryDeliveryFilter,
+    manychatStatus: webhookHistoryManychatFilter,
     date: webhookHistoryDateFilter,
     stressTest: stressTestFilter
   };
@@ -72,6 +76,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
         date: date !== undefined && date !== '' ? date : (extra.date ?? f.date ?? ''),
         mapping: extra.mapping ?? f.mapping ?? '',
         delivery: extra.delivery ?? f.delivery ?? '',
+        manychatStatus: extra.manychatStatus ?? f.manychatStatus ?? '',
         stressTest: extra.stressTest ?? f.stressTest ?? false
       });
       if (result) {
@@ -109,6 +114,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     webhookHistoryStatusFilter,
     webhookHistoryMappingFilter,
     webhookHistoryDeliveryFilter,
+    webhookHistoryManychatFilter,
     webhookHistoryDateFilter,
     stressTestFilter,
     fetchHistory
@@ -186,6 +192,53 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       toast.error('Erro de conexão ao sincronizar todos', { id: loadingToast });
     } finally {
       setIsSyncingAll(false);
+    }
+  };
+
+  const handleRetryManychat = async (integrationId, historyIds = []) => {
+    if (!activeClient || !integrationId) return;
+    setIsRetryingManychat(true);
+    const hasSelection = Array.isArray(historyIds) && historyIds.length > 0;
+    const loadingToast = toast.loading(
+      hasSelection
+        ? `Re-tentando ManyChat para ${historyIds.length} contato(s) selecionado(s)...`
+        : 'Buscando contatos com falha no ManyChat...'
+    );
+    try {
+      const payload = hasSelection ? { history_ids: historyIds } : {};
+      const res = await fetchWithAuth(
+        `${API_URL}/webhook-integrations/${integrationId}/history/retry-manychat`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+        activeClient.id
+      );
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data.status === 'empty' || !data.queued_count) {
+          toast(data.message || 'Nenhum contato com falha no ManyChat encontrado.', {
+            id: loadingToast,
+            icon: 'ℹ️',
+            duration: 4000,
+          });
+        } else {
+          toast.success(
+            `Re-tentativa do ManyChat iniciada para ${data.queued_count} contato(s)!`,
+            { id: loadingToast, icon: '⚡', duration: 4500 }
+          );
+          fetchHistory(integrationId, webhookHistoryStatusFilter, webhookHistorySearch, true);
+        }
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.detail || 'Falha ao re-tentar integração ManyChat', { id: loadingToast });
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error('Erro de conexão ao re-tentar ManyChat', { id: loadingToast });
+    } finally {
+      setIsRetryingManychat(false);
     }
   };
 
@@ -342,10 +395,14 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       eventTypes: historyEventTypes,
       deliveryFilter: webhookHistoryDeliveryFilter,
       setDeliveryFilter: setWebhookHistoryDeliveryFilter,
+      manychatFilter: webhookHistoryManychatFilter,
+      setManychatFilter: setWebhookHistoryManychatFilter,
       dateFilter: webhookHistoryDateFilter,
       setDateFilter: setWebhookHistoryDateFilter,
       stressTestFilter,
-      setStressTestFilter
+      setStressTestFilter,
+      isRetryingManychat,
+      handleRetryManychat
     },
     webhookHistoryStatusFilter,
     setWebhookHistoryStatusFilter,

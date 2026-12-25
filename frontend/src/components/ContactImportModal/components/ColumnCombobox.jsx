@@ -55,7 +55,7 @@ export default function ColumnCombobox({ value, onChange, headers = [], emptyLab
             placeholder="Digite para buscar..."
             className="px-2.5 py-1.5 text-xs border-b border-gray-100 dark:border-gray-700 outline-none bg-transparent text-gray-800 dark:text-white"
           />
-          <div className="overflow-y-auto max-h-48">
+          <div role="listbox" className="overflow-y-auto overflow-x-hidden no-scrollbar max-h-48">
             <div
               onClick={() => { onChange(''); setIsOpen(false); setSearch(''); }}
               className="px-3 py-1.5 text-xs text-gray-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 cursor-pointer"

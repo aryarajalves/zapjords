@@ -281,7 +281,7 @@ export default function EmailTagCombobox({
           )}
 
           {/* Lista de Tags dos Contatos */}
-          <div className="max-h-52 overflow-y-auto p-1 space-y-0.5">
+          <div role="listbox" className="max-h-52 overflow-y-auto overflow-x-hidden no-scrollbar p-1 space-y-0.5">
             {loading ? (
               <div className="py-4 text-center text-xs text-gray-500">Carregando tags dos contatos...</div>
             ) : filteredTags.length === 0 && !search.trim() ? (

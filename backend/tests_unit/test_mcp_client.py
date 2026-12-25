@@ -22,9 +22,11 @@ from services.mcp_client_service import (  # noqa: E402
     McpExecutionError,
     coerce_mcp_arguments,
     execute_mapping_mcp_actions,
+    is_account_already_exists_error,
     mask_sensitive_data,
     mcp_call_tool,
     mcp_list_tools,
+    resolve_mcp_fallback_template,
     validate_mcp_url,
 )
 
@@ -488,3 +490,270 @@ async def test_execute_mapping_mcp_actions_formata_erro_com_servidor_e_ferrament
         "Já existe um usuário cadastrado com este e-mail. (HTTP 400)"
     )
     db.close()
+
+
+@pytest.mark.asyncio
+async def test_mcp_fallback_conta_existente_libera_curso_e_seleciona_template_alternativo():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Tenant Fallback MCP")
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    srv_bussola = models.McpServer(
+        client_id=client.id,
+        name="MCP - App Bussola",
+        url="https://bussola.exemplo.com/mcp",
+        auth_type="none",
+        is_active=True,
+        cached_tools=[
+            {"name": "criar_usuario", "inputSchema": {"type": "object", "properties": {"email": {"type": "string"}, "password": {"type": "string"}}}},
+        ],
+    )
+    srv_comunidade = models.McpServer(
+        client_id=client.id,
+        name="MCP - Comunidade",
+        url="https://comunidade.exemplo.com/mcp",
+        auth_type="none",
+        is_active=True,
+        cached_tools=[
+            {
+                "name": "create_student",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {"email": {"type": "string"}, "password": {"type": "string"}, "course_ids": {"type": "array", "items": {"type": "integer"}}},
+                },
+            },
+            {
+                "name": "grant_course_access",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {"email": {"type": "string"}, "course_ids": {"type": "array", "items": {"type": "integer"}}},
+                },
+            },
+        ],
+    )
+    tpl_alt = models.WhatsAppTemplateCache(
+        id=9901,
+        client_id=client.id,
+        name="acesso_curso_conta_existente",
+        language="pt_BR",
+        body="Olá {{1}}, seu novo curso foi liberado na sua conta {{2}}! Senha Bússola: {{3}}",
+        components=[{"type": "BODY", "text": "Olá {{1}}, curso liberado {{2}} {{3}}"}],
+    )
+    db.add_all([srv_bussola, srv_comunidade, tpl_alt])
+    db.commit()
+
+    mapping = SimpleNamespace(
+        template_id=1001,
+        template_name="boas_vindas_conta_nova",
+        variables_mapping=[{"key": "1", "value": "first_name", "type": "body"}],
+        mcp_fallback_template_id=9901,
+        mcp_fallback_template_name="acesso_curso_conta_existente",
+        mcp_fallback_variables_mapping=[
+            {"key": "1", "value": "first_name", "type": "body"},
+            {"key": "2", "value": "email", "type": "body"},
+            {"key": "3", "value": "bussola.password", "type": "body"},
+        ],
+        mcp_actions=[
+            {
+                "enabled": True,
+                "server_id": srv_bussola.id,
+                "tool_name": "criar_usuario",
+                "output_prefix": "bussola",
+                "arguments": {"email": "{{email}}", "password": "{{senha_compartilhada}}"},
+            },
+            {
+                "enabled": True,
+                "server_id": srv_comunidade.id,
+                "tool_name": "create_student",
+                "output_prefix": "comunidade",
+                "arguments": {"email": "{{email}}", "password": "{{senha_compartilhada}}", "course_ids": "[15]"},
+                "on_already_exists": {
+                    "enabled": True,
+                    "tool_name": "grant_course_access",
+                    "arguments": {"email": "{{email}}", "course_ids": "[15]"},
+                },
+            },
+        ],
+    )
+    variables = {"email": "lilith.santanna@gmail.com", "first_name": "Lilith"}
+
+    call_mock = AsyncMock(
+        side_effect=[
+            {"email": "lilith.santanna@gmail.com", "password": "SenhaBussola123_"},
+            McpExecutionError("Já existe uma conta cadastrada com o e-mail 'lilith.santanna@gmail.com'."),
+            {"granted": True, "course_ids": [15]},
+        ]
+    )
+
+    with patch("services.mcp_client_service.mcp_call_tool", call_mock):
+        summary = await execute_mapping_mcp_actions(db, client.id, mapping, variables)
+
+    assert call_mock.await_count == 3
+    # 3ª chamada deve ser grant_course_access com email e course_ids convertidos para lista de inteiros
+    assert call_mock.await_args_list[2].args[1] == "grant_course_access"
+    assert call_mock.await_args_list[2].args[2] == {"email": "lilith.santanna@gmail.com", "course_ids": [15]}
+
+    assert variables["_mcp_fallback_used"] is True
+    assert variables["comunidade.account_already_existed"] == "true"
+    assert len(variables["_mcp_fallback_details"]) == 1
+    assert variables["_mcp_fallback_details"][0]["fallback_tool"] == "grant_course_access"
+    # Senha da Ação #1 (Bússola) permanece intacta e Comunidade NÃO ganhou senha falsa
+    assert variables["bussola.password"] == "SenhaBussola123_"
+    assert "comunidade.password" not in variables
+    assert summary["comunidade"]["_fallback_used"] is True
+
+    eff_name, eff_id, eff_vars, used_alt = resolve_mcp_fallback_template(
+        db=db,
+        mapping=mapping,
+        variables=variables,
+        template_name=mapping.template_name,
+        template_id=mapping.template_id,
+        variables_mapping=mapping.variables_mapping,
+    )
+    assert used_alt is True
+    assert eff_name == "acesso_curso_conta_existente"
+    assert eff_id == 9901
+    assert len(eff_vars) == 3
+    db.close()
+
+
+@pytest.mark.asyncio
+async def test_mcp_fallback_nao_aciona_em_erro_diferente_de_conta_existente():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Tenant Erro Generico")
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    srv = models.McpServer(
+        client_id=client.id,
+        name="MCP - Comunidade",
+        url="https://comunidade.exemplo.com/mcp",
+        auth_type="none",
+        is_active=True,
+        cached_tools=[],
+    )
+    db.add(srv)
+    db.commit()
+
+    mapping = SimpleNamespace(
+        mcp_actions=[
+            {
+                "enabled": True,
+                "server_id": srv.id,
+                "tool_name": "create_student",
+                "output_prefix": "comunidade",
+                "arguments": {"email": "{{email}}"},
+                "on_already_exists": {
+                    "enabled": True,
+                    "tool_name": "grant_course_access",
+                    "arguments": {"email": "{{email}}"},
+                },
+            }
+        ]
+    )
+    call_mock = AsyncMock(side_effect=McpExecutionError("Servidor MCP retornou HTTP 500: Internal Server Error"))
+
+    with patch("services.mcp_client_service.mcp_call_tool", call_mock):
+        with pytest.raises(McpExecutionError, match="HTTP 500"):
+            await execute_mapping_mcp_actions(db, client.id, mapping, {"email": "a@b.com"})
+
+    assert call_mock.await_count == 1
+    assert is_account_already_exists_error("Servidor MCP retornou HTTP 500") is False
+    assert is_account_already_exists_error("Já existe uma conta cadastrada com o e-mail 'x@y.com'") is True
+    db.close()
+
+
+@pytest.mark.asyncio
+async def test_mcp_fallback_falha_na_ferramenta_alternativa_bloqueia_disparo():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    client = models.Client(name="Tenant Fallback Falha")
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    srv = models.McpServer(
+        client_id=client.id,
+        name="MCP - Comunidade",
+        url="https://comunidade.exemplo.com/mcp",
+        auth_type="none",
+        is_active=True,
+        cached_tools=[],
+    )
+    db.add(srv)
+    db.commit()
+
+    mapping = SimpleNamespace(
+        mcp_actions=[
+            {
+                "enabled": True,
+                "server_id": srv.id,
+                "tool_name": "create_student",
+                "output_prefix": "comunidade",
+                "arguments": {"email": "{{email}}"},
+                "on_already_exists": {
+                    "enabled": True,
+                    "tool_name": "grant_course_access",
+                    "arguments": {"email": "{{email}}"},
+                },
+            }
+        ]
+    )
+    call_mock = AsyncMock(
+        side_effect=[
+            McpExecutionError("E-mail já cadastrado"),
+            McpExecutionError("Curso ID 999 não encontrado"),
+        ]
+    )
+
+    with patch("services.mcp_client_service.mcp_call_tool", call_mock):
+        with pytest.raises(McpExecutionError, match="Liberar Acesso a Curso.*Curso ID 999"):
+            await execute_mapping_mcp_actions(db, client.id, mapping, {"email": "a@b.com"})
+
+    assert call_mock.await_count == 2
+    db.close()
+
+
+def test_mcp_fallback_sem_template_alternativo_mantem_template_principal():
+    _, SessionLocal = _make_memory_db()
+    db = SessionLocal()
+    mapping = SimpleNamespace(
+        template_id=1001,
+        template_name="template_principal",
+        variables_mapping=[{"key": "1", "value": "first_name"}],
+        mcp_fallback_template_id=None,
+        mcp_fallback_template_name=None,
+        mcp_fallback_variables_mapping=[],
+    )
+    eff_name, eff_id, eff_vars, used_alt = resolve_mcp_fallback_template(
+        db=db,
+        mapping=mapping,
+        variables={"_mcp_fallback_used": True},
+        template_name="template_principal",
+        template_id=1001,
+        variables_mapping=mapping.variables_mapping,
+    )
+    assert used_alt is False
+    assert eff_name == "template_principal"
+    assert eff_id == 1001
+    assert eff_vars == mapping.variables_mapping
+    db.close()
+
+
+def test_migracao_mcp_fallback_template_idempotente_sqlite():
+    from scripts.database.add_mcp_fallback_template_columns import run_migration as run_fb_migration
+
+    engine, _ = _make_memory_db()
+    run_fb_migration(target_engine=engine)
+    run_fb_migration(target_engine=engine)
+
+    cols = [c["name"] for c in inspect(engine).get_columns("webhook_event_mappings")]
+    assert "mcp_fallback_template_id" in cols
+    assert "mcp_fallback_template_name" in cols
+    assert "mcp_fallback_variables_mapping" in cols
+    assert "mcp_fallback_button_actions" in cols

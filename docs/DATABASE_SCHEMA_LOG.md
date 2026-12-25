@@ -526,3 +526,22 @@ Nova coluna `followups` (JSONB no PostgreSQL, JSON no SQLite, nula) em `recurrin
 ```bash
 docker exec zapvoice_app python /app/scripts/database/add_recurring_followups_column.py
 ```
+
+---
+
+## 🆕 Colunas de Template Alternativo de Fallback MCP em `webhook_event_mappings` (2026-12-22)
+
+**Script:** `backend/scripts/database/add_mcp_fallback_template_columns.py`
+
+Novas colunas em `webhook_event_mappings`:
+- `mcp_fallback_template_id` (BIGINT, nullable)
+- `mcp_fallback_template_name` (VARCHAR, nullable)
+- `mcp_fallback_variables_mapping` (JSONB no PostgreSQL, JSON no SQLite, nullable)
+- `mcp_fallback_button_actions` (JSONB no PostgreSQL, JSON no SQLite, nullable)
+
+Permite configurar um template alternativo do WhatsApp (com mapeamento próprio de variáveis) para ser disparado automaticamente quando alguma ação MCP cair no fallback de conta já existente (ex.: `create_student` -> `grant_course_access`).
+
+**Como aplicar em produção:** automático no startup (`auto_migrate`). Manual, se quiser:
+```bash
+docker exec zapvoice_app python /app/scripts/database/add_mcp_fallback_template_columns.py
+```

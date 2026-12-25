@@ -25,6 +25,11 @@ describe('HistoryControls Component', () => {
     ],
     stressTestFilter: false,
     setStressTestFilter: vi.fn(),
+    webhookHistoryManychatFilter: '',
+    setWebhookHistoryManychatFilter: vi.fn(),
+    handleRetryManychat: vi.fn(),
+    isRetryingManychat: false,
+    selectedHistoryIds: [],
   };
 
   it('renderiza os controles e a barra de pesquisa mesmo se webhookHistoryLength for 0', () => {
@@ -91,5 +96,50 @@ describe('HistoryControls Component', () => {
     const select = screen.getByDisplayValue('TODOS');
     fireEvent.change(select, { target: { value: 'mapped' } });
     expect(defaultProps.setWebhookHistoryMappingFilter).toHaveBeenCalledWith('mapped');
+  });
+
+  it('abre dropdown pesquisável do ManyChat em portal e filtra por COM ERRO', () => {
+    render(<HistoryControls {...defaultProps} />);
+    const trigger = screen.getByLabelText('Filtrar por status do ManyChat');
+    fireEvent.click(trigger);
+
+    const searchBox = screen.getByPlaceholderText('Filtrar status ManyChat...');
+    fireEvent.change(searchBox, { target: { value: 'erro' } });
+
+    const errorOption = screen.getByRole('option', { name: 'COM ERRO' });
+    fireEvent.click(errorOption);
+
+    expect(defaultProps.setWebhookHistoryManychatFilter).toHaveBeenCalledWith('failed');
+    expect(defaultProps.setHistoryCurrentPage).toHaveBeenCalledWith(1);
+  });
+
+  it('fecha o dropdown do ManyChat ao pressionar ESC', () => {
+    render(<HistoryControls {...defaultProps} />);
+    const trigger = screen.getByLabelText('Filtrar por status do ManyChat');
+    fireEvent.click(trigger);
+
+    expect(screen.getByRole('listbox', { name: 'Filtrar por status do ManyChat' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: 'Filtrar por status do ManyChat' })).not.toBeInTheDocument();
+  });
+
+  it('chama handleRetryManychat ao clicar no botão dedicado RE-TENTAR MANYCHAT', () => {
+    render(<HistoryControls {...defaultProps} />);
+    const retryBtn = screen.getByText('RE-TENTAR MANYCHAT');
+    fireEvent.click(retryBtn);
+    expect(defaultProps.handleRetryManychat).toHaveBeenCalledWith('test-integration-123', []);
+  });
+
+  it('exibe contador no botão RE-TENTAR MANYCHAT quando há registros selecionados', () => {
+    render(
+      <HistoryControls
+        {...defaultProps}
+        selectedHistoryIdsLength={2}
+        selectedHistoryIds={[10, 20]}
+      />
+    );
+    const retryBtn = screen.getByText('RE-TENTAR MANYCHAT (2)');
+    fireEvent.click(retryBtn);
+    expect(defaultProps.handleRetryManychat).toHaveBeenCalledWith('test-integration-123', [10, 20]);
   });
 });

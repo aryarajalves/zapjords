@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FiZap, FiSettings, FiInfo, FiFileText, FiEye } from 'react-icons/fi';
 import SearchableSelect from '../../SearchableSelect';
+import { buildTemplateOption } from '../../templateOptionMeta';
 import TemplatePreview from '../../../../../components/BulkSender/common/TemplatePreview';
 import { EVENT_HINTS } from './eventHints';
 import { BUSSOLA_FEEDBACK_OPTIONS } from '../../../constants';
@@ -150,7 +151,7 @@ export default function TriggerTabContent({
                 </label>
                 <SearchableSelect
                   disabled={abTestActive}
-                  options={templates.map(t => ({ value: t.id, label: t.name, tags: t.tags, is_pinned: t.is_pinned }))}
+                  options={templates.map(buildTemplateOption)}
                   value={mapping.template_id}
                   onChange={(val) => {
                     const selected = templates.find(t => String(t.id) === String(val));

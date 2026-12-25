@@ -100,7 +100,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, c
                                 onClick={(e) => e.stopPropagation()}
                             />
                         </div>
-                        <div className="max-h-60 overflow-y-auto p-2 scrollbar-thin scrollbar-thumb-slate-700">
+                        <div role="listbox" className="max-h-60 overflow-y-auto overflow-x-hidden no-scrollbar p-2">
                             {filteredOptions.length === 0 ? (
                                 <div className="p-4 text-center text-slate-500 text-[10px] font-black uppercase tracking-widest italic">Nenhum resultado</div>
                             ) : (

@@ -87,8 +87,36 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
 
         # 5.5. Execução de Ações MCP Externas (Streamable HTTP, zero LLM)
         # Se falhar, lança McpExecutionError que marca o history como 'failed' e bloqueia o disparo.
-        from services.mcp_client_service import execute_mapping_mcp_actions
+        from services.mcp_client_service import execute_mapping_mcp_actions, resolve_mcp_fallback_template
         await execute_mapping_mcp_actions(db, client_id, mapping, variables)
+
+        effective_template_id = mapping.template_id
+        fallback_variables_override = None
+        used_mcp_fallback_template = False
+        if variables.get("_mcp_fallback_used"):
+            template_name, effective_template_id, fb_vars, used_mcp_fallback_template = resolve_mcp_fallback_template(
+                db=db,
+                mapping=mapping,
+                variables=variables,
+                template_name=template_name,
+                template_id=mapping.template_id,
+                variables_mapping=mapping.variables_mapping,
+            )
+            if used_mcp_fallback_template:
+                fallback_variables_override = fb_vars
+                logger.info(
+                    f"🔄 [MCP_FALLBACK_TPL] Webhook #{history_id} usará template alternativo '{template_name}' "
+                    f"(conta já existente no MCP)."
+                )
+            pdata_fb = dict(history.processed_data or {})
+            pdata_fb["mcp_fallback_used"] = True
+            pdata_fb["mcp_fallback_details"] = variables.get("_mcp_fallback_details") or []
+            if used_mcp_fallback_template:
+                pdata_fb["mcp_fallback_template_name"] = template_name
+            history.processed_data = pdata_fb
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(history, "processed_data")
+            db.flush()
 
         # 6. Ação no CRM / Kanban de Vendas
         process_crm_kanban(db, client_id, mapping, phone, variables, integration, history_id, payload=payload)
@@ -109,9 +137,9 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
             handle_auto_skip(db, client_id, mapping, history, phone, variables, integration)
             return
 
-        # 7.1. Seleção de Variante A/B (se Teste A/B estiver ativo no gatilho)
+        # 7.1. Seleção de Variante A/B (se Teste A/B estiver ativo no gatilho e não estiver em template alternativo MCP)
         selected_ab_variant = None
-        if has_ab_templates:
+        if has_ab_templates and not used_mcp_fallback_template:
             from services.webhook_automation.ab_test import select_webhook_ab_variant
             selected_ab_variant = select_webhook_ab_variant(db, mapping, client_id)
             if not selected_ab_variant:
@@ -154,14 +182,18 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
 
         # 9. Extração de variáveis e Formato de Header do WhatsApp
         header_format = None
-        # No A/B, cada variante tem o próprio template e o próprio mapeamento de variáveis
-        active_variables_mapping = get_variant_variables_mapping(mapping, selected_ab_variant)
+        # No fallback MCP com template alternativo, usa o mapeamento de variáveis do template alternativo;
+        # no A/B, cada variante tem o próprio template e o próprio mapeamento de variáveis.
+        if used_mcp_fallback_template:
+            active_variables_mapping = fallback_variables_override
+        else:
+            active_variables_mapping = get_variant_variables_mapping(mapping, selected_ab_variant)
         if selected_ab_variant:
             header_format = get_template_header_format(db, client_id, template_name)
-        elif mapping.template_id:
+        elif effective_template_id:
             try:
                 tpl = db.query(models.WhatsAppTemplateCache).filter(
-                    models.WhatsAppTemplateCache.id == mapping.template_id
+                    models.WhatsAppTemplateCache.id == effective_template_id
                 ).first()
                 if tpl and isinstance(tpl.components, list) and len(tpl.components) > 0:
                     header_comp = next((c for c in tpl.components if str(c.get("type", "")).upper() == "HEADER"), None)
@@ -257,7 +289,12 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
             status=status,
             is_contact_blacklisted=is_contact_blacklisted,
             components=components,
-            private_msg_text=private_msg_text
+            private_msg_text=private_msg_text,
+            button_actions_override=(
+                getattr(mapping, "mcp_fallback_button_actions", None)
+                if used_mcp_fallback_template
+                else None
+            ),
         )
 
         # 11. Agendamento do Gatilho de Follow-up

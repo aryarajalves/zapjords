@@ -407,6 +407,80 @@ _TOOL_FRIENDLY_LABELS = {
     "list_courses": "Listar Cursos",
 }
 
+_ALREADY_EXISTS_PATTERNS = (
+    "já existe",
+    "ja existe",
+    "já está cadastrad",
+    "ja esta cadastrad",
+    "já cadastrad",
+    "ja cadastrad",
+    "conta cadastrada",
+    "e-mail já",
+    "email já",
+    "e-mail ja",
+    "email ja",
+    "usuário já",
+    "usuario ja",
+    "aluno já",
+    "aluno ja",
+    "already exists",
+    "already registered",
+    "already in use",
+    "duplicate",
+    "http 409",
+    "(409)",
+)
+
+
+def is_account_already_exists_error(raw_error: str) -> bool:
+    """Identifica se o erro retornado pelo MCP indica conta/e-mail já existente."""
+    text_low = str(raw_error or "").strip().lower()
+    if not text_low:
+        return False
+    return any(pattern in text_low for pattern in _ALREADY_EXISTS_PATTERNS)
+
+
+def resolve_mcp_fallback_template(
+    db,
+    mapping,
+    variables: Dict[str, Any],
+    template_name: Optional[str],
+    template_id: Optional[Any],
+    variables_mapping: Any,
+) -> Tuple[Optional[str], Optional[Any], Any, bool]:
+    """
+    Se alguma ação MCP caiu no fallback de conta já existente e o mapeamento
+    possui um template alternativo configurado, retorna (nome, id, vars, True).
+    Caso contrário, mantém os valores originais e retorna False.
+    """
+    if not variables or not variables.get("_mcp_fallback_used"):
+        return template_name, template_id, variables_mapping, False
+
+    fb_tid = getattr(mapping, "mcp_fallback_template_id", None)
+    fb_tname = getattr(mapping, "mcp_fallback_template_name", None)
+    if not fb_tid and not fb_tname:
+        return template_name, template_id, variables_mapping, False
+
+    resolved_name = fb_tname
+    if fb_tid:
+        try:
+            import models
+            tpl_cache = db.query(models.WhatsAppTemplateCache).filter(
+                models.WhatsAppTemplateCache.id == int(fb_tid)
+            ).first()
+            if tpl_cache:
+                resolved_name = tpl_cache.name
+        except Exception as exc:
+            logger.warning(f"⚠️ [MCP_FALLBACK] Falha ao buscar template alternativo #{fb_tid} no cache: {exc}")
+
+    if not resolved_name:
+        return template_name, template_id, variables_mapping, False
+
+    fb_vars = getattr(mapping, "mcp_fallback_variables_mapping", None)
+    if fb_vars is None:
+        fb_vars = []
+    return resolved_name, fb_tid, fb_vars, True
+
 
 def _format_mcp_action_error(raw_error: str, server_name: str, tool_name: str, action_number: int) -> str:
     """Formata erro MCP com o servidor, ferramenta amigável e mensagem extraída (sem JSON cru)."""
@@ -436,7 +510,10 @@ async def execute_mapping_mcp_actions(
     """
     Executa em ordem todas as ações MCP ativas do mapeamento de webhook,
     injetando os campos retornados em `variables` (com prefixo configurado).
-    Em caso de falha em qualquer ação, propaga `McpExecutionError` para bloquear o disparo.
+    Se uma ação falhar por conta/e-mail já existente e possuir fallback configurado
+    (`on_already_exists`), executa a ferramenta alternativa automaticamente e marca
+    `_mcp_fallback_used=True` nas variáveis.
+    Em caso de falha sem fallback (ou falha no fallback), propaga `McpExecutionError`.
     """
     actions = getattr(mapping, "mcp_actions", None) or []
     if not isinstance(actions, list) or not actions:
@@ -480,16 +557,63 @@ async def execute_mapping_mcp_actions(
             f"| prefix={output_prefix} | args={mask_sensitive_data(resolved_args)}"
         )
 
+        used_fallback = False
+        executed_tool_name = tool_name
         try:
             tool_result = await mcp_call_tool(server, tool_name, resolved_args)
-        except McpExecutionError as exc:
-            friendly_msg = _format_mcp_action_error(str(exc), server.name, tool_name, idx + 1)
-            logger.error(f"❌ [MCP_ACTION] {friendly_msg}")
-            raise McpExecutionError(friendly_msg) from exc
         except Exception as exc:
-            friendly_msg = _format_mcp_action_error(str(exc), server.name, tool_name, idx + 1)
-            logger.error(f"❌ [MCP_ACTION] {friendly_msg}")
-            raise McpExecutionError(friendly_msg) from exc
+            fallback_cfg = action.get("on_already_exists") if isinstance(action.get("on_already_exists"), dict) else None
+            fallback_tool = (fallback_cfg.get("tool_name") or "").strip() if fallback_cfg else ""
+            can_fallback = bool(
+                fallback_cfg
+                and fallback_cfg.get("enabled") is True
+                and fallback_tool
+                and is_account_already_exists_error(str(exc))
+            )
+
+            if not can_fallback:
+                friendly_msg = _format_mcp_action_error(str(exc), server.name, tool_name, idx + 1)
+                logger.error(f"❌ [MCP_ACTION] {friendly_msg}")
+                raise McpExecutionError(friendly_msg) from exc
+
+            fallback_schema = None
+            for cached_tool in (server.cached_tools or []):
+                if isinstance(cached_tool, dict) and cached_tool.get("name") == fallback_tool:
+                    fallback_schema = cached_tool.get("inputSchema")
+                    break
+            fallback_raw_args = fallback_cfg.get("arguments") or {}
+            fallback_resolved_args = coerce_mcp_arguments(fallback_raw_args, fallback_schema, variables)
+
+            logger.info(
+                f"🔄 [MCP_FALLBACK] Conta já existente na Ação MCP #{idx + 1} ('{server.name}' — '{tool_name}'). "
+                f"Executando fallback '{fallback_tool}' | args={mask_sensitive_data(fallback_resolved_args)}"
+            )
+            try:
+                tool_result = await mcp_call_tool(server, fallback_tool, fallback_resolved_args)
+            except Exception as fb_exc:
+                friendly_fb_msg = _format_mcp_action_error(str(fb_exc), server.name, fallback_tool, idx + 1)
+                logger.error(f"❌ [MCP_FALLBACK] Falha na ação alternativa: {friendly_fb_msg}")
+                raise McpExecutionError(friendly_fb_msg) from fb_exc
+
+            used_fallback = True
+            executed_tool_name = fallback_tool
+            variables["_mcp_fallback_used"] = True
+            variables[f"{output_prefix}.account_already_existed"] = "true"
+            variables[f"{output_prefix}_account_already_existed"] = "true"
+            details_list = variables.get("_mcp_fallback_details")
+            if not isinstance(details_list, list):
+                details_list = []
+                variables["_mcp_fallback_details"] = details_list
+            details_list.append({
+                "action_number": idx + 1,
+                "server_name": server.name,
+                "original_tool": tool_name,
+                "original_tool_label": _TOOL_FRIENDLY_LABELS.get(tool_name, tool_name),
+                "fallback_tool": fallback_tool,
+                "fallback_tool_label": _TOOL_FRIENDLY_LABELS.get(fallback_tool, fallback_tool),
+                "output_prefix": output_prefix,
+                "original_error": str(exc)[:300],
+            })
 
         for res_key, res_val in tool_result.items():
             if res_val is None:
@@ -504,14 +628,14 @@ async def execute_mapping_mcp_actions(
                         variables.setdefault(f"{output_prefix}.{sub_k}", sub_str)
                         variables.setdefault(f"{output_prefix}_{sub_k}", sub_str)
 
-        # Normaliza aliases de senha para garantir uso fácil no template e em ações seguintes
+        # Normaliza aliases de senha (quando caiu no fallback, NÃO usa a senha gerada do argumento da criação)
         pwd_val = None
         for pwd_alias in ("password", "generated_password", "temp_password", "senha"):
             candidate = variables.get(f"{output_prefix}.{pwd_alias}")
             if candidate:
                 pwd_val = candidate
                 break
-        if not pwd_val and resolved_args.get("password"):
+        if not pwd_val and not used_fallback and resolved_args.get("password"):
             pwd_val = str(resolved_args["password"])
         if pwd_val:
             variables[f"{output_prefix}.password"] = str(pwd_val)
@@ -528,9 +652,12 @@ async def execute_mapping_mcp_actions(
                     break
 
         masked_res = mask_sensitive_data(tool_result)
+        if used_fallback and isinstance(masked_res, dict):
+            masked_res = {**masked_res, "_fallback_used": True, "_fallback_tool": executed_tool_name}
         summary[output_prefix] = masked_res
         logger.info(
-            f"✅ [MCP_ACTION] '{tool_name}' concluída em '{server.name}' | retorno={masked_res}"
+            f"✅ [MCP_ACTION] '{executed_tool_name}' concluída em '{server.name}' "
+            f"(fallback={used_fallback}) | retorno={masked_res}"
         )
 
     return summary

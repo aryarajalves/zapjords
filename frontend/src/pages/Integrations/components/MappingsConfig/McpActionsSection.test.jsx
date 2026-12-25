@@ -484,4 +484,137 @@ describe('McpActionsSection', () => {
     expect(screen.getByText('ID do aluno (opcional se usar e-mail)')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Deixe vazio se informar o e-mail do aluno')).toBeInTheDocument();
   });
+
+  it('ativa fallback de conta existente e exibe seção de template alternativo do WhatsApp', async () => {
+    fetchWithAuth.mockImplementation(async (url) => {
+      if (String(url).includes('/mcp-presets')) {
+        return { ok: true, json: async () => ({ items: [] }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: 10,
+              name: 'MCP - Comunidade',
+              cached_tools: [
+                {
+                  name: 'create_student',
+                  description: 'Cria aluno',
+                  inputSchema: {
+                    type: 'object',
+                    required: ['email'],
+                    properties: { email: { type: 'string' } },
+                  },
+                },
+                {
+                  name: 'grant_course_access',
+                  description: 'Libera curso para aluno existente',
+                  inputSchema: {
+                    type: 'object',
+                    required: ['email'],
+                    properties: {
+                      email: { type: 'string' },
+                      course_id: { type: 'integer' },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      };
+    });
+
+    const updateMapping = vi.fn();
+    const mockTemplates = [
+      {
+        id: 501,
+        name: 'curso_liberado_conta_existente',
+        category: 'UTILITY',
+        components: [
+          { type: 'HEADER', format: 'IMAGE' },
+          { type: 'BODY', text: 'Olá {{1}}, novo curso liberado para {{2}}!' },
+          { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Acessar Agora' }] },
+        ],
+      },
+    ];
+    const mockFunnels = [{ id: 88, name: 'Funil Boas Vindas Curso' }];
+
+    const { rerender } = render(
+      <McpActionsSection
+        mapping={{
+          mcp_actions: [
+            {
+              enabled: true,
+              server_id: 10,
+              tool_name: 'create_student',
+              output_prefix: 'comunidade',
+              arguments: { email: '{{email}}' },
+            },
+          ],
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+        templates={mockTemplates}
+        funnels={mockFunnels}
+      />
+    );
+
+    await waitFor(() =>
+      expect(fetchWithAuth).toHaveBeenCalledWith(expect.stringContaining('/mcp-servers?page=1&limit=100'))
+    );
+
+    const fbCheckbox = screen.getByLabelText('Ativar fallback de conta existente na ação 1');
+    fireEvent.click(fbCheckbox);
+
+    expect(updateMapping).toHaveBeenCalledWith(0, 'mcp_actions', [
+      expect.objectContaining({
+        on_already_exists: expect.objectContaining({
+          enabled: true,
+          tool_name: 'grant_course_access',
+          arguments: expect.objectContaining({ email: '{{email}}' }),
+        }),
+      }),
+    ]);
+
+    rerender(
+      <McpActionsSection
+        mapping={{
+          mcp_actions: [
+            {
+              enabled: true,
+              server_id: 10,
+              tool_name: 'create_student',
+              output_prefix: 'comunidade',
+              arguments: { email: '{{email}}' },
+              on_already_exists: {
+                enabled: true,
+                tool_name: 'grant_course_access',
+                arguments: { email: '{{email}}' },
+              },
+            },
+          ],
+          mcp_fallback_template_id: 501,
+          mcp_fallback_template_name: 'curso_liberado_conta_existente',
+          mcp_fallback_variables_mapping: [],
+          mcp_fallback_button_actions: {},
+        }}
+        mIndex={0}
+        updateMapping={updateMapping}
+        templates={mockTemplates}
+        funnels={mockFunnels}
+      />
+    );
+
+    expect(screen.getByText(/Template Alternativo do WhatsApp \(Conta já Existente\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Variáveis do Template Alternativo \(2\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Funil \/ Ação dos Botões do Template Alternativo/i)).toBeInTheDocument();
+    expect(document.getElementById('media-header-uploader')).toBeInTheDocument();
+
+    // Abre o dropdown do template alternativo e valida os badges de categoria/mídia/variáveis/botões
+    fireEvent.click(screen.getByText('curso_liberado_conta_existente'));
+    expect(screen.getByText('Utilidade')).toBeInTheDocument();
+    expect(screen.getByText('Img')).toBeInTheDocument();
+  });
 });

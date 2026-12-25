@@ -174,6 +174,8 @@ export default function MappingItem({
                 mIndex={mIndex}
                 updateMapping={updateMapping}
                 customFieldsMapping={customFieldsMapping}
+                templates={templates}
+                funnels={funnels}
               />
             </div>
           )}

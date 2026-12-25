@@ -234,6 +234,22 @@ def create_webhook_integration(
                         except:
                             pass
 
+                # Resolver template alternativo de fallback MCP a partir do cache se necessário
+                safe_mcp_fallback_template_id = None
+                mcp_fallback_template_name = getattr(mapping, 'mcp_fallback_template_name', None)
+                if getattr(mapping, 'mcp_fallback_template_id', None):
+                    fb_tid_raw = str(mapping.mcp_fallback_template_id).strip().lower()
+                    if fb_tid_raw and fb_tid_raw not in ["null", "undefined", "none"]:
+                        try:
+                            safe_mcp_fallback_template_id = int(fb_tid_raw)
+                            fb_tpl = db.query(models.WhatsAppTemplateCache).filter(
+                                models.WhatsAppTemplateCache.id == safe_mcp_fallback_template_id
+                            ).first()
+                            if fb_tpl:
+                                mcp_fallback_template_name = fb_tpl.name
+                        except Exception:
+                            pass
+
                 from services.webhook_automation.ab_test import prepare_mapping_ab_config
                 try:
                     safe_ab_config = prepare_mapping_ab_config(
@@ -298,6 +314,10 @@ def create_webhook_integration(
                     invite_duration_hours=getattr(mapping, 'invite_duration_hours', 0),
                     invite_course_access=getattr(mapping, 'invite_course_access', []),
                     mcp_actions=getattr(mapping, 'mcp_actions', []) or [],
+                    mcp_fallback_template_id=safe_mcp_fallback_template_id,
+                    mcp_fallback_template_name=mcp_fallback_template_name,
+                    mcp_fallback_variables_mapping=getattr(mapping, 'mcp_fallback_variables_mapping', []) or [],
+                    mcp_fallback_button_actions=getattr(mapping, 'mcp_fallback_button_actions', None),
                     **extract_bussola_mapping_fields(mapping),
                     kanban_active=getattr(mapping, 'kanban_active', False),
                     kanban_pipeline_id=getattr(mapping, 'kanban_pipeline_id', None),
@@ -435,6 +455,22 @@ def update_webhook_integration(
                         except:
                             pass
                 
+                # Resolver template alternativo de fallback MCP a partir do cache se necessário
+                safe_mcp_fallback_template_id = None
+                mcp_fallback_template_name = getattr(mapping, 'mcp_fallback_template_name', None)
+                if getattr(mapping, 'mcp_fallback_template_id', None):
+                    fb_tid_raw = str(mapping.mcp_fallback_template_id).strip().lower()
+                    if fb_tid_raw and fb_tid_raw not in ["null", "undefined", "none"]:
+                        try:
+                            safe_mcp_fallback_template_id = int(fb_tid_raw)
+                            fb_tpl = db.query(models.WhatsAppTemplateCache).filter(
+                                models.WhatsAppTemplateCache.id == safe_mcp_fallback_template_id
+                            ).first()
+                            if fb_tpl:
+                                mcp_fallback_template_name = fb_tpl.name
+                        except Exception:
+                            pass
+
                 from services.webhook_automation.ab_test import prepare_mapping_ab_config
                 try:
                     safe_ab_config = prepare_mapping_ab_config(
@@ -499,6 +535,10 @@ def update_webhook_integration(
                     invite_duration_hours=getattr(mapping, 'invite_duration_hours', 0),
                     invite_course_access=getattr(mapping, 'invite_course_access', []),
                     mcp_actions=getattr(mapping, 'mcp_actions', []) or [],
+                    mcp_fallback_template_id=safe_mcp_fallback_template_id,
+                    mcp_fallback_template_name=mcp_fallback_template_name,
+                    mcp_fallback_variables_mapping=getattr(mapping, 'mcp_fallback_variables_mapping', []) or [],
+                    mcp_fallback_button_actions=getattr(mapping, 'mcp_fallback_button_actions', None),
                     **extract_bussola_mapping_fields(mapping),
                     kanban_active=getattr(mapping, 'kanban_active', False),
                     kanban_pipeline_id=getattr(mapping, 'kanban_pipeline_id', None),

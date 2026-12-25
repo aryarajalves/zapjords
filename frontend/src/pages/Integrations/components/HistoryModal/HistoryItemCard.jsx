@@ -141,6 +141,31 @@ const HistoryItemCard = ({
 
             {/* Status de Entrega do Disparo no Privado (WhatsApp) */}
             <HistoryWhatsappDeliveryStatus delivery={item.whatsapp_delivery} />
+
+            {/* Rastreabilidade de Fallback MCP (Conta já Existente) */}
+            {item.processed_data?.mcp_fallback_used && (
+              <div className="mt-4 p-3.5 bg-amber-50 dark:bg-amber-500/10 rounded-xl border border-amber-200 dark:border-amber-500/25 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                <div className="font-bold flex items-center gap-2">
+                  <FiRefreshCw size={13} className="shrink-0" />
+                  Conta já existente — Fallback MCP executado
+                </div>
+                {Array.isArray(item.processed_data.mcp_fallback_details) &&
+                  item.processed_data.mcp_fallback_details.map((det, dIdx) => (
+                    <div key={dIdx} className="text-[11px] opacity-90">
+                      Ação MCP #{det.action_number} ({det.server_name}): {det.original_tool_label || det.original_tool} →{' '}
+                      <strong>{det.fallback_tool_label || det.fallback_tool}</strong>
+                    </div>
+                  ))}
+                {item.processed_data.mcp_fallback_template_name && (
+                  <div className="text-[11px] opacity-90">
+                    Template alternativo disparado:{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-amber-500/15 font-mono">
+                      {item.processed_data.mcp_fallback_template_name}
+                    </code>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

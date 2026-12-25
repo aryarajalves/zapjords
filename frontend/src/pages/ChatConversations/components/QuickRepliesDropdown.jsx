@@ -89,7 +89,8 @@ export default function QuickRepliesDropdown({
             {/* Lista com scroll estilizado */}
             <div 
                 ref={listContainerRef}
-                className="overflow-y-auto max-h-60 p-1.5 space-y-1 custom-scrollbar scroll-smooth"
+                role="listbox"
+                className="overflow-y-auto overflow-x-hidden no-scrollbar max-h-60 p-1.5 space-y-1 scroll-smooth"
             >
                 {currentItems.map((item, localIdx) => {
                     const globalIdx = startIndex + localIdx;

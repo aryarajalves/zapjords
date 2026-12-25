@@ -138,7 +138,7 @@ export default function ProductFilterMultiSelect({ value, onChange, products = [
             </div>
           </div>
 
-          <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+          <div role="listbox" className="max-h-56 overflow-y-auto overflow-x-hidden no-scrollbar p-1.5 space-y-0.5">
             <button
               type="button"
               onClick={handleClearAll}

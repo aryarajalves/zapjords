@@ -250,18 +250,31 @@
 
 /* -------------------------------------------------------------
    OCULTAR BARRA DE ROLAGEM MANTENDO SCROLL FUNCIONAL
-   Suporte unificado a .no-scrollbar e .scrollbar-none em todos os navegadores
+   Suporte unificado a .no-scrollbar, .scrollbar-none e todos os dropdowns (listbox/menu)
    ------------------------------------------------------------- */
 .no-scrollbar::-webkit-scrollbar,
-.scrollbar-none::-webkit-scrollbar {
+.scrollbar-none::-webkit-scrollbar,
+[role="listbox"]::-webkit-scrollbar,
+[role="menu"]::-webkit-scrollbar {
     display: none !important;
     width: 0 !important;
     height: 0 !important;
 }
 .no-scrollbar,
-.scrollbar-none {
+.scrollbar-none,
+[role="listbox"],
+[role="menu"] {
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
+}
+
+/* Impede zoom (scale-105) e anel externo em botões dentro de dropdowns, evitando scroll horizontal */
+[role="listbox"] button:hover:not(:disabled),
+[role="menu"] button:hover:not(:disabled),
+[role="listbox"] button:active:not(:disabled),
+[role="menu"] button:active:not(:disabled) {
+    transform: none !important;
+    box-shadow: none !important;
 }
 
 /* Trava de scroll para modais e popups */

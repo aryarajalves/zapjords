@@ -1,5 +1,7 @@
 # Grupo 1: Bibliotecas padrão do Python
 import asyncio
+import re
+from urllib.parse import quote
 
 # Grupo 2: Bibliotecas externas
 import httpx
@@ -263,6 +265,84 @@ async def sync_to_manychat(client_id: int, name: str, phone: str, tag: str, emai
     return res
 
 
+MAX_NAME_SCAN_CANDIDATES = 25
+
+
+async def _self_heal_manychat_contact(
+    client: httpx.AsyncClient,
+    headers: dict,
+    subscriber_id: int,
+    clean_phone_digits: str,
+    custom_field_name: str = None,
+    cf_id: int = None,
+    located_via_cf: bool = False,
+    located_via_phone: bool = False,
+    contact_status: str = "created",
+):
+    """
+    Auto-cura (best-effort): grava o telefone no campo customizado configurado e tenta
+    preencher o System Field 'Phone' em contatos antigos para que futuras buscas sempre encontrem o ID.
+    Falhas aqui nunca derrubam a aplicação da tag.
+    """
+    formatted_phone = f"+{clean_phone_digits}"
+    cf_clean = (custom_field_name or "").strip()
+    if cf_clean and not cf_clean.startswith("{") and not located_via_cf:
+        try:
+            if cf_id:
+                cf_url = "https://api.manychat.com/fb/subscriber/setCustomField"
+                cf_payload = {
+                    "subscriber_id": subscriber_id,
+                    "field_id": cf_id,
+                    "field_value": formatted_phone,
+                }
+            else:
+                cf_url = "https://api.manychat.com/fb/subscriber/setCustomFieldByName"
+                cf_payload = {
+                    "subscriber_id": subscriber_id,
+                    "field_name": cf_clean,
+                    "field_value": formatted_phone,
+                }
+            cf_resp = await client.post(cf_url, json=cf_payload, headers=headers)
+            if cf_resp.status_code == 200:
+                logger.info(
+                    f"MANYCHAT | Auto-cura: campo customizado '{cf_clean}' atualizado para contato {subscriber_id}."
+                )
+            else:
+                logger.warning(
+                    f"MANYCHAT | Auto-cura: não foi possível atualizar campo '{cf_clean}' "
+                    f"no contato {subscriber_id} (Status {cf_resp.status_code}): {cf_resp.text[:150]}"
+                )
+        except Exception as cf_err:
+            logger.warning(
+                f"MANYCHAT | Auto-cura: exceção ao gravar campo customizado '{cf_clean}' "
+                f"no contato {subscriber_id}: {cf_err}"
+            )
+
+    if contact_status == "existed" and not located_via_phone:
+        try:
+            upd_url = "https://api.manychat.com/fb/subscriber/updateSubscriber"
+            upd_payload = {
+                "subscriber_id": subscriber_id,
+                "phone": formatted_phone,
+                "has_opt_in_sms": True,
+            }
+            upd_resp = await client.post(upd_url, json=upd_payload, headers=headers)
+            if upd_resp.status_code == 200:
+                logger.info(
+                    f"MANYCHAT | Auto-cura: System Field 'Phone' atualizado no contato {subscriber_id}."
+                )
+            else:
+                logger.warning(
+                    f"MANYCHAT | Auto-cura: conta recusou atualizar System Field 'Phone' "
+                    f"no contato {subscriber_id} (Status {upd_resp.status_code})."
+                )
+        except Exception as upd_err:
+            logger.warning(
+                f"MANYCHAT | Auto-cura: exceção ao atualizar System Field 'Phone' "
+                f"no contato {subscriber_id}: {upd_err}"
+            )
+
+
 async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: str, email: str = None, custom_field_name: str = None) -> dict:
     """
     Executa a sincronização para uma API Key específica do ManyChat.
@@ -302,6 +382,7 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
             create_url = f"https://api.manychat.com/fb/subscriber/createSubscriber"
             create_payload = {
                 "first_name": name,
+                "phone": f"+{clean_phone_digits}",
                 "whatsapp_phone": clean_phone_digits,
                 "has_opt_in_sms": True,
                 "consent_phrase": "Ao fornecer seu número, você concorda em receber mensagens de marketing."
@@ -310,22 +391,39 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                 create_payload["email"] = email
                 create_payload["has_opt_in_email"] = True
 
+            create_payload_no_email = {
+                "first_name": name,
+                "phone": f"+{clean_phone_digits}",
+                "whatsapp_phone": clean_phone_digits,
+                "has_opt_in_sms": True,
+                "consent_phrase": "Ao fornecer seu número, você concorda em receber mensagens de marketing."
+            }
+
             logger.info(f"Tentando criar contato {clean_phone_digits} no ManyChat...")
             resp = await client.post(create_url, json=create_payload, headers=headers)
             
             # Se falhar por falta de permissão de email, tenta criar novamente sem email
             if resp.status_code == 400 and "Permission denied to import email" in resp.text:
                 logger.warning("MANYCHAT | Conta sem permissão para e-mail. Tentando criar contato sem o campo de e-mail...")
-                create_payload_no_email = {
-                    "first_name": name,
-                    "whatsapp_phone": clean_phone_digits,
-                    "has_opt_in_sms": True,
-                    "consent_phrase": "Ao fornecer seu número, você concorda em receber mensagens de marketing."
-                }
-                resp = await client.post(create_url, json=create_payload_no_email, headers=headers)
+                create_payload = dict(create_payload_no_email)
+                resp = await client.post(create_url, json=create_payload, headers=headers)
+
+            # Se falhar por recusa ao campo 'phone' (ex: conta sem SMS), faz fallback sem 'phone'
+            if (
+                resp.status_code == 400
+                and "already exists" not in resp.text.lower()
+                and "phone" in create_payload
+                and ("phone" in resp.text.lower() or "sms" in resp.text.lower())
+            ):
+                logger.warning("MANYCHAT | Conta recusou campo 'phone' na criação. Tentando criar apenas com whatsapp_phone...")
+                create_payload = {k: v for k, v in create_payload.items() if k != "phone"}
+                create_payload_no_email = {k: v for k, v in create_payload_no_email.items() if k != "phone"}
+                resp = await client.post(create_url, json=create_payload, headers=headers)
 
             subscriber_id = None
             located_via_phone = False
+            located_via_cf = False
+            cf_id = None
             
             if resp.status_code == 200:
                 result = resp.json()
@@ -338,7 +436,6 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                 result_status["contact"]["status"] = "existed"
                 
                 # Tentar extrair o ID numérico da mensagem de erro (muitas respostas de erro trazem o ID do subscriber em conflito)
-                import re
                 match = re.search(r'\b\d{8,16}\b', resp.text)
                 if match:
                     extracted_id = match.group(0)
@@ -398,27 +495,29 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                     except Exception as cf_err:
                         logger.error(f"Erro ao buscar campo customizado '{target_cf_name}' no ManyChat: {cf_err}")
 
-                    # A. Tentar busca direta por múltiplos campos (Fallback rápido)
-                    search_targets = extended_variants + [clean_phone_digits[2:]]
+                    # A. Tentar busca direta por múltiplos campos (Fallback rápido, sem duplicatas)
+                    raw_search_targets = extended_variants + ([clean_phone_digits[2:]] if len(clean_phone_digits) > 2 else [])
+                    search_targets = list(dict.fromkeys(raw_search_targets))
                     for p_var in search_targets:
-                        # 0. Tenta pelo campo customizado se localizado
+                        encoded_p_var = quote(p_var, safe="")
+                        # 0. Tenta pelo campo customizado se localizado (testando tanto sem '+' quanto com '+')
                         if cf_id:
-                            clean_p_var = p_var.replace("+", "")
-                            find_url_cf = f"https://api.manychat.com/fb/subscriber/findByCustomField?field_id={cf_id}&field_value={clean_p_var}"
+                            find_url_cf = f"https://api.manychat.com/fb/subscriber/findByCustomField?field_id={cf_id}&field_value={encoded_p_var}"
                             try:
                                 f_resp_cf = await client.get(find_url_cf, headers=headers)
                                 if f_resp_cf.status_code == 200:
                                     subs_cf = f_resp_cf.json().get("data", [])
                                     if subs_cf:
                                         subscriber_id = subs_cf[0].get("id")
+                                        located_via_cf = True
                                         located_via_phone = True
-                                        logger.info(f"ID {subscriber_id} localizado via custom field '{target_cf_name}' ({clean_p_var})")
+                                        logger.info(f"ID {subscriber_id} localizado via custom field '{target_cf_name}' ({p_var})")
                                         break
                             except Exception as cf_search_err:
                                 logger.error(f"Erro ao buscar por custom field no ManyChat: {cf_search_err}")
 
                         # 1. Tenta pelo campo 'phone' padrão
-                        find_url = f"https://api.manychat.com/fb/subscriber/findBySystemField?phone={p_var.replace('+', '%2B')}"
+                        find_url = f"https://api.manychat.com/fb/subscriber/findBySystemField?phone={encoded_p_var}"
                         f_resp = await client.get(find_url, headers=headers)
                         if f_resp.status_code == 200:
                             subs = f_resp.json().get("data", [])
@@ -430,7 +529,7 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                         
                         # 2. Tenta pelo campo 'whatsapp_id' (Algumas contas usam wa_id)
                         for param in ["whatsapp_id", "wa_id"]:
-                            find_url_wa = f"https://api.manychat.com/fb/subscriber/getInfoByWhatsAppId?{param}={p_var.replace('+', '%2B')}"
+                            find_url_wa = f"https://api.manychat.com/fb/subscriber/getInfoByWhatsAppId?{param}={encoded_p_var}"
                             f_resp_wa = await client.get(find_url_wa, headers=headers)
                             if f_resp_wa.status_code == 200:
                                 res_wa = f_resp_wa.json()
@@ -441,16 +540,37 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                                     break
                         if subscriber_id: break
                 
-                # B. Deep Scan por Nome (Se a busca por telefone falhou)
-                if not subscriber_id and name and name.lower() != "name":
-                    logger.info(f"Busca direta falhou. Vasculhando candidatos por nome '{name}'...")
-                    find_url_name = f"https://api.manychat.com/fb/subscriber/findByName?name={name}"
-                    name_resp = await client.get(find_url_name, headers=headers)
-                    if name_resp.status_code == 200:
+                # B. Deep Scan por Nome (Nome completo e, se não achar, fallback pelo primeiro nome)
+                clean_name = (name or "").strip()
+                if not subscriber_id and clean_name and clean_name.lower() != "name":
+                    name_queries = [(clean_name, True)]
+                    name_parts = [part for part in clean_name.split() if part]
+                    if len(name_parts) > 1 and len(name_parts[0]) >= 2:
+                        name_queries.append((name_parts[0], False))
+
+                    inspected_ids = set()
+                    total_inspected = 0
+
+                    for query_name, allow_single_unverified in name_queries:
+                        if subscriber_id or total_inspected >= MAX_NAME_SCAN_CANDIDATES:
+                            break
+                        logger.info(f"Busca direta falhou. Vasculhando candidatos por nome '{query_name}'...")
+                        find_url_name = f"https://api.manychat.com/fb/subscriber/findByName?name={quote(query_name, safe='')}"
+                        name_resp = await client.get(find_url_name, headers=headers)
+                        if name_resp.status_code != 200:
+                            continue
                         candidates = name_resp.json().get("data", [])
-                        logger.info(f"Encontrados {len(candidates)} candidatos. Investigando...")
+                        logger.info(f"Encontrados {len(candidates)} candidatos para '{query_name}'. Investigando...")
                         for cand in candidates:
+                            if total_inspected >= MAX_NAME_SCAN_CANDIDATES:
+                                logger.info(f"Limite de {MAX_NAME_SCAN_CANDIDATES} candidatos atingido no Deep Scan por nome.")
+                                break
                             c_id = cand.get("id")
+                            if not c_id or c_id in inspected_ids:
+                                continue
+                            inspected_ids.add(c_id)
+                            total_inspected += 1
+
                             info_url = f"https://api.manychat.com/fb/subscriber/getInfo?subscriber_id={c_id}"
                             info_resp = await client.get(info_url, headers=headers)
                             if info_resp.status_code == 200:
@@ -469,17 +589,17 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                                 
                                 if found_match:
                                     subscriber_id = c_id
-                                    logger.info(f"✅ SUCESSO! ID {subscriber_id} localizado via WhatsApp ID no scan de nome.")
+                                    logger.info(f"✅ SUCESSO! ID {subscriber_id} localizado via WhatsApp ID no scan de nome ('{query_name}').")
                                     break
                                 
                                 if email and email.lower() == str(details.get("email") or "").lower():
                                     subscriber_id = c_id
-                                    logger.info(f"✅ SUCESSO! ID {subscriber_id} localizado via Email no scan de nome.")
+                                    logger.info(f"✅ SUCESSO! ID {subscriber_id} localizado via Email no scan de nome ('{query_name}').")
                                     break
                                 
-                                if len(candidates) == 1 and not c_wa_id and not c_wa_phone:
+                                if allow_single_unverified and len(candidates) == 1 and not c_wa_id and not c_wa_phone:
                                     subscriber_id = c_id
-                                    logger.info(f"Candidato único '{name}' sem WhatsApp ID. Assumindo que é o perfil correto para vincular.")
+                                    logger.info(f"Candidato único '{query_name}' sem WhatsApp ID. Assumindo que é o perfil correto para vincular.")
                                     break
                 
                 if subscriber_id:
@@ -503,6 +623,18 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                     logger.info(f"Tag '{tag}' aplicada com sucesso ao contato {subscriber_id}")
                     result_status["tag"]["status"] = "applied"
                     result_status["status"] = "success"
+                    # Auto-cura best-effort: grava telefone no campo customizado / System Field Phone
+                    await _self_heal_manychat_contact(
+                        client=client,
+                        headers=headers,
+                        subscriber_id=subscriber_id,
+                        clean_phone_digits=clean_phone_digits,
+                        custom_field_name=custom_field_name,
+                        cf_id=cf_id,
+                        located_via_cf=located_via_cf,
+                        located_via_phone=located_via_phone,
+                        contact_status=result_status["contact"]["status"],
+                    )
                 else:
                     logger.warning(f"Erro ao aplicar tag no contato existente {subscriber_id} (Status {tag_resp.status_code}): {tag_resp.text}. Iniciando fallback de deleção e re-criação...")
                     

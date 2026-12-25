@@ -220,7 +220,11 @@ async def execute_webhook_resend_logic(
                 logger.error(f"❌ [BUSSOLA_INVITE] Falha ao gerar convite Bússola no resend webhook #{history_id}: {bussola_err}", exc_info=True)
 
         # --- EXECUÇÃO DE AÇÕES MCP EXTERNAS (Streamable HTTP) ---
-        from services.mcp_client_service import McpExecutionError, execute_mapping_mcp_actions
+        from services.mcp_client_service import (
+            McpExecutionError,
+            execute_mapping_mcp_actions,
+            resolve_mcp_fallback_template,
+        )
         try:
             await execute_mapping_mcp_actions(db, integration.client_id, mapping, parsed_data)
         except McpExecutionError as mcp_err:
@@ -231,7 +235,45 @@ async def execute_webhook_resend_logic(
             from fastapi import HTTPException
             raise HTTPException(status_code=502, detail=f"Falha na ação MCP: {mcp_err}")
 
-        components = extract_mapped_variables(payload, parsed_data, mapping.variables_mapping or {}, header_format)
+        effective_vars_mapping = mapping.variables_mapping or {}
+        effective_button_actions = mapping.button_actions
+        if parsed_data.get("_mcp_fallback_used"):
+            template_name, fb_tpl_id, fb_vars, used_fb_tpl = resolve_mcp_fallback_template(
+                db=db,
+                mapping=mapping,
+                variables=parsed_data,
+                template_name=template_name,
+                template_id=mapping.template_id,
+                variables_mapping=effective_vars_mapping,
+            )
+            if used_fb_tpl:
+                effective_vars_mapping = fb_vars
+                effective_button_actions = getattr(mapping, "mcp_fallback_button_actions", None)
+                header_format = None
+                if fb_tpl_id:
+                    fb_tpl_cache = db.query(models.WhatsAppTemplateCache).filter(
+                        models.WhatsAppTemplateCache.id == int(fb_tpl_id)
+                    ).first()
+                    if fb_tpl_cache and isinstance(fb_tpl_cache.components, list) and len(fb_tpl_cache.components) > 0:
+                        fb_header_comp = next(
+                            (c for c in fb_tpl_cache.components if str(c.get("type", "")).upper() == "HEADER"),
+                            None,
+                        )
+                        header_format = fb_header_comp.get("format") if fb_header_comp else "NONE"
+                logger.info(
+                    f"🔄 [MCP_RESEND_FALLBACK] Reenvio webhook #{history_id} usará template alternativo '{template_name}'."
+                )
+            pdata_fb = dict(history.processed_data or {})
+            pdata_fb["mcp_fallback_used"] = True
+            pdata_fb["mcp_fallback_details"] = parsed_data.get("_mcp_fallback_details") or []
+            if used_fb_tpl:
+                pdata_fb["mcp_fallback_template_name"] = template_name
+            history.processed_data = pdata_fb
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(history, "processed_data")
+            db.commit()
+
+        components = extract_mapped_variables(payload, parsed_data, effective_vars_mapping, header_format)
         
         private_msg_text = None
         mapping_note = getattr(mapping, "private_note", None)
@@ -378,7 +420,7 @@ async def execute_webhook_resend_logic(
             funnel_id=funnel_id,
             is_bulk=False,
             skip_block_check=True, # Forçar envio manual ignorando travas de supressão
-            button_actions=mapping.button_actions,
+            button_actions=effective_button_actions,
             processed_data=parsed_data
         )
         db.add(st)

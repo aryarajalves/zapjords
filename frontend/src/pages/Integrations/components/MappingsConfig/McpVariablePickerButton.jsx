@@ -85,8 +85,10 @@ export default function McpVariablePickerButton({ onSelect, customFieldsMapping 
         top: menuPos.top,
         bottom: menuPos.bottom,
         zIndex: 99999,
+        scrollbarWidth: 'none',
+        msOverflowStyle: 'none',
       }}
-      className="w-64 max-h-60 overflow-y-auto rounded-xl bg-slate-900 border border-white/15 shadow-2xl p-1.5 space-y-0.5"
+      className="w-64 max-h-60 overflow-y-auto overflow-x-hidden no-scrollbar rounded-xl bg-slate-900 border border-white/15 shadow-2xl p-1.5 space-y-0.5"
     >
       <div className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-gray-400">
         Variáveis do Webhook

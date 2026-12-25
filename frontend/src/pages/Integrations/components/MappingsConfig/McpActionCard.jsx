@@ -4,6 +4,7 @@ import { FiTrash2, FiChevronDown, FiChevronUp } from 'react-icons/fi';
 
 import { getToolMetadata, groupParamKeys } from './mcpFieldMetadata';
 import McpActionParamField from './McpActionParamField';
+import McpActionFallbackSection from './McpActionFallbackSection';
 import McpToolCombobox from './McpToolCombobox';
 
 export default function McpActionCard({
@@ -239,6 +240,17 @@ export default function McpActionCard({
               </div>
             </div>
           )}
+
+          <McpActionFallbackSection
+            action={action}
+            idx={idx}
+            availableTools={availableTools}
+            customFieldsMapping={customFieldsMapping}
+            previousActionVars={previousActionVars}
+            firstPrefix={firstPrefix}
+            sharedPasswordToken={sharedPasswordToken}
+            onActionChange={onActionChange}
+          />
 
           <div className="text-[10px] text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 rounded-lg px-2.5 py-1.5 font-mono">
             Variáveis geradas: {`{{${prefix}.email}}`}, {`{{${prefix}.password}}`}, {`{{${prefix}.login_url}}`}

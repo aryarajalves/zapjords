@@ -242,7 +242,7 @@ export default function FeedbackFilterMultiSelect({ value, onChange, disabled = 
           </div>
 
           {/* Lista de Opções Individuais */}
-          <div className="max-h-48 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+          <div role="listbox" className="max-h-48 overflow-y-auto overflow-x-hidden no-scrollbar space-y-1 pr-1">
             {/* Opção Qualquer Avaliação */}
             <div
               onClick={handleSelectAllGeneric}

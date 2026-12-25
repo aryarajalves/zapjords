@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Query, BackgroundTasks
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_, not_, cast, String, text
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
+import asyncio
 import math
 import uuid
 import models, schemas
@@ -15,6 +17,61 @@ from services.webhooks_execution import execute_webhook_resend_logic, process_bu
 from core.utils import robust_extract_labels
 
 router = APIRouter()
+
+class RetryManyChatRequest(BaseModel):
+    history_ids: Optional[List[int]] = None
+
+
+def _resolve_manychat_tag(m_obj, fallback_tag: Optional[str] = None) -> Optional[str]:
+    if not m_obj:
+        return fallback_tag
+    if getattr(m_obj, "manychat_tag_automation", False):
+        return compute_dynamic_manychat_tag(m_obj)
+    mc_tag = getattr(m_obj, "manychat_tag", None) or fallback_tag
+    start_date = getattr(m_obj, "manychat_start_date", None)
+    alt_tag = getattr(m_obj, "manychat_tag_alternative", None)
+    if start_date and alt_tag:
+        start_date_utc = start_date if start_date.tzinfo is not None else start_date.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) >= start_date_utc:
+            mc_tag = alt_tag
+    return mc_tag
+
+
+async def _run_manychat_retry_batch(tasks_payload: list, integration_id_str: str):
+    """Executa re-tentativas do ManyChat em fila controlada para evitar rate-limit."""
+    from services.manychat import sync_to_manychat_and_update_history
+
+    logger.info(
+        f"🔁 [MANYCHAT-RETRY] Iniciando lote de {len(tasks_payload)} contato(s) "
+        f"para integração {integration_id_str}."
+    )
+    ok_count = 0
+    err_count = 0
+    for idx, item in enumerate(tasks_payload):
+        try:
+            await sync_to_manychat_and_update_history(
+                client_id=item["client_id"],
+                name=item["name"],
+                phone=item["phone"],
+                tag=item["tag"],
+                email=item["email"],
+                history_id=item["history_id"],
+                custom_field_name=item["custom_field_name"],
+            )
+            ok_count += 1
+        except Exception as exc:
+            err_count += 1
+            logger.error(
+                f"❌ [MANYCHAT-RETRY] Erro ao re-tentar histórico #{item['history_id']} "
+                f"(integração {integration_id_str}): {exc}"
+            )
+        if idx < len(tasks_payload) - 1:
+            await asyncio.sleep(0.15)
+    logger.info(
+        f"✅ [MANYCHAT-RETRY] Lote finalizado para integração {integration_id_str}: "
+        f"{ok_count} processado(s), {err_count} exceção(ões)."
+    )
+
 
 def get_db():
     db = SessionLocal()
@@ -36,6 +93,7 @@ def list_webhook_history(
     stress_test: Optional[str] = Query(None, max_length=20),
     date: Optional[str] = Query(None, max_length=20, description="Filtro de data (YYYY-MM-DD no fuso America/Sao_Paulo)"),
     delivery_status: Optional[str] = Query(None, max_length=30, description="Filtro por entrega no WhatsApp: delivered, pending, failed"),
+    manychat_status: Optional[str] = Query(None, max_length=30, description="Filtro por status da integração ManyChat: failed, success, pending, skipped"),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -50,6 +108,7 @@ def list_webhook_history(
     stress_test = stress_test if isinstance(stress_test, str) else None
     date = date if isinstance(date, str) else None
     delivery_status = delivery_status if isinstance(delivery_status, str) else None
+    manychat_status = manychat_status if isinstance(manychat_status, str) else None
 
     eff_page = page if page is not None else (skip // limit) + 1
     offset = (page - 1) * limit if page is not None else skip
@@ -108,6 +167,24 @@ def list_webhook_history(
             query = query.filter(models.WebhookHistory.processed_data.isnot(None), is_stress_expr)
         else:
             query = query.filter(or_(models.WebhookHistory.processed_data.is_(None), not_(is_stress_expr)))
+
+    if manychat_status and manychat_status.strip().lower() in ("failed", "error", "success", "pending", "skipped"):
+        mc_filter = manychat_status.strip().lower()
+        mc_status_col = models.WebhookHistory.processed_data["manychat_sync"]["status"].as_string()
+        mc_error_col = models.WebhookHistory.processed_data["manychat_sync"]["error"].as_string()
+        if mc_filter in ("failed", "error"):
+            query = query.filter(
+                models.WebhookHistory.processed_data.isnot(None),
+                or_(
+                    mc_status_col.in_(["failed", "partial_success"]),
+                    and_(mc_error_col.isnot(None), mc_error_col != "", mc_error_col != "null"),
+                ),
+            )
+        else:
+            query = query.filter(
+                models.WebhookHistory.processed_data.isnot(None),
+                mc_status_col == mc_filter,
+            )
 
     if search and search.strip():
         search = search.strip()
@@ -462,12 +539,18 @@ async def sync_webhook_history(
             mc_name = replace_variables_in_string(mapping_exists.manychat_name or "{{name}}", history.payload, parsed_data)
             mc_phone = replace_variables_in_string(mapping_exists.manychat_phone or "{{phone}}", history.payload, parsed_data)
             
-            if getattr(mapping_exists, "manychat_tag_automation", False):
-                mc_tag = compute_dynamic_manychat_tag(mapping_exists)
-            else:
-                mc_tag = mapping_exists.manychat_tag
-            
-            background_tasks.add_task(sync_to_manychat_and_update_history, integration.client_id, mc_name, mc_phone, mc_tag, parsed_data.get("email"), history.id)
+            mc_tag = _resolve_manychat_tag(mapping_exists)
+            mc_cf = getattr(mapping_exists, "manychat_custom_field", None) or "telefone_whatsapp"
+            background_tasks.add_task(
+                sync_to_manychat_and_update_history,
+                integration.client_id,
+                mc_name,
+                mc_phone,
+                mc_tag,
+                parsed_data.get("email"),
+                history.id,
+                custom_field_name=mc_cf,
+            )
 
         # --- RE-EXECUTA AUTOMAÇÃO SE HOUVER MAPPING ---
         if mapping_exists:
@@ -606,6 +689,10 @@ async def sync_all_webhook_history(
             parsed_data["price"] = final_vars.get("price")
             parsed_data["payment_method"] = final_vars.get("payment_method")
             
+            prev_manychat_sync = (history.processed_data or {}).get("manychat_sync")
+            if prev_manychat_sync:
+                parsed_data["manychat_sync"] = prev_manychat_sync
+
             history.processed_data = parsed_data
             history.event_type = parsed_data.get("event_type", "").lower()
 
@@ -688,12 +775,24 @@ async def sync_all_webhook_history(
                     updated_data["internal_tags"] = getattr(m_obj, "internal_tags", "") if m_obj else ""
                     history.processed_data = updated_data
 
-                    if is_mc_active:
+                    mc_prev_status = (updated_data.get("manychat_sync") or {}).get("status")
+                    if is_mc_active and mc_prev_status != "success":
                         from services.manychat import sync_to_manychat_and_update_history
                         mc_name = replace_variables_in_string(m_obj.manychat_name or "{{name}}", history.payload, parsed_data)
                         mc_phone = replace_variables_in_string(m_obj.manychat_phone or "{{phone}}", history.payload, parsed_data)
-                        mc_tag = compute_dynamic_manychat_tag(m_obj) if getattr(m_obj, "manychat_tag_automation", False) else m_obj.manychat_tag
-                        background_tasks.add_task(sync_to_manychat_and_update_history, integration.client_id, mc_name, mc_phone, mc_tag, parsed_data.get("email"), history.id)
+                        mc_tag = _resolve_manychat_tag(m_obj)
+                        mc_cf = getattr(m_obj, "manychat_custom_field", None) or "telefone_whatsapp"
+                        if mc_tag:
+                            background_tasks.add_task(
+                                sync_to_manychat_and_update_history,
+                                integration.client_id,
+                                mc_name,
+                                mc_phone,
+                                mc_tag,
+                                parsed_data.get("email"),
+                                history.id,
+                                custom_field_name=mc_cf,
+                            )
                 else:
                     # Sem mapeamento → atualiza o lead sem tags (comportamento padrão)
                     upsert_webhook_lead(db, integration.client_id, integration.platform, parsed_data, event_time=history.created_at, force_time=True, contact_save_fields=None)
@@ -705,6 +804,118 @@ async def sync_all_webhook_history(
     db.commit()
 
     return {"status": "success", "synced_count": count}
+
+
+@router.post("/{integration_id}/history/retry-manychat", summary="Re-tentar integração ManyChat para contatos com falha")
+async def retry_manychat_history(
+    integration_id: str,
+    background_tasks: BackgroundTasks,
+    body: Optional[RetryManyChatRequest] = None,
+    x_client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    try:
+        uuid_obj = uuid.UUID(integration_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid UUID format")
+
+    integration = db.query(models.WebhookIntegration).filter(
+        models.WebhookIntegration.id == uuid_obj,
+        models.WebhookIntegration.client_id == x_client_id,
+    ).first()
+    if not integration:
+        raise HTTPException(status_code=404, detail="Integration not found")
+
+    mappings = db.query(models.WebhookEventMapping).filter(
+        models.WebhookEventMapping.integration_id == uuid_obj
+    ).all()
+
+    query = db.query(models.WebhookHistory).filter(
+        models.WebhookHistory.integration_id == uuid_obj
+    )
+
+    selected_ids = [hid for hid in (body.history_ids or []) if isinstance(hid, int)] if body else []
+    if selected_ids:
+        query = query.filter(models.WebhookHistory.id.in_(selected_ids))
+    else:
+        mc_status_col = models.WebhookHistory.processed_data["manychat_sync"]["status"].as_string()
+        mc_error_col = models.WebhookHistory.processed_data["manychat_sync"]["error"].as_string()
+        query = query.filter(
+            models.WebhookHistory.processed_data.isnot(None),
+            or_(
+                mc_status_col.in_(["failed", "partial_success"]),
+                and_(mc_error_col.isnot(None), mc_error_col != "", mc_error_col != "null"),
+            ),
+        )
+
+    histories = query.order_by(models.WebhookHistory.created_at.desc(), models.WebhookHistory.id.desc()).all()
+
+    tasks_payload = []
+    skipped_count = 0
+    for history in histories:
+        try:
+            payload = history.payload or {}
+            processed = dict(history.processed_data or {})
+            parsed_data = parse_webhook_payload(integration.platform, payload) if payload else {}
+            merged_data = {**parsed_data, **{k: v for k, v in processed.items() if k not in ("manychat_sync",)}}
+
+            ev_type = (history.event_type or merged_data.get("event_type") or "").lower()
+            m_obj = next((m for m in mappings if (m.event_type or "").lower() == ev_type), None)
+            if not m_obj and ev_type != "outros":
+                m_obj = next((m for m in mappings if (m.event_type or "").lower() == "outros"), None)
+
+            prev_mc = processed.get("manychat_sync") or {}
+            prev_tag = (prev_mc.get("tag") or {}).get("name")
+            if m_obj and getattr(m_obj, "manychat_active", False):
+                mc_name = replace_variables_in_string(m_obj.manychat_name or "{{name}}", payload, merged_data)
+                mc_phone = replace_variables_in_string(m_obj.manychat_phone or "{{phone}}", payload, merged_data)
+                mc_tag = _resolve_manychat_tag(m_obj, fallback_tag=prev_tag)
+                mc_cf = getattr(m_obj, "manychat_custom_field", None) or "telefone_whatsapp"
+            elif prev_tag:
+                mc_name = merged_data.get("name") or ""
+                mc_phone = merged_data.get("phone") or ""
+                mc_tag = prev_tag
+                mc_cf = "telefone_whatsapp"
+            else:
+                skipped_count += 1
+                continue
+
+            if not mc_phone or not mc_tag:
+                skipped_count += 1
+                continue
+
+            tasks_payload.append({
+                "client_id": integration.client_id,
+                "name": mc_name,
+                "phone": mc_phone,
+                "tag": mc_tag,
+                "email": merged_data.get("email"),
+                "history_id": history.id,
+                "custom_field_name": mc_cf,
+            })
+        except Exception as exc:
+            skipped_count += 1
+            logger.error(f"❌ [MANYCHAT-RETRY] Erro ao preparar histórico #{history.id}: {exc}")
+
+    if not tasks_payload:
+        return {
+            "status": "empty",
+            "queued_count": 0,
+            "skipped_count": skipped_count,
+            "message": "Nenhum contato com falha no ManyChat elegível para re-tentativa.",
+        }
+
+    background_tasks.add_task(_run_manychat_retry_batch, tasks_payload, str(uuid_obj))
+    logger.info(
+        f"🚀 [MANYCHAT-RETRY] {len(tasks_payload)} contato(s) enfileirado(s) para re-tentativa "
+        f"na integração {uuid_obj} (ignorados: {skipped_count})."
+    )
+    return {
+        "status": "started",
+        "queued_count": len(tasks_payload),
+        "skipped_count": skipped_count,
+    }
 
 @router.post("/{integration_id}/history/import", summary="Importar histórico de webhooks via JSON")
 async def import_webhook_history(

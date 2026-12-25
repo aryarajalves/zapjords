@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FiChevronDown, FiX, FiCheck } from 'react-icons/fi';
+import { FiChevronDown, FiX, FiCheck, FiCode, FiImage, FiVideo, FiFileText, FiMousePointer } from 'react-icons/fi';
 
 const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, colorClass, isMulti, allowNone, disabled = false }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -250,7 +250,11 @@ const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, c
                 </div>
               )}
             </div>
-            <div className="max-h-60 overflow-y-auto p-1 scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-white/10">
+            <div
+              role="listbox"
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+              className="max-h-60 overflow-y-auto overflow-x-hidden no-scrollbar p-1"
+            >
               {/* Opção para criar nova etiqueta caso o termo digitado ainda não exista e não esteja selecionado */}
               {canCreateTag && (
                 <div
@@ -286,19 +290,86 @@ const SearchableSelect = ({ options, value, onChange, placeholder, icon: Icon, c
                       }}
                     >
                       <div className="flex items-center justify-between w-full gap-2 min-w-0">
-                        <span className="whitespace-nowrap">
+                        <span className="truncate">
                           {opt.is_pinned && !String(opt.label).includes('📌') && <span className="mr-1">📌</span>}
                           {opt.label}
                         </span>
-                        {opt.tags && opt.tags.length > 0 && (
-                          <div className="flex flex-wrap gap-1 justify-end max-w-[50%] shrink-0">
-                            {opt.tags.map(t => (
+                        <div className="flex items-center flex-wrap gap-1 justify-end shrink-0">
+                          {opt.templateMeta?.category && (
+                            <span
+                              title={`Categoria: ${opt.templateMeta.category === 'UTILITY' ? 'Utilidade' : opt.templateMeta.category === 'AUTHENTICATION' ? 'Autenticação' : 'Marketing'}`}
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : opt.templateMeta.category === 'UTILITY'
+                                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25'
+                                    : opt.templateMeta.category === 'AUTHENTICATION'
+                                      ? 'bg-sky-500/15 text-sky-400 border border-sky-500/25'
+                                      : 'bg-pink-500/15 text-pink-400 border border-pink-500/25'
+                              }`}
+                            >
+                              {opt.templateMeta.category === 'UTILITY'
+                                ? 'Utilidade'
+                                : opt.templateMeta.category === 'AUTHENTICATION'
+                                  ? 'Auth'
+                                  : 'Marketing'}
+                            </span>
+                          )}
+                          {opt.templateMeta?.mediaType && (
+                            <span
+                              title={`Contém mídia (${opt.templateMeta.mediaType})`}
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-purple-500/15 text-purple-300 border border-purple-500/25'
+                              }`}
+                            >
+                              {opt.templateMeta.mediaType === 'IMAGE' && <FiImage size={10} />}
+                              {opt.templateMeta.mediaType === 'VIDEO' && <FiVideo size={10} />}
+                              {opt.templateMeta.mediaType === 'DOCUMENT' && <FiFileText size={10} />}
+                              <span>
+                                {opt.templateMeta.mediaType === 'IMAGE'
+                                  ? 'Img'
+                                  : opt.templateMeta.mediaType === 'VIDEO'
+                                    ? 'Vídeo'
+                                    : 'Doc'}
+                              </span>
+                            </span>
+                          )}
+                          {opt.templateMeta?.varsCount > 0 && (
+                            <span
+                              title={`${opt.templateMeta.varsCount} variável(is)`}
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-blue-500/15 text-blue-300 border border-blue-500/25'
+                              }`}
+                            >
+                              <FiCode size={10} />
+                              <span>{opt.templateMeta.varsCount}</span>
+                            </span>
+                          )}
+                          {opt.templateMeta?.buttonsCount > 0 && (
+                            <span
+                              title={`${opt.templateMeta.buttonsCount} botão(ões)`}
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                              }`}
+                            >
+                              <FiMousePointer size={10} />
+                              <span>{opt.templateMeta.buttonsCount}</span>
+                            </span>
+                          )}
+                          {opt.tags && opt.tags.length > 0 && (
+                            opt.tags.map(t => (
                               <span key={t} className={`px-1.5 py-0.2 rounded text-[8px] font-bold truncate ${active ? 'bg-white/20 text-white border border-white/10' : 'bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400 border border-blue-500/10'}`}>
                                 {t}
                               </span>
-                            ))}
-                          </div>
-                        )}
+                            ))
+                          )}
+                        </div>
                       </div>
                       {active && <FiCheck size={12} className="ml-2 shrink-0" />}
                     </div>

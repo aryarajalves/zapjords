@@ -56,6 +56,9 @@ def run_backend_audit(root_dir: Path) -> int:
         "PYSEC-2026-1325",
         "--ignore-vuln",
         "CVE-2026-85394",
+        # Pillow 13.0.0 ainda sem versão corrigida publicada no PyPI/OSV
+        "--ignore-vuln",
+        "CVE-2026-137940",
         "--progress-spinner",
         "off"
     ]

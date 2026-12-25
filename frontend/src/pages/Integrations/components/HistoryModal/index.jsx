@@ -46,6 +46,7 @@ const HistoryModal = ({
 }) => {
   const [localStressTestFilter, setLocalStressTestFilter] = React.useState(false);
   const [localDeliveryFilter, setLocalDeliveryFilter] = React.useState('');
+  const [localManychatFilter, setLocalManychatFilter] = React.useState('');
   const [localDateFilter, setLocalDateFilter] = React.useState('');
 
   if (!isOpen || !integration) return null;
@@ -54,6 +55,8 @@ const HistoryModal = ({
   const setStressTestFilter = historyPagination ? historyPagination.setStressTestFilter : setLocalStressTestFilter;
   const webhookHistoryDeliveryFilter = historyPagination ? historyPagination.deliveryFilter : localDeliveryFilter;
   const setWebhookHistoryDeliveryFilter = historyPagination ? historyPagination.setDeliveryFilter : setLocalDeliveryFilter;
+  const webhookHistoryManychatFilter = historyPagination ? historyPagination.manychatFilter : localManychatFilter;
+  const setWebhookHistoryManychatFilter = historyPagination ? historyPagination.setManychatFilter : setLocalManychatFilter;
   const webhookHistoryDateFilter = historyPagination ? historyPagination.dateFilter : localDateFilter;
   const setWebhookHistoryDateFilter = historyPagination ? historyPagination.setDateFilter : setLocalDateFilter;
 
@@ -89,6 +92,9 @@ const HistoryModal = ({
           webhookHistoryStatusFilter={webhookHistoryStatusFilter}
           handleSyncAllHistory={handleSyncAllHistory}
           isSyncingAll={isSyncingAll}
+          handleRetryManychat={historyPagination?.handleRetryManychat}
+          isRetryingManychat={historyPagination?.isRetryingManychat || false}
+          selectedHistoryIds={selectedHistoryIds}
           setWebhookHistoryStatusFilter={setWebhookHistoryStatusFilter}
           webhookHistoryMappingFilter={webhookHistoryMappingFilter}
           setWebhookHistoryMappingFilter={setWebhookHistoryMappingFilter}
@@ -97,6 +103,8 @@ const HistoryModal = ({
           setStressTestFilter={setStressTestFilter}
           webhookHistoryDeliveryFilter={webhookHistoryDeliveryFilter}
           setWebhookHistoryDeliveryFilter={setWebhookHistoryDeliveryFilter}
+          webhookHistoryManychatFilter={webhookHistoryManychatFilter}
+          setWebhookHistoryManychatFilter={setWebhookHistoryManychatFilter}
           webhookHistoryDateFilter={webhookHistoryDateFilter}
           setWebhookHistoryDateFilter={setWebhookHistoryDateFilter}
           eventTypes={eventTypes}
@@ -116,12 +124,12 @@ const HistoryModal = ({
                 <p className="text-xs text-gray-500 mt-1">
                   {webhookHistorySearch
                     ? `Não encontramos webhooks para "${webhookHistorySearch}"`
-                    : (webhookHistoryStatusFilter || webhookHistoryMappingFilter || stressTestFilter || webhookHistoryDeliveryFilter || webhookHistoryDateFilter)
+                    : (webhookHistoryStatusFilter || webhookHistoryMappingFilter || stressTestFilter || webhookHistoryDeliveryFilter || webhookHistoryManychatFilter || webhookHistoryDateFilter)
                     ? "Não encontramos webhooks para os filtros selecionados."
                     : "Esta integração ainda não recebeu webhooks."}
                 </p>
               </div>
-              {(webhookHistorySearch || webhookHistoryStatusFilter || webhookHistoryMappingFilter || stressTestFilter || webhookHistoryDeliveryFilter || webhookHistoryDateFilter) ? (
+              {(webhookHistorySearch || webhookHistoryStatusFilter || webhookHistoryMappingFilter || stressTestFilter || webhookHistoryDeliveryFilter || webhookHistoryManychatFilter || webhookHistoryDateFilter) ? (
                 <button
                   onClick={() => {
                     setWebhookHistorySearch('');
@@ -129,6 +137,7 @@ const HistoryModal = ({
                     setWebhookHistoryMappingFilter('');
                     setStressTestFilter(false);
                     setWebhookHistoryDeliveryFilter('');
+                    setWebhookHistoryManychatFilter('');
                     setWebhookHistoryDateFilter('');
                     fetchHistory(integration.id, '', '');
                   }}

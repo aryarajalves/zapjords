@@ -11,6 +11,7 @@ export async function fetchWebhookHistoryPage({
   date = '',
   mapping = '',
   delivery = '',
+  manychatStatus = '',
   stressTest = false
 }) {
   const params = new URLSearchParams({
@@ -22,6 +23,7 @@ export async function fetchWebhookHistoryPage({
   if (date) params.set('date', date);
   if (mapping) params.set('mapping', mapping);
   if (delivery) params.set('delivery_status', delivery);
+  if (manychatStatus) params.set('manychat_status', manychatStatus);
   if (stressTest) params.set('stress_test', 'only');
 
   const res = await fetchWithAuth(
