@@ -9,6 +9,8 @@ export async function fetchWebhookHistoryPage({
   status = '',
   search = '',
   date = '',
+  dateFrom = '',
+  dateTo = '',
   mapping = '',
   delivery = '',
   manychatStatus = '',
@@ -20,7 +22,12 @@ export async function fetchWebhookHistoryPage({
     status: status || '',
     search: search || ''
   });
-  if (date) params.set('date', date);
+  if (dateFrom || dateTo) {
+    if (dateFrom) params.set('date_from', dateFrom);
+    if (dateTo) params.set('date_to', dateTo);
+  } else if (date) {
+    params.set('date', date);
+  }
   if (mapping) params.set('mapping', mapping);
   if (delivery) params.set('delivery_status', delivery);
   if (manychatStatus) params.set('manychat_status', manychatStatus);

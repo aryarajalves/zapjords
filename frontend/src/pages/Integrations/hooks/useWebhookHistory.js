@@ -23,6 +23,8 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
   const [webhookHistoryDeliveryFilter, setWebhookHistoryDeliveryFilter] = useState('');
   const [webhookHistoryManychatFilter, setWebhookHistoryManychatFilter] = useState('');
   const [webhookHistoryDateFilter, setWebhookHistoryDateFilter] = useState('');
+  const [webhookHistoryDateEndFilter, setWebhookHistoryDateEndFilter] = useState('');
+  const [selectAllFiltered, setSelectAllFiltered] = useState(false);
   const [stressTestFilter, setStressTestFilter] = useState(false);
   const [webhookHistorySearch, setWebhookHistorySearch] = useState('');
   const [isSavingJson, setIsSavingJson] = useState(false);
@@ -36,6 +38,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     delivery: '',
     manychatStatus: '',
     date: '',
+    dateTo: '',
     stressTest: false
   });
   filterStateRef.current = {
@@ -45,6 +48,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     delivery: webhookHistoryDeliveryFilter,
     manychatStatus: webhookHistoryManychatFilter,
     date: webhookHistoryDateFilter,
+    dateTo: webhookHistoryDateEndFilter,
     stressTest: stressTestFilter
   };
 
@@ -67,6 +71,8 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     if (!isSilent) setLoadingHistory(true);
     try {
       const f = filterStateRef.current;
+      const effDateFrom = date !== undefined && date !== '' ? date : (extra.dateFrom ?? extra.date ?? f.date ?? '');
+      const effDateTo = extra.dateTo !== undefined ? extra.dateTo : (f.dateTo ?? '');
       const result = await fetchWebhookHistoryPage({
         clientId: activeClient.id,
         integrationId,
@@ -74,7 +80,8 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
         limit: extra.limit ?? f.limit ?? 20,
         status,
         search,
-        date: date !== undefined && date !== '' ? date : (extra.date ?? f.date ?? ''),
+        dateFrom: effDateFrom,
+        dateTo: effDateTo,
         mapping: extra.mapping ?? f.mapping ?? '',
         delivery: extra.delivery ?? f.delivery ?? '',
         manychatStatus: extra.manychatStatus ?? f.manychatStatus ?? '',
@@ -101,6 +108,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       return;
     }
     if (currentIntegrationIdRef.current) {
+      setSelectAllFiltered(false);
       fetchHistory(
         currentIntegrationIdRef.current,
         webhookHistoryStatusFilter,
@@ -117,6 +125,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     webhookHistoryDeliveryFilter,
     webhookHistoryManychatFilter,
     webhookHistoryDateFilter,
+    webhookHistoryDateEndFilter,
     stressTestFilter,
     fetchHistory
   ]);
@@ -206,17 +215,45 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     }
   };
 
-  const handleRetryManychat = async (integrationId, historyIds = []) => {
+  const handleRetryManychat = async (integrationId, historyIds = [], options = {}) => {
     if (!activeClient || !integrationId) return;
     setIsRetryingManychat(true);
-    const hasSelection = Array.isArray(historyIds) && historyIds.length > 0;
+    const useAllFiltered = Boolean(options?.allFiltered || selectAllFiltered);
+    const hasSelection = !useAllFiltered && Array.isArray(historyIds) && historyIds.length > 0;
+    const activeFiltersPayload = {
+      apply_filters: true,
+      status: webhookHistoryStatusFilter || undefined,
+      search: webhookHistorySearch || undefined,
+      mapping: webhookHistoryMappingFilter || undefined,
+      manychat_status: webhookHistoryManychatFilter || undefined,
+      date_from: webhookHistoryDateFilter || undefined,
+      date_to: webhookHistoryDateEndFilter || undefined,
+      stress_test: stressTestFilter ? 'only' : undefined,
+    };
+    const hasAnyFilter = Boolean(
+      webhookHistoryStatusFilter ||
+      webhookHistorySearch ||
+      webhookHistoryMappingFilter ||
+      webhookHistoryManychatFilter ||
+      webhookHistoryDateFilter ||
+      webhookHistoryDateEndFilter ||
+      stressTestFilter
+    );
     const loadingToast = toast.loading(
-      hasSelection
-        ? `Re-tentando ManyChat para ${historyIds.length} contato(s) selecionado(s)...`
-        : 'Buscando contatos com falha no ManyChat...'
+      useAllFiltered
+        ? `Re-tentando ManyChat para todos os ${historyTotal} contato(s) filtrados...`
+        : hasSelection
+          ? `Re-tentando ManyChat para ${historyIds.length} contato(s) selecionado(s)...`
+          : hasAnyFilter
+            ? 'Buscando contatos filtrados para re-tentativa no ManyChat...'
+            : 'Buscando contatos com falha no ManyChat...'
     );
     try {
-      const payload = hasSelection ? { history_ids: historyIds } : {};
+      const payload = hasSelection
+        ? { history_ids: historyIds }
+        : (useAllFiltered || hasAnyFilter)
+          ? activeFiltersPayload
+          : {};
       const res = await fetchWithAuth(
         `${API_URL}/webhook-integrations/${integrationId}/history/retry-manychat`,
         {
@@ -228,6 +265,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       );
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
+        setSelectAllFiltered(false);
         if (data.status === 'empty' || !data.queued_count) {
           toast(data.message || 'Nenhum contato com falha no ManyChat encontrado.', {
             id: loadingToast,
@@ -419,6 +457,10 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       setManychatFilter: setWebhookHistoryManychatFilter,
       dateFilter: webhookHistoryDateFilter,
       setDateFilter: setWebhookHistoryDateFilter,
+      dateEndFilter: webhookHistoryDateEndFilter,
+      setDateEndFilter: setWebhookHistoryDateEndFilter,
+      selectAllFiltered,
+      setSelectAllFiltered,
       stressTestFilter,
       setStressTestFilter,
       isRetryingManychat,

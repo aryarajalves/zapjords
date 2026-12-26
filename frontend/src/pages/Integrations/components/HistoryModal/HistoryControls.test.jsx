@@ -157,4 +157,29 @@ describe('HistoryControls Component', () => {
     fireEvent.click(retryBtn);
     expect(defaultProps.handleRetryManychat).toHaveBeenCalledWith('test-integration-123', [10, 20]);
   });
+
+  it('permite filtrar por período de datas (De e Até) e exibe total filtrado no botão quando selectAllFiltered está ativo', () => {
+    const setDateStart = vi.fn();
+    const setDateEnd = vi.fn();
+    render(
+      <HistoryControls
+        {...defaultProps}
+        webhookHistoryDateFilter=""
+        setWebhookHistoryDateFilter={setDateStart}
+        webhookHistoryDateEndFilter=""
+        setWebhookHistoryDateEndFilter={setDateEnd}
+        selectAllFiltered={true}
+        totalFilteredCount={340}
+      />
+    );
+
+    const startInput = screen.getByLabelText('Filtrar por data inicial');
+    const endInput = screen.getByLabelText('Filtrar por data final');
+    fireEvent.change(startInput, { target: { value: '2026-12-20' } });
+    fireEvent.change(endInput, { target: { value: '2026-12-22' } });
+
+    expect(setDateStart).toHaveBeenCalledWith('2026-12-20');
+    expect(setDateEnd).toHaveBeenCalledWith('2026-12-22');
+    expect(screen.getByText('RE-TENTAR MANYCHAT (340)')).toBeInTheDocument();
+  });
 });

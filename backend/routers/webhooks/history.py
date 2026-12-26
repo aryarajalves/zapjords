@@ -14,6 +14,7 @@ from core.deps import get_current_user, get_validated_client_id
 from core.logger import logger
 from services.leads import upsert_webhook_lead
 from services.manychat_retry import run_manychat_retry_batch as _run_manychat_retry_batch
+from services.webhook_history_filters import apply_webhook_history_filters
 from services.webhooks import parse_webhook_payload, replace_variables_in_string, compute_dynamic_manychat_tag, process_webhook_automation
 from services.webhooks_execution import execute_webhook_resend_logic, process_bulk_resend_task
 from core.utils import robust_extract_labels
@@ -40,6 +41,16 @@ def _acquire_history_query_slot():
 
 class RetryManyChatRequest(BaseModel):
     history_ids: Optional[List[int]] = None
+    apply_filters: Optional[bool] = False
+    status: Optional[str] = None
+    event_type: Optional[str] = None
+    search: Optional[str] = None
+    mapping: Optional[str] = None
+    stress_test: Optional[str] = None
+    manychat_status: Optional[str] = None
+    date: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
 
 
 def _resolve_manychat_tag(m_obj, fallback_tag: Optional[str] = None) -> Optional[str]:
@@ -75,7 +86,9 @@ def list_webhook_history(
     event_type: Optional[str] = Query(None, max_length=120),
     mapping: Optional[str] = Query(None, max_length=20),
     stress_test: Optional[str] = Query(None, max_length=20),
-    date: Optional[str] = Query(None, max_length=20, description="Filtro de data (YYYY-MM-DD no fuso America/Sao_Paulo)"),
+    date: Optional[str] = Query(None, max_length=20, description="Filtro de data única (YYYY-MM-DD no fuso America/Sao_Paulo)"),
+    date_from: Optional[str] = Query(None, max_length=20, description="Data inicial do período (YYYY-MM-DD no fuso America/Sao_Paulo)"),
+    date_to: Optional[str] = Query(None, max_length=20, description="Data final do período (YYYY-MM-DD no fuso America/Sao_Paulo)"),
     delivery_status: Optional[str] = Query(None, max_length=30, description="Filtro por entrega no WhatsApp: delivered, pending, failed"),
     manychat_status: Optional[str] = Query(None, max_length=30, description="Filtro por status da integração ManyChat: failed, failed_other, success, pending, skipped"),
     x_client_id: int = Depends(get_validated_client_id),
@@ -92,6 +105,8 @@ def list_webhook_history(
     mapping = mapping if isinstance(mapping, str) else None
     stress_test = stress_test if isinstance(stress_test, str) else None
     date = date if isinstance(date, str) else None
+    date_from = date_from if isinstance(date_from, str) else None
+    date_to = date_to if isinstance(date_to, str) else None
     delivery_status = delivery_status if isinstance(delivery_status, str) else None
     manychat_status = manychat_status if isinstance(manychat_status, str) else None
 
@@ -126,98 +141,18 @@ def list_webhook_history(
         models.WebhookHistory.integration_id == uuid_obj
     )
 
-    eff_event_type = (event_type or status or "").strip()
-    if eff_event_type:
-        query = query.filter(models.WebhookHistory.event_type == eff_event_type)
-
-    if mapping and mapping.strip().lower() in ("mapped", "unmapped"):
-        is_unmapped = and_(
-            models.WebhookHistory.status == "skipped",
-            or_(
-                models.WebhookHistory.error_message.ilike("%mapeamento%"),
-                models.WebhookHistory.error_message.ilike("%mapping%"),
-            ),
-        )
-        if mapping.strip().lower() == "unmapped":
-            query = query.filter(is_unmapped)
-        else:
-            query = query.filter(not_(is_unmapped))
-
-    if stress_test and stress_test.strip().lower() in ("only", "exclude"):
-        is_stress_expr = or_(
-            cast(models.WebhookHistory.processed_data, String).ilike('%"is_stress_test": true%'),
-            cast(models.WebhookHistory.processed_data, String).ilike('%"is_stress_test":true%'),
-        )
-        if stress_test.strip().lower() == "only":
-            query = query.filter(models.WebhookHistory.processed_data.isnot(None), is_stress_expr)
-        else:
-            query = query.filter(or_(models.WebhookHistory.processed_data.is_(None), not_(is_stress_expr)))
-
-    if manychat_status and manychat_status.strip().lower() in ("failed", "error", "failed_other", "success", "pending", "skipped"):
-        mc_filter = manychat_status.strip().lower()
-        mc_status_col = models.WebhookHistory.processed_data["manychat_sync"]["status"].as_string()
-        mc_error_col = models.WebhookHistory.processed_data["manychat_sync"]["error"].as_string()
-        mc_has_error = or_(
-            mc_status_col.in_(["failed", "partial_success"]),
-            and_(mc_error_col.isnot(None), mc_error_col != "", mc_error_col != "null"),
-        )
-        if mc_filter in ("failed", "error"):
-            query = query.filter(
-                models.WebhookHistory.processed_data.isnot(None),
-                mc_has_error,
-            )
-        elif mc_filter == "failed_other":
-            is_invalid_or_missing_phone_expr = or_(
-                mc_error_col.ilike("%telefone ausente ou inv%"),
-                mc_error_col.ilike("%sem n%mero%"),
-                mc_error_col.ilike("%missing phone%"),
-                mc_error_col.ilike("%no phone%"),
-                mc_error_col.ilike("%not a valid whatsapp id%"),
-                mc_error_col.ilike("%whatsapp id%inv%lido%"),
-                mc_error_col.ilike("%n%mero%inv%lido%"),
-                mc_error_col.ilike("%invalid phone%"),
-            )
-            query = query.filter(
-                models.WebhookHistory.processed_data.isnot(None),
-                mc_has_error,
-                or_(mc_error_col.is_(None), not_(is_invalid_or_missing_phone_expr)),
-            )
-        else:
-            query = query.filter(
-                models.WebhookHistory.processed_data.isnot(None),
-                mc_status_col == mc_filter,
-            )
-
-    if search and search.strip():
-        search = search.strip()
-        search_digits = "".join(filter(str.isdigit, search))
-
-        filters = [
-            cast(models.WebhookHistory.processed_data['name'], String).ilike(f"%{search}%"),
-            cast(models.WebhookHistory.processed_data['phone'], String).ilike(f"%{search}%"),
-            cast(models.WebhookHistory.payload, String).ilike(f"%{search}%")
-        ]
-
-        if search_digits and len(search_digits) > 5:
-            filters.append(cast(models.WebhookHistory.processed_data['phone'], String).ilike(f"%{search_digits}%"))
-            filters.append(cast(models.WebhookHistory.payload, String).ilike(f"%{search_digits}%"))
-
-        query = query.filter(or_(*filters))
-
-    if date and date.strip():
-        try:
-            import zoneinfo
-            from datetime import timedelta, timezone as dt_tz
-            brt = zoneinfo.ZoneInfo("America/Sao_Paulo")
-            parsed_day = datetime.strptime(date.strip(), "%Y-%m-%d")
-            start_brt = parsed_day.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=brt)
-            end_brt = start_brt + timedelta(days=1)
-            query = query.filter(
-                models.WebhookHistory.created_at >= start_brt.astimezone(dt_tz.utc),
-                models.WebhookHistory.created_at < end_brt.astimezone(dt_tz.utc),
-            )
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Formato de data inválido. Use YYYY-MM-DD.")
+    query = apply_webhook_history_filters(
+        query,
+        event_type=event_type,
+        status=status,
+        mapping=mapping,
+        stress_test=stress_test,
+        manychat_status=manychat_status,
+        search=search,
+        date=date,
+        date_from=date_from,
+        date_to=date_to,
+    )
 
     from services.webhook_delivery_status import enrich_webhook_history_whatsapp_delivery
     ordered_query = query.order_by(models.WebhookHistory.created_at.desc(), models.WebhookHistory.id.desc())
@@ -846,8 +781,35 @@ async def retry_manychat_history(
     )
 
     selected_ids = [hid for hid in (body.history_ids or []) if isinstance(hid, int)] if body else []
+    has_active_filters = bool(
+        body and (
+            body.apply_filters
+            or body.date
+            or body.date_from
+            or body.date_to
+            or body.manychat_status
+            or body.status
+            or body.event_type
+            or body.search
+            or body.mapping
+            or body.stress_test
+        )
+    )
     if selected_ids:
         query = query.filter(models.WebhookHistory.id.in_(selected_ids))
+    elif has_active_filters:
+        query = apply_webhook_history_filters(
+            query,
+            event_type=body.event_type,
+            status=body.status,
+            mapping=body.mapping,
+            stress_test=body.stress_test,
+            manychat_status=body.manychat_status,
+            search=body.search,
+            date=body.date,
+            date_from=body.date_from,
+            date_to=body.date_to,
+        )
     else:
         mc_status_col = models.WebhookHistory.processed_data["manychat_sync"]["status"].as_string()
         mc_error_col = models.WebhookHistory.processed_data["manychat_sync"]["error"].as_string()

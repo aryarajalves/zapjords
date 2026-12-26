@@ -49,6 +49,8 @@ const HistoryModal = ({
   const [localDeliveryFilter, setLocalDeliveryFilter] = React.useState('');
   const [localManychatFilter, setLocalManychatFilter] = React.useState('');
   const [localDateFilter, setLocalDateFilter] = React.useState('');
+  const [localDateEndFilter, setLocalDateEndFilter] = React.useState('');
+  const [localSelectAllFiltered, setLocalSelectAllFiltered] = React.useState(false);
 
   if (!isOpen || !integration) return null;
 
@@ -60,6 +62,10 @@ const HistoryModal = ({
   const setWebhookHistoryManychatFilter = historyPagination ? historyPagination.setManychatFilter : setLocalManychatFilter;
   const webhookHistoryDateFilter = historyPagination ? historyPagination.dateFilter : localDateFilter;
   const setWebhookHistoryDateFilter = historyPagination ? historyPagination.setDateFilter : setLocalDateFilter;
+  const webhookHistoryDateEndFilter = historyPagination ? historyPagination.dateEndFilter : localDateEndFilter;
+  const setWebhookHistoryDateEndFilter = historyPagination ? historyPagination.setDateEndFilter : setLocalDateEndFilter;
+  const selectAllFiltered = historyPagination ? Boolean(historyPagination.selectAllFiltered) : localSelectAllFiltered;
+  const setSelectAllFiltered = historyPagination ? historyPagination.setSelectAllFiltered : setLocalSelectAllFiltered;
 
   const historyArray = Array.isArray(webhookHistory) ? webhookHistory : [];
   const totalCount = historyPagination ? historyPagination.total : historyArray.length;
@@ -108,6 +114,10 @@ const HistoryModal = ({
           setWebhookHistoryManychatFilter={setWebhookHistoryManychatFilter}
           webhookHistoryDateFilter={webhookHistoryDateFilter}
           setWebhookHistoryDateFilter={setWebhookHistoryDateFilter}
+          webhookHistoryDateEndFilter={webhookHistoryDateEndFilter}
+          setWebhookHistoryDateEndFilter={setWebhookHistoryDateEndFilter}
+          selectAllFiltered={selectAllFiltered}
+          totalFilteredCount={totalCount}
           eventTypes={eventTypes}
         />
 
@@ -146,7 +156,9 @@ const HistoryModal = ({
                     setWebhookHistoryDeliveryFilter('');
                     setWebhookHistoryManychatFilter('');
                     setWebhookHistoryDateFilter('');
-                    fetchHistory(integration.id, '', '');
+                    setWebhookHistoryDateEndFilter?.('');
+                    setSelectAllFiltered?.(false);
+                    fetchHistory(integration.id, '', '', false, '', { dateFrom: '', dateTo: '' });
                   }}
                   className="mt-4 text-xs font-bold bg-gray-100 dark:bg-gray-800 px-4 py-2 rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all cursor-pointer"
                 >
@@ -161,6 +173,41 @@ const HistoryModal = ({
             </div>
           ) : (
             <div className="space-y-4">
+              {selectedHistoryIds.length === historyArray.length && historyArray.length > 0 && totalCount > historyArray.length && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs">
+                  {selectAllFiltered ? (
+                    <>
+                      <span className="text-indigo-200 font-medium">
+                        Todos os <strong className="text-white">{totalCount}</strong> registros filtrados estão selecionados para re-tentativa no ManyChat.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectAllFiltered?.(false);
+                          handleSelectAll({ target: { checked: false } });
+                        }}
+                        className="text-indigo-300 hover:text-white font-bold underline cursor-pointer"
+                      >
+                        Limpar seleção
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-gray-300">
+                        Todos os <strong className="text-white">{historyArray.length}</strong> registros desta página estão selecionados.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectAllFiltered?.(true)}
+                        className="text-indigo-300 hover:text-indigo-200 font-bold underline cursor-pointer"
+                      >
+                        Selecionar todos os {totalCount} registros filtrados
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center justify-between mb-2 px-1">
                 <span className="text-[10px] text-gray-500 font-medium">{totalCount} registro(s)</span>
                 <div className="flex items-center gap-3">

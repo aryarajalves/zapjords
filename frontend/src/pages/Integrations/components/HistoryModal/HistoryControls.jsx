@@ -64,6 +64,10 @@ const HistoryControls = ({
   setWebhookHistoryManychatFilter,
   webhookHistoryDateFilter = '',
   setWebhookHistoryDateFilter,
+  webhookHistoryDateEndFilter = '',
+  setWebhookHistoryDateEndFilter,
+  selectAllFiltered = false,
+  totalFilteredCount = 0,
   eventTypes = [],
 }) => {
 
@@ -116,17 +120,21 @@ const HistoryControls = ({
             disabled={isRetryingManychat || webhookHistoryLength === 0}
             className="flex items-center gap-2 text-[11px] font-bold bg-indigo-500/10 hover:bg-indigo-600 text-indigo-300 hover:text-white px-4 py-2.5 rounded-xl border border-indigo-500/25 hover:border-indigo-500 transition-all active:scale-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-indigo-500/10 group"
             title={
-              selectedHistoryIdsLength > 0
-                ? `Re-tentar integração ManyChat para os ${selectedHistoryIdsLength} registro(s) selecionado(s)`
-                : 'Re-tentar integração ManyChat apenas para os contatos que deram erro'
+              selectAllFiltered
+                ? `Re-tentar integração ManyChat para todos os ${totalFilteredCount} registro(s) filtrados`
+                : selectedHistoryIdsLength > 0
+                  ? `Re-tentar integração ManyChat para os ${selectedHistoryIdsLength} registro(s) selecionado(s)`
+                  : 'Re-tentar integração ManyChat respeitando os filtros ativos'
             }
           >
             <FiZap size={13} className={isRetryingManychat ? 'animate-pulse' : ''} />
             {isRetryingManychat
               ? 'RE-TENTANDO MANYCHAT...'
-              : selectedHistoryIdsLength > 0
-                ? `RE-TENTAR MANYCHAT (${selectedHistoryIdsLength})`
-                : 'RE-TENTAR MANYCHAT'}
+              : selectAllFiltered
+                ? `RE-TENTAR MANYCHAT (${totalFilteredCount})`
+                : selectedHistoryIdsLength > 0
+                  ? `RE-TENTAR MANYCHAT (${selectedHistoryIdsLength})`
+                  : 'RE-TENTAR MANYCHAT'}
           </button>
 
           <button
@@ -225,29 +233,44 @@ const HistoryControls = ({
           />
 
           <div className="flex items-center gap-2 bg-white/5 px-3 py-1 rounded-xl border border-white/5">
-            <span className="text-[10px] font-black text-gray-400 tracking-wider uppercase whitespace-nowrap">Data:</span>
+            <span className="text-[10px] font-black text-gray-400 tracking-wider uppercase whitespace-nowrap">De:</span>
             <input
               type="date"
-              aria-label="Filtrar por data de recebimento"
+              aria-label="Filtrar por data inicial"
               value={webhookHistoryDateFilter}
               onChange={(e) => {
                 const newDate = e.target.value;
                 setWebhookHistoryDateFilter?.(newDate);
                 setHistoryCurrentPage(1);
-                fetchHistory(integrationId, webhookHistoryStatusFilter, webhookHistorySearch, false, newDate);
+                fetchHistory(integrationId, webhookHistoryStatusFilter, webhookHistorySearch, false, newDate, { dateTo: webhookHistoryDateEndFilter });
               }}
               className="bg-transparent border-0 text-xs font-bold text-gray-200 cursor-pointer outline-none focus:ring-0 [color-scheme:dark]"
             />
-            {webhookHistoryDateFilter && (
+            <span className="text-[10px] font-black text-gray-400 tracking-wider uppercase whitespace-nowrap">Até:</span>
+            <input
+              type="date"
+              aria-label="Filtrar por data final"
+              value={webhookHistoryDateEndFilter}
+              min={webhookHistoryDateFilter || undefined}
+              onChange={(e) => {
+                const newEndDate = e.target.value;
+                setWebhookHistoryDateEndFilter?.(newEndDate);
+                setHistoryCurrentPage(1);
+                fetchHistory(integrationId, webhookHistoryStatusFilter, webhookHistorySearch, false, webhookHistoryDateFilter, { dateTo: newEndDate });
+              }}
+              className="bg-transparent border-0 text-xs font-bold text-gray-200 cursor-pointer outline-none focus:ring-0 [color-scheme:dark]"
+            />
+            {(webhookHistoryDateFilter || webhookHistoryDateEndFilter) && (
               <button
                 type="button"
                 onClick={() => {
                   setWebhookHistoryDateFilter?.('');
+                  setWebhookHistoryDateEndFilter?.('');
                   setHistoryCurrentPage(1);
-                  fetchHistory(integrationId, webhookHistoryStatusFilter, webhookHistorySearch, false, '');
+                  fetchHistory(integrationId, webhookHistoryStatusFilter, webhookHistorySearch, false, '', { dateFrom: '', dateTo: '' });
                 }}
                 className="text-gray-400 hover:text-white text-xs font-bold px-1 cursor-pointer"
-                title="Limpar filtro de data"
+                title="Limpar filtro de período"
               >
                 ×
               </button>
