@@ -93,7 +93,7 @@ def list_webhook_history(
     stress_test: Optional[str] = Query(None, max_length=20),
     date: Optional[str] = Query(None, max_length=20, description="Filtro de data (YYYY-MM-DD no fuso America/Sao_Paulo)"),
     delivery_status: Optional[str] = Query(None, max_length=30, description="Filtro por entrega no WhatsApp: delivered, pending, failed"),
-    manychat_status: Optional[str] = Query(None, max_length=30, description="Filtro por status da integração ManyChat: failed, success, pending, skipped"),
+    manychat_status: Optional[str] = Query(None, max_length=30, description="Filtro por status da integração ManyChat: failed, failed_other, success, pending, skipped"),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -168,17 +168,30 @@ def list_webhook_history(
         else:
             query = query.filter(or_(models.WebhookHistory.processed_data.is_(None), not_(is_stress_expr)))
 
-    if manychat_status and manychat_status.strip().lower() in ("failed", "error", "success", "pending", "skipped"):
+    if manychat_status and manychat_status.strip().lower() in ("failed", "error", "failed_other", "success", "pending", "skipped"):
         mc_filter = manychat_status.strip().lower()
         mc_status_col = models.WebhookHistory.processed_data["manychat_sync"]["status"].as_string()
         mc_error_col = models.WebhookHistory.processed_data["manychat_sync"]["error"].as_string()
+        mc_has_error = or_(
+            mc_status_col.in_(["failed", "partial_success"]),
+            and_(mc_error_col.isnot(None), mc_error_col != "", mc_error_col != "null"),
+        )
         if mc_filter in ("failed", "error"):
             query = query.filter(
                 models.WebhookHistory.processed_data.isnot(None),
-                or_(
-                    mc_status_col.in_(["failed", "partial_success"]),
-                    and_(mc_error_col.isnot(None), mc_error_col != "", mc_error_col != "null"),
-                ),
+                mc_has_error,
+            )
+        elif mc_filter == "failed_other":
+            is_missing_phone_expr = or_(
+                mc_error_col.ilike("%telefone ausente ou inv%"),
+                mc_error_col.ilike("%sem n%mero%"),
+                mc_error_col.ilike("%missing phone%"),
+                mc_error_col.ilike("%no phone%"),
+            )
+            query = query.filter(
+                models.WebhookHistory.processed_data.isnot(None),
+                mc_has_error,
+                or_(mc_error_col.is_(None), not_(is_missing_phone_expr)),
             )
         else:
             query = query.filter(

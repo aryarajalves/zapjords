@@ -12,6 +12,12 @@ const MANYCHAT_FILTER_OPTIONS = [
     activePillClass: 'bg-red-500/15 hover:bg-red-500/20 border-red-500/40',
   },
   {
+    value: 'failed_other',
+    label: 'ERRO (SEM FALTA DE Nº)',
+    textClass: 'text-orange-300',
+    activePillClass: 'bg-orange-500/15 hover:bg-orange-500/20 border-orange-500/40',
+  },
+  {
     value: 'success',
     label: 'SUCESSO',
     textClass: 'text-emerald-300',

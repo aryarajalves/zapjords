@@ -204,3 +204,108 @@ def test_filter_manychat_status_failed_pagination_and_empty_result(db_session):
     assert empty_res["total"] == 0
     assert empty_res["items"] == []
     assert empty_res["total_pages"] == 1
+
+
+def test_filter_manychat_status_failed_other_excludes_missing_phone(db_session):
+    client = models.Client(name="Cliente Sem Numero")
+    db_session.add(client)
+    db_session.commit()
+    db_session.refresh(client)
+
+    integration = models.WebhookIntegration(
+        client_id=client.id,
+        name="ManyChat Filtro Erros",
+        platform="hotmart",
+        status="active",
+    )
+    db_session.add(integration)
+    db_session.commit()
+    db_session.refresh(integration)
+
+    rows = [
+        models.WebhookHistory(
+            integration_id=integration.id,
+            event_type="PURCHASE_APPROVED",
+            status="success",
+            processed_data={
+                "name": "Sem Telefone Webhook",
+                "manychat_sync": {
+                    "status": "failed",
+                    "error": "Erro: Telefone ausente ou inválido no webhook recebido",
+                },
+            },
+        ),
+        models.WebhookHistory(
+            integration_id=integration.id,
+            event_type="PURCHASE_APPROVED",
+            status="success",
+            processed_data={
+                "name": "Erro API ManyChat",
+                "manychat_sync": {
+                    "status": "failed",
+                    "error": "API Error 500: Internal Server Error",
+                },
+            },
+        ),
+        models.WebhookHistory(
+            integration_id=integration.id,
+            event_type="PURCHASE_APPROVED",
+            status="success",
+            processed_data={
+                "name": "Erro Tag ManyChat",
+                "manychat_sync": {
+                    "status": "partial_success",
+                    "error": "Tag error: tag not found",
+                },
+            },
+        ),
+        models.WebhookHistory(
+            integration_id=integration.id,
+            event_type="PURCHASE_APPROVED",
+            status="success",
+            processed_data={
+                "name": "Falha Sem Mensagem",
+                "manychat_sync": {
+                    "status": "failed",
+                    "error": None,
+                },
+            },
+        ),
+        models.WebhookHistory(
+            integration_id=integration.id,
+            event_type="PURCHASE_APPROVED",
+            status="success",
+            processed_data={
+                "name": "Sucesso",
+                "manychat_sync": {"status": "success", "error": None},
+            },
+        ),
+    ]
+    db_session.add_all(rows)
+    db_session.commit()
+
+    dummy_user = MagicMock()
+
+    res_all_errors = list_webhook_history(
+        integration_id=str(integration.id),
+        page=1,
+        limit=20,
+        manychat_status="failed",
+        x_client_id=client.id,
+        db=db_session,
+        current_user=dummy_user,
+    )
+    assert res_all_errors["total"] == 4
+
+    res_other = list_webhook_history(
+        integration_id=str(integration.id),
+        page=1,
+        limit=20,
+        manychat_status="failed_other",
+        x_client_id=client.id,
+        db=db_session,
+        current_user=dummy_user,
+    )
+    names = {item.processed_data["name"] for item in res_other["items"]}
+    assert res_other["total"] == 3
+    assert names == {"Erro API ManyChat", "Erro Tag ManyChat", "Falha Sem Mensagem"}

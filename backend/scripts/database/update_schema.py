@@ -87,7 +87,14 @@ def update_schema():
                             if "VARCHAR" in col_type: col_type = "VARCHAR"
                             elif "INTEGER" in col_type: col_type = "INTEGER"
                             elif "BOOLEAN" in col_type: col_type = "BOOLEAN DEFAULT FALSE"
-                            elif "JSON" in col_type: col_type = "JSONB DEFAULT '[]'"
+                            elif "JSON" in col_type:
+                                default_arg = getattr(column.default, "arg", None) if column.default is not None else None
+                                if default_arg is dict or isinstance(default_arg, dict):
+                                    col_type = "JSONB DEFAULT '{}'"
+                                elif default_arg is list or isinstance(default_arg, list) or not column.nullable:
+                                    col_type = "JSONB DEFAULT '[]'"
+                                else:
+                                    col_type = "JSONB"
                             elif "DATETIME" in col_type: col_type = "TIMESTAMP WITH TIME ZONE"
                             elif "FLOAT" in col_type: col_type = "FLOAT DEFAULT 0.0"
                             elif "TEXT" in col_type: col_type = "TEXT"

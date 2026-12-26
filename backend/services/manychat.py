@@ -285,8 +285,10 @@ async def _self_heal_manychat_contact(
     Falhas aqui nunca derrubam a aplicação da tag.
     """
     formatted_phone = f"+{clean_phone_digits}"
-    cf_clean = (custom_field_name or "").strip()
-    if cf_clean and not cf_clean.startswith("{") and not located_via_cf:
+    cf_clean = (custom_field_name or "telefone_whatsapp").strip()
+    if not cf_clean or cf_clean.startswith("{") or cf_clean.lower().startswith("phone"):
+        cf_clean = "telefone_whatsapp"
+    if cf_clean and not located_via_cf:
         try:
             if cf_id:
                 cf_url = "https://api.manychat.com/fb/subscriber/setCustomField"
@@ -667,6 +669,17 @@ async def _sync_to_manychat_with_key(api_key: str, name: str, phone: str, tag: s
                                     result_status["tag"]["status"] = "applied"
                                     result_status["status"] = "success"
                                     result_status["error"] = None
+                                    await _self_heal_manychat_contact(
+                                        client=client,
+                                        headers=headers,
+                                        subscriber_id=new_sub_id,
+                                        clean_phone_digits=clean_phone_digits,
+                                        custom_field_name=custom_field_name,
+                                        cf_id=cf_id,
+                                        located_via_cf=False,
+                                        located_via_phone=False,
+                                        contact_status="created",
+                                    )
                                 else:
                                     result_status["tag"]["status"] = "failed"
                                     result_status["status"] = "partial_success"

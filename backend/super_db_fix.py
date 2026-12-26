@@ -49,8 +49,14 @@ def super_fix():
                             if "VARCHAR" in col_type: col_type = "VARCHAR"
                             if "INTEGER" in col_type: col_type = "INTEGER"
                             if "BOOLEAN" in col_type: col_type = "BOOLEAN DEFAULT FALSE"
-                            if "JSONB" in col_type: col_type = "JSONB DEFAULT '[]'"
-                            if "JSON" in col_type and "JSONB" not in col_type: col_type = "JSONB DEFAULT '[]'"
+                            if "JSON" in col_type:
+                                default_arg = getattr(column.default, "arg", None) if column.default is not None else None
+                                if default_arg is dict or isinstance(default_arg, dict):
+                                    col_type = "JSONB DEFAULT '{}'"
+                                elif default_arg is list or isinstance(default_arg, list) or not column.nullable:
+                                    col_type = "JSONB DEFAULT '[]'"
+                                else:
+                                    col_type = "JSONB"
                             if "DATETIME" in col_type: col_type = "TIMESTAMP WITH TIME ZONE"
                             if "FLOAT" in col_type: col_type = "FLOAT DEFAULT 0.0"
                             if "TEXT" in col_type: col_type = "TEXT"

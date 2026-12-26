@@ -113,6 +113,21 @@ describe('HistoryControls Component', () => {
     expect(defaultProps.setHistoryCurrentPage).toHaveBeenCalledWith(1);
   });
 
+  it('permite filtrar apenas erros do ManyChat exceto falta de número', () => {
+    render(<HistoryControls {...defaultProps} />);
+    const trigger = screen.getByLabelText('Filtrar por status do ManyChat');
+    fireEvent.click(trigger);
+
+    const searchBox = screen.getByPlaceholderText('Filtrar status ManyChat...');
+    fireEvent.change(searchBox, { target: { value: 'falta' } });
+
+    const option = screen.getByRole('option', { name: 'ERRO (SEM FALTA DE Nº)' });
+    fireEvent.click(option);
+
+    expect(defaultProps.setWebhookHistoryManychatFilter).toHaveBeenCalledWith('failed_other');
+    expect(defaultProps.setHistoryCurrentPage).toHaveBeenCalledWith(1);
+  });
+
   it('fecha o dropdown do ManyChat ao pressionar ESC', () => {
     render(<HistoryControls {...defaultProps} />);
     const trigger = screen.getByLabelText('Filtrar por status do ManyChat');

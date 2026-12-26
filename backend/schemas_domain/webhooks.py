@@ -142,7 +142,7 @@ class WebhookEventMappingBase(BaseModel):
             return deduped[0]
         return json.dumps(deduped, ensure_ascii=False)
 
-    @field_validator('button_actions', mode='before')
+    @field_validator('button_actions', 'mcp_fallback_button_actions', mode='before')
     @classmethod
     def parse_button_actions_mapping(cls, v):
         if v is None:
@@ -153,7 +153,8 @@ class WebhookEventMappingBase(BaseModel):
             return {}
         if isinstance(v, str):
             try:
-                return json.loads(v)
+                parsed = json.loads(v)
+                return parsed if isinstance(parsed, dict) else {}
             except Exception:
                 return {}
         return v
