@@ -6,6 +6,7 @@ import HistoryControls from './HistoryControls';
 import HistoryItemCard from './HistoryItemCard';
 import SyncAllProgressPopup from './SyncAllProgressPopup';
 import ResendProgressPopup from './ResendProgressPopup';
+import ManychatRetryProgressBar from './components/ManychatRetryProgressBar';
 
 const HistoryModal = ({
   isOpen,
@@ -108,6 +109,12 @@ const HistoryModal = ({
           webhookHistoryDateFilter={webhookHistoryDateFilter}
           setWebhookHistoryDateFilter={setWebhookHistoryDateFilter}
           eventTypes={eventTypes}
+        />
+
+        <ManychatRetryProgressBar
+          progress={historyPagination?.manychatRetryProgress}
+          integrationId={integration.id}
+          onDismiss={() => historyPagination?.setManychatRetryProgress?.(null)}
         />
 
         <div className="flex-1 overflow-y-auto p-8 bg-gray-50/30 dark:bg-[#0b1120]/20">

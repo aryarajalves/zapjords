@@ -68,7 +68,7 @@ export default function Integrations({
     webhookHistoryStatusFilter, setWebhookHistoryStatusFilter,
     webhookHistoryMappingFilter, setWebhookHistoryMappingFilter,
     webhookHistorySearch, setWebhookHistorySearch,
-    isSavingJson, syncProgress, fetchHistory, handleResendWebhook, handleSyncHistory, handleSyncAllHistory,
+    isSavingJson, syncProgress, setManychatRetryProgress, fetchHistory, handleResendWebhook, handleSyncHistory, handleSyncAllHistory,
     handleBulkResendHistory,
     handleExportHistory, handleImportHistory, handleDeleteHistory, handleSaveJson,
     handleUpdateCustomFieldsMapping
@@ -141,7 +141,8 @@ export default function Integrations({
     fetchHistory,
     webhookHistoryStatusFilter,
     webhookHistorySearch,
-    bulkResendProgress
+    bulkResendProgress,
+    setManychatRetryProgress
   });
 
   // 6. Hook de Filtros da Tabela, Ordenação e Paginação

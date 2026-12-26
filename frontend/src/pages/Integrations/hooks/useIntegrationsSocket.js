@@ -24,8 +24,10 @@ export function useIntegrationsSocket({
   fetchHistory,
   webhookHistoryStatusFilter,
   webhookHistorySearch,
-  bulkResendProgress
+  bulkResendProgress,
+  setManychatRetryProgress
 }) {
+  const historyFetchDebounceRef = useRef(null);
   // Mantém referências sempre atualizadas para callbacks e estados sem precisar reconectar o socket
   const propsRef = useRef({});
   propsRef.current = {
@@ -45,7 +47,8 @@ export function useIntegrationsSocket({
     fetchHistory,
     webhookHistoryStatusFilter,
     webhookHistorySearch,
-    bulkResendProgress
+    bulkResendProgress,
+    setManychatRetryProgress
   };
 
   // WebSocket para atualizações em tempo real persistente por cliente
@@ -196,13 +199,32 @@ export function useIntegrationsSocket({
                 });
 
                 if (currentProps.fetchHistory) {
-                  currentProps.fetchHistory(
-                    currentProps.historyIntegrationId,
-                    currentProps.webhookHistoryStatusFilter || '',
-                    currentProps.webhookHistorySearch || '',
-                    true
-                  );
+                  if (historyFetchDebounceRef.current) {
+                    clearTimeout(historyFetchDebounceRef.current);
+                  }
+                  historyFetchDebounceRef.current = setTimeout(() => {
+                    const latest = propsRef.current;
+                    if (latest.isHistoryModalOpen && latest.fetchHistory && latest.historyIntegrationId) {
+                      latest.fetchHistory(
+                        latest.historyIntegrationId,
+                        latest.webhookHistoryStatusFilter || '',
+                        latest.webhookHistorySearch || '',
+                        true
+                      );
+                    }
+                  }, 1500);
                 }
+              }
+            }
+
+            // 3b. Progresso em tempo real da re-tentativa em lote do ManyChat
+            if (message.event === 'manychat_retry_progress') {
+              const data = message.data || {};
+              if (data.client_id && currentClientId && String(data.client_id) !== String(currentClientId)) {
+                return;
+              }
+              if (currentProps.setManychatRetryProgress) {
+                currentProps.setManychatRetryProgress(data);
               }
             }
 
@@ -292,6 +314,10 @@ export function useIntegrationsSocket({
         ws.close();
       }
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      if (historyFetchDebounceRef.current) {
+        clearTimeout(historyFetchDebounceRef.current);
+        historyFetchDebounceRef.current = null;
+      }
     };
   }, [activeClient?.id]);
 

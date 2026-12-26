@@ -11,6 +11,7 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
   const [isSyncing, setIsSyncing] = useState({});
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [isRetryingManychat, setIsRetryingManychat] = useState(false);
+  const [manychatRetryProgress, setManychatRetryProgress] = useState(null);
   const [selectedHistoryIds, setSelectedHistoryIds] = useState([]);
   const [historyPageSize, setHistoryPageSize] = useState(20);
   const [historyCurrentPage, setHistoryCurrentPage] = useState(1);
@@ -149,8 +150,14 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
   const handleSyncHistory = async (historyId) => {
     setIsSyncing(prev => ({ ...prev, [historyId]: true }));
     const loadingToast = toast.loading('Sincronizando dados...');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
     try {
-      const res = await fetchWithAuth(`${API_URL}/webhook-integrations/history/${historyId}/sync`, { method: 'POST' }, activeClient.id);
+      const res = await fetchWithAuth(
+        `${API_URL}/webhook-integrations/history/${historyId}/sync`,
+        { method: 'POST', signal: controller.signal },
+        activeClient.id
+      );
       if (res.ok) {
         toast.success('Dados sincronizados!', { 
           id: loadingToast,
@@ -165,8 +172,12 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       }
     } catch (err) {
       console.error(err);
-      toast.error('Erro de conexão ao sincronizar', { id: loadingToast });
+      const msg = err?.name === 'AbortError'
+        ? 'Tempo limite excedido ao sincronizar dados. Tente novamente.'
+        : 'Erro de conexão ao sincronizar';
+      toast.error(msg, { id: loadingToast });
     } finally {
+      clearTimeout(timeoutId);
       setIsSyncing(prev => ({ ...prev, [historyId]: false }));
     }
   };
@@ -224,6 +235,15 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
             duration: 4000,
           });
         } else {
+          setManychatRetryProgress({
+            integration_id: String(integrationId),
+            status: 'running',
+            total: data.queued_count,
+            processed: 0,
+            remaining: data.queued_count,
+            success: 0,
+            failed: 0,
+          });
           toast.success(
             `Re-tentativa do ManyChat iniciada para ${data.queued_count} contato(s)!`,
             { id: loadingToast, icon: '⚡', duration: 4500 }
@@ -402,7 +422,9 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
       stressTestFilter,
       setStressTestFilter,
       isRetryingManychat,
-      handleRetryManychat
+      handleRetryManychat,
+      manychatRetryProgress,
+      setManychatRetryProgress
     },
     webhookHistoryStatusFilter,
     setWebhookHistoryStatusFilter,
@@ -412,6 +434,8 @@ export function useWebhookHistory(activeClient, fetchIntegrations) {
     setWebhookHistorySearch,
     isSavingJson,
     syncProgress,
+    manychatRetryProgress,
+    setManychatRetryProgress,
     fetchHistory,
     handleResendWebhook,
     handleSyncHistory,

@@ -98,8 +98,10 @@ async def sync_to_manychat_and_update_history(client_id: int, name: str, phone: 
             db.rollback()
         finally:
             db.close()
+        return result
     except Exception as e:
         logger.error(f"MANYCHAT | Erro crítico na tarefa de fundo do ManyChat: {e}")
+        return {"status": "failed", "error": str(e)}
 
 import json
 

@@ -6,17 +6,37 @@ from typing import List, Optional
 from datetime import datetime, timezone
 import asyncio
 import math
+import threading
 import uuid
 import models, schemas
 from database import SessionLocal
 from core.deps import get_current_user, get_validated_client_id
 from core.logger import logger
 from services.leads import upsert_webhook_lead
+from services.manychat_retry import run_manychat_retry_batch as _run_manychat_retry_batch
 from services.webhooks import parse_webhook_payload, replace_variables_in_string, compute_dynamic_manychat_tag, process_webhook_automation
 from services.webhooks_execution import execute_webhook_resend_logic, process_bulk_resend_task
 from core.utils import robust_extract_labels
 
 router = APIRouter()
+
+# Limita consultas pesadas simultâneas ao histórico para nunca esgotar o pool global do banco
+HISTORY_MAX_CONCURRENT_QUERIES = 10
+_HISTORY_QUERY_SEMAPHORE = threading.BoundedSemaphore(HISTORY_MAX_CONCURRENT_QUERIES)
+
+
+def _acquire_history_query_slot():
+    acquired = _HISTORY_QUERY_SEMAPHORE.acquire(timeout=20.0)
+    if not acquired:
+        logger.warning("⚠️ [HISTORY] Limite de consultas simultâneas ao histórico atingido (10).")
+        raise HTTPException(
+            status_code=429,
+            detail="Muitas consultas simultâneas ao histórico. Aguarde alguns segundos e tente novamente.",
+        )
+    try:
+        yield
+    finally:
+        _HISTORY_QUERY_SEMAPHORE.release()
 
 class RetryManyChatRequest(BaseModel):
     history_ids: Optional[List[int]] = None
@@ -35,42 +55,6 @@ def _resolve_manychat_tag(m_obj, fallback_tag: Optional[str] = None) -> Optional
         if datetime.now(timezone.utc) >= start_date_utc:
             mc_tag = alt_tag
     return mc_tag
-
-
-async def _run_manychat_retry_batch(tasks_payload: list, integration_id_str: str):
-    """Executa re-tentativas do ManyChat em fila controlada para evitar rate-limit."""
-    from services.manychat import sync_to_manychat_and_update_history
-
-    logger.info(
-        f"🔁 [MANYCHAT-RETRY] Iniciando lote de {len(tasks_payload)} contato(s) "
-        f"para integração {integration_id_str}."
-    )
-    ok_count = 0
-    err_count = 0
-    for idx, item in enumerate(tasks_payload):
-        try:
-            await sync_to_manychat_and_update_history(
-                client_id=item["client_id"],
-                name=item["name"],
-                phone=item["phone"],
-                tag=item["tag"],
-                email=item["email"],
-                history_id=item["history_id"],
-                custom_field_name=item["custom_field_name"],
-            )
-            ok_count += 1
-        except Exception as exc:
-            err_count += 1
-            logger.error(
-                f"❌ [MANYCHAT-RETRY] Erro ao re-tentar histórico #{item['history_id']} "
-                f"(integração {integration_id_str}): {exc}"
-            )
-        if idx < len(tasks_payload) - 1:
-            await asyncio.sleep(0.15)
-    logger.info(
-        f"✅ [MANYCHAT-RETRY] Lote finalizado para integração {integration_id_str}: "
-        f"{ok_count} processado(s), {err_count} exceção(ões)."
-    )
 
 
 def get_db():
@@ -96,7 +80,8 @@ def list_webhook_history(
     manychat_status: Optional[str] = Query(None, max_length=30, description="Filtro por status da integração ManyChat: failed, failed_other, success, pending, skipped"),
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     page = page if isinstance(page, int) and page >= 1 else None
     skip = max(0, skip) if isinstance(skip, int) else 0
@@ -182,16 +167,20 @@ def list_webhook_history(
                 mc_has_error,
             )
         elif mc_filter == "failed_other":
-            is_missing_phone_expr = or_(
+            is_invalid_or_missing_phone_expr = or_(
                 mc_error_col.ilike("%telefone ausente ou inv%"),
                 mc_error_col.ilike("%sem n%mero%"),
                 mc_error_col.ilike("%missing phone%"),
                 mc_error_col.ilike("%no phone%"),
+                mc_error_col.ilike("%not a valid whatsapp id%"),
+                mc_error_col.ilike("%whatsapp id%inv%lido%"),
+                mc_error_col.ilike("%n%mero%inv%lido%"),
+                mc_error_col.ilike("%invalid phone%"),
             )
             query = query.filter(
                 models.WebhookHistory.processed_data.isnot(None),
                 mc_has_error,
-                or_(mc_error_col.is_(None), not_(is_missing_phone_expr)),
+                or_(mc_error_col.is_(None), not_(is_invalid_or_missing_phone_expr)),
             )
         else:
             query = query.filter(
@@ -288,7 +277,8 @@ async def edit_webhook_history(
     request: Request,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     try:
         new_payload = await request.json()
@@ -327,7 +317,8 @@ async def resend_webhook(
     background_tasks: BackgroundTasks,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     result = await execute_webhook_resend_logic(history_id, x_client_id, db, background_tasks)
     if result.get("status") == "error":
@@ -342,7 +333,8 @@ async def bulk_resend_webhook(
     background_tasks: BackgroundTasks,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     background_tasks.add_task(process_bulk_resend_task, history_ids, x_client_id)
     return {
@@ -355,7 +347,8 @@ async def clear_webhook_history(
     integration_id: str,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     try:
         uuid_obj = uuid.UUID(integration_id)
@@ -392,7 +385,8 @@ async def delete_webhook_history(
     history_id: int,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     history = db.query(models.WebhookHistory).join(
         models.WebhookIntegration,
@@ -426,7 +420,8 @@ async def bulk_delete_webhook_history(
     request: Request,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     try:
         data = await request.json()
@@ -460,7 +455,8 @@ async def sync_webhook_history(
     background_tasks: BackgroundTasks,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     history = db.query(models.WebhookHistory).filter(models.WebhookHistory.id == history_id).first()
     if not history:
@@ -590,7 +586,8 @@ async def sync_all_webhook_history(
     background_tasks: BackgroundTasks,
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     try:
         uuid_obj = uuid.UUID(integration_id)
@@ -936,7 +933,8 @@ async def import_webhook_history(
     payloads: List[dict],
     x_client_id: int = Depends(get_validated_client_id),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
+    _slot: None = Depends(_acquire_history_query_slot),
 ):
     try:
         uuid_obj = uuid.UUID(integration_id)

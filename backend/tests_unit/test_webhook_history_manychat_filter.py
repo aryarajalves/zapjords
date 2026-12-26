@@ -240,6 +240,18 @@ def test_filter_manychat_status_failed_other_excludes_missing_phone(db_session):
             event_type="PURCHASE_APPROVED",
             status="success",
             processed_data={
+                "name": "WhatsApp ID Invalido ManyChat",
+                "manychat_sync": {
+                    "status": "failed",
+                    "error": 'API Error 400: {"status":"error","message":"Validation error","details":{"messages":{"wa_id":{"message":["The input value is not a valid WhatsApp ID"]}}}}',
+                },
+            },
+        ),
+        models.WebhookHistory(
+            integration_id=integration.id,
+            event_type="PURCHASE_APPROVED",
+            status="success",
+            processed_data={
                 "name": "Erro API ManyChat",
                 "manychat_sync": {
                     "status": "failed",
@@ -295,7 +307,7 @@ def test_filter_manychat_status_failed_other_excludes_missing_phone(db_session):
         db=db_session,
         current_user=dummy_user,
     )
-    assert res_all_errors["total"] == 4
+    assert res_all_errors["total"] == 5
 
     res_other = list_webhook_history(
         integration_id=str(integration.id),
