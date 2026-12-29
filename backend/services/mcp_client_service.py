@@ -432,6 +432,11 @@ _ALREADY_EXISTS_PATTERNS = (
 )
 
 
+DEFAULT_EXISTING_ACCOUNT_PASSWORD_HINT = (
+    "Use a senha que você já cadastrou (ou clique em Esqueci minha senha)"
+)
+
+
 def is_account_already_exists_error(raw_error: str) -> bool:
     """Identifica se o erro retornado pelo MCP indica conta/e-mail já existente."""
     text_low = str(raw_error or "").strip().lower()
@@ -480,6 +485,49 @@ def resolve_mcp_fallback_template(
     if fb_vars is None:
         fb_vars = []
     return resolved_name, fb_tid, fb_vars, True
+
+
+def resolve_mcp_fallback_email(
+    db,
+    client_id: int,
+    mapping,
+    variables: Dict[str, Any],
+    email_template_id: Optional[int],
+    email_subject: Optional[str] = None,
+) -> Tuple[Optional[int], Optional[str], bool]:
+    """
+    Se alguma ação MCP caiu no fallback de conta já existente e o mapeamento possui
+    um template alternativo de E-mail Marketing configurado (ativo e do mesmo client_id),
+    retorna (fallback_email_template_id, fallback_email_subject_or_none, True).
+    Caso contrário, mantém os valores originais e retorna False.
+    """
+    if not variables or not variables.get("_mcp_fallback_used"):
+        return email_template_id, email_subject, False
+
+    fb_email_tid = getattr(mapping, "mcp_fallback_email_template_id", None)
+    if not fb_email_tid:
+        return email_template_id, email_subject, False
+
+    try:
+        import models
+        tpl = db.query(models.EmailTemplate).filter(
+            models.EmailTemplate.id == int(fb_email_tid),
+            models.EmailTemplate.client_id == client_id,
+            models.EmailTemplate.is_active == True,
+        ).first()
+        if not tpl:
+            logger.warning(
+                f"⚠️ [MCP_FALLBACK_EMAIL] Template de e-mail alternativo #{fb_email_tid} não encontrado/inativo "
+                f"para client_id={client_id}. Mantendo template principal."
+            )
+            return email_template_id, email_subject, False
+    except Exception as exc:
+        logger.warning(f"⚠️ [MCP_FALLBACK_EMAIL] Falha ao consultar template de e-mail alternativo #{fb_email_tid}: {exc}")
+        return email_template_id, email_subject, False
+
+    raw_fb_subject = getattr(mapping, "mcp_fallback_email_subject", None)
+    clean_fb_subject = raw_fb_subject.strip() if isinstance(raw_fb_subject, str) and raw_fb_subject.strip() else None
+    return int(fb_email_tid), clean_fb_subject, True
 
 
 def _format_mcp_action_error(raw_error: str, server_name: str, tool_name: str, action_number: int) -> str:
@@ -559,6 +607,8 @@ async def execute_mapping_mcp_actions(
 
         used_fallback = False
         executed_tool_name = tool_name
+        active_fallback_cfg: Optional[Dict[str, Any]] = None
+        active_fallback_args: Dict[str, Any] = {}
         try:
             tool_result = await mcp_call_tool(server, tool_name, resolved_args)
         except Exception as exc:
@@ -597,6 +647,8 @@ async def execute_mapping_mcp_actions(
 
             used_fallback = True
             executed_tool_name = fallback_tool
+            active_fallback_cfg = fallback_cfg
+            active_fallback_args = fallback_resolved_args if isinstance(fallback_resolved_args, dict) else {}
             variables["_mcp_fallback_used"] = True
             variables[f"{output_prefix}.account_already_existed"] = "true"
             variables[f"{output_prefix}_account_already_existed"] = "true"
@@ -642,6 +694,25 @@ async def execute_mapping_mcp_actions(
             variables[f"{output_prefix}_password"] = str(pwd_val)
             variables["mcp_password"] = str(pwd_val)
 
+        # Variável inteligente password_or_hint: funciona para casos simples e mistos (Comunidade + Bússola)
+        if used_fallback:
+            raw_hint = (active_fallback_cfg.get("password_hint") or "") if isinstance(active_fallback_cfg, dict) else ""
+            effective_hint = str(raw_hint).strip() or DEFAULT_EXISTING_ACCOUNT_PASSWORD_HINT
+            variables[f"{output_prefix}.password_or_hint"] = effective_hint
+            variables[f"{output_prefix}_password_or_hint"] = effective_hint
+            # Garante e-mail de acesso disponível mesmo quando a ferramenta alternativa não retorna email
+            if not variables.get(f"{output_prefix}.email"):
+                fallback_email = active_fallback_args.get("email") or variables.get("email")
+                if fallback_email:
+                    variables[f"{output_prefix}.email"] = str(fallback_email)
+                    variables[f"{output_prefix}_email"] = str(fallback_email)
+        else:
+            variables[f"{output_prefix}.account_already_existed"] = "false"
+            variables[f"{output_prefix}_account_already_existed"] = "false"
+            if pwd_val:
+                variables[f"{output_prefix}.password_or_hint"] = str(pwd_val)
+                variables[f"{output_prefix}_password_or_hint"] = str(pwd_val)
+
         # Normaliza aliases de link de acesso
         if not variables.get(f"{output_prefix}.login_url"):
             for url_alias in ("login_url", "access_url", "reset_link", "password_reset_link", "invite_url"):
@@ -650,6 +721,11 @@ async def execute_mapping_mcp_actions(
                     variables[f"{output_prefix}.login_url"] = candidate_url
                     variables[f"{output_prefix}_login_url"] = candidate_url
                     break
+        if used_fallback and not variables.get(f"{output_prefix}.login_url") and isinstance(active_fallback_cfg, dict):
+            default_login_url = str(active_fallback_cfg.get("default_login_url") or "").strip()
+            if default_login_url.lower().startswith(("http://", "https://")):
+                variables[f"{output_prefix}.login_url"] = default_login_url
+                variables[f"{output_prefix}_login_url"] = default_login_url
 
         masked_res = mask_sensitive_data(tool_result)
         if used_fallback and isinstance(masked_res, dict):

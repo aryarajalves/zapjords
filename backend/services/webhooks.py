@@ -87,12 +87,19 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
 
         # 5.5. Execução de Ações MCP Externas (Streamable HTTP, zero LLM)
         # Se falhar, lança McpExecutionError que marca o history como 'failed' e bloqueia o disparo.
-        from services.mcp_client_service import execute_mapping_mcp_actions, resolve_mcp_fallback_template
+        from services.mcp_client_service import (
+            execute_mapping_mcp_actions,
+            resolve_mcp_fallback_email,
+            resolve_mcp_fallback_template,
+        )
         await execute_mapping_mcp_actions(db, client_id, mapping, variables)
 
         effective_template_id = mapping.template_id
         fallback_variables_override = None
         used_mcp_fallback_template = False
+        email_template_id = getattr(mapping, "email_template_id", None)
+        email_subject_override = getattr(mapping, "email_subject", None)
+        used_mcp_fallback_email = False
         if variables.get("_mcp_fallback_used"):
             template_name, effective_template_id, fb_vars, used_mcp_fallback_template = resolve_mcp_fallback_template(
                 db=db,
@@ -102,17 +109,32 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
                 template_id=mapping.template_id,
                 variables_mapping=mapping.variables_mapping,
             )
+            email_template_id, email_subject_override, used_mcp_fallback_email = resolve_mcp_fallback_email(
+                db=db,
+                client_id=client_id,
+                mapping=mapping,
+                variables=variables,
+                email_template_id=email_template_id,
+                email_subject=email_subject_override,
+            )
             if used_mcp_fallback_template:
                 fallback_variables_override = fb_vars
                 logger.info(
                     f"🔄 [MCP_FALLBACK_TPL] Webhook #{history_id} usará template alternativo '{template_name}' "
                     f"(conta já existente no MCP)."
                 )
+            if used_mcp_fallback_email:
+                logger.info(
+                    f"📧 [MCP_FALLBACK_EMAIL] Webhook #{history_id} usará template de e-mail alternativo "
+                    f"#{email_template_id} (conta já existente no MCP)."
+                )
             pdata_fb = dict(history.processed_data or {})
             pdata_fb["mcp_fallback_used"] = True
             pdata_fb["mcp_fallback_details"] = variables.get("_mcp_fallback_details") or []
             if used_mcp_fallback_template:
                 pdata_fb["mcp_fallback_template_name"] = template_name
+            if used_mcp_fallback_email:
+                pdata_fb["mcp_fallback_email_template_id"] = email_template_id
             history.processed_data = pdata_fb
             from sqlalchemy.orm.attributes import flag_modified
             flag_modified(history, "processed_data")
@@ -129,7 +151,6 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
             and len(mapping_ab_cfg.get("variants") or []) >= 2
         )
         has_whatsapp_action = bool(template_name or funnel_id or has_ab_templates)
-        email_template_id = getattr(mapping, "email_template_id", None)
         email_funnel_id = getattr(mapping, "email_funnel_id", None)
         has_email_action = bool(email_template_id or email_funnel_id)
 
@@ -175,7 +196,9 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
             has_email_action=has_email_action,
             email_template_id=email_template_id,
             email_funnel_id=email_funnel_id,
-            has_whatsapp_action=has_whatsapp_action
+            has_whatsapp_action=has_whatsapp_action,
+            email_subject_override=email_subject_override,
+            use_template_subject_if_override_empty=used_mcp_fallback_email,
         )
         if is_email_only:
             return

@@ -16,6 +16,7 @@ export default function McpActionsSection({
   allowPresetImport = true,
   templates = [],
   funnels = [],
+  emailTemplates = [],
 }) {
   const [servers, setServers] = useState([]);
   const [presets, setPresets] = useState([]);
@@ -222,14 +223,16 @@ export default function McpActionsSection({
         </div>
       )}
 
-      {templates.length > 0 && (
+      {(templates.length > 0 || emailTemplates.length > 0) && (
         <McpFallbackTemplateSection
           mapping={mapping}
           mIndex={mIndex}
           updateMapping={updateMapping}
           templates={templates}
           funnels={funnels}
+          emailTemplates={emailTemplates}
           customFieldsMapping={customFieldsMapping}
+          activeAction={actions[safeActiveIdx] || null}
         />
       )}
     </div>

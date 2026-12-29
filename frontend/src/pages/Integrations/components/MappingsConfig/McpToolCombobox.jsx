@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { FiChevronDown, FiSearch } from 'react-icons/fi';
 import { getToolMetadata } from './mcpFieldMetadata';
+
+const ESTIMATED_DROPDOWN_HEIGHT = 280;
 
 function normalizeSearch(value) {
   return String(value || '')
@@ -14,7 +16,7 @@ function normalizeSearch(value) {
 export default function McpToolCombobox({ tools = [], value = '', onChange, ariaLabel = 'Ferramenta MCP' }) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [coords, setCoords] = useState({ top: 0, left: 0, width: 320 });
+  const [coords, setCoords] = useState(null);
   const triggerRef = useRef(null);
   const dropdownRef = useRef(null);
 
@@ -31,21 +33,37 @@ export default function McpToolCombobox({ tools = [], value = '', onChange, aria
     });
   }, [tools, query]);
 
-  const updatePosition = () => {
-    if (!triggerRef.current) return;
+  const computePosition = useCallback(() => {
+    if (!triggerRef.current) return null;
     const rect = triggerRef.current.getBoundingClientRect();
     const width = Math.max(rect.width, 320);
     const maxLeft = Math.max(8, window.innerWidth - width - 12);
-    setCoords({
-      top: Math.min(rect.bottom + 4, window.innerHeight - 280),
-      left: Math.min(rect.left, maxLeft),
-      width,
-    });
-  };
+    const left = Math.max(8, Math.min(rect.left, maxLeft));
+
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    let top;
+    if (spaceBelow >= ESTIMATED_DROPDOWN_HEIGHT || spaceBelow >= spaceAbove) {
+      top = Math.min(rect.bottom + 4, Math.max(8, window.innerHeight - ESTIMATED_DROPDOWN_HEIGHT - 8));
+    } else {
+      top = Math.max(8, rect.top - ESTIMATED_DROPDOWN_HEIGHT - 4);
+    }
+
+    return { top, left, width };
+  }, []);
+
+  const updatePosition = useCallback(() => {
+    const next = computePosition();
+    if (next) setCoords(next);
+  }, [computePosition]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+  }, [isOpen, updatePosition]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    updatePosition();
     const handleOutside = (e) => {
       if (
         triggerRef.current?.contains(e.target) ||
@@ -68,9 +86,9 @@ export default function McpToolCombobox({ tools = [], value = '', onChange, aria
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [isOpen]);
+  }, [isOpen, updatePosition]);
 
-  const dropdown = isOpen ? (
+  const dropdown = isOpen && coords ? (
     <div
       ref={dropdownRef}
       style={{ position: 'fixed', top: coords.top, left: coords.left, width: coords.width, zIndex: 99999 }}
@@ -134,7 +152,13 @@ export default function McpToolCombobox({ tools = [], value = '', onChange, aria
         aria-expanded={isOpen}
         onClick={() => {
           setQuery('');
-          setIsOpen((prev) => !prev);
+          setIsOpen((prev) => {
+            if (!prev) {
+              setCoords(computePosition());
+              return true;
+            }
+            return false;
+          });
         }}
         className="w-full px-2.5 py-2 text-xs rounded-lg bg-gray-50 dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 text-gray-800 dark:text-white outline-none flex items-center justify-between gap-2 cursor-pointer"
       >

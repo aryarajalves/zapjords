@@ -192,6 +192,46 @@ export default function McpActionFallbackSection({
               ))}
             </div>
           )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-amber-500/15">
+            <div className="space-y-1">
+              <label className="block text-[10px] font-bold text-amber-300/90 uppercase">
+                Texto de Senha (Conta já Existente)
+              </label>
+              <input
+                type="text"
+                name={`mcp_fb_pwd_hint_${idx}`}
+                aria-label={`Texto de senha quando conta já existe na ação ${idx + 1}`}
+                autoComplete="off"
+                value={fallbackCfg.password_hint || ''}
+                onChange={(e) => updateFallback({ password_hint: e.target.value })}
+                placeholder="Use a senha que você já cadastrou (ou clique em Esqueci minha senha)"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-[#0b1120] border border-amber-500/25 text-gray-800 dark:text-white outline-none focus:ring-1 focus:ring-amber-500/40"
+              />
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Preenchido automaticamente em <code className="text-amber-300">{`{{${action.output_prefix || action.tool_name || `mcp_${idx + 1}`}.password_or_hint}}`}</code>.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[10px] font-bold text-amber-300/90 uppercase">
+                Link de Acesso Fallback (Opcional)
+              </label>
+              <input
+                type="text"
+                name={`mcp_fb_login_url_${idx}`}
+                aria-label={`Link de acesso fallback da ação ${idx + 1}`}
+                autoComplete="off"
+                value={fallbackCfg.default_login_url || ''}
+                onChange={(e) => updateFallback({ default_login_url: e.target.value })}
+                placeholder="https://app.seusite.com.br/login"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-[#0b1120] border border-amber-500/25 text-gray-800 dark:text-white outline-none focus:ring-1 focus:ring-amber-500/40 font-mono"
+              />
+              <p className="text-[10px] text-gray-500 dark:text-gray-400">
+                Usado em <code className="text-amber-300">{`{{${action.output_prefix || action.tool_name || `mcp_${idx + 1}`}.login_url}}`}</code> se a ação alternativa não retornar o link.
+              </p>
+            </div>
+          </div>
         </div>
       )}
     </div>

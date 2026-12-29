@@ -176,6 +176,7 @@ export default function MappingItem({
                 customFieldsMapping={customFieldsMapping}
                 templates={templates}
                 funnels={funnels}
+                emailTemplates={emailTemplates}
               />
             </div>
           )}

@@ -253,7 +253,7 @@ export default function McpActionCard({
           />
 
           <div className="text-[10px] text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 rounded-lg px-2.5 py-1.5 font-mono">
-            Variáveis geradas: {`{{${prefix}.email}}`}, {`{{${prefix}.password}}`}, {`{{${prefix}.login_url}}`}
+            Variáveis geradas: {`{{${prefix}.email}}`}, {`{{${prefix}.password}}`}, {`{{${prefix}.password_or_hint}}`}, {`{{${prefix}.login_url}}`}
           </div>
         </>
       )}

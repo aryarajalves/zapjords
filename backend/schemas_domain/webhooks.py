@@ -93,6 +93,8 @@ class WebhookEventMappingBase(BaseModel):
     mcp_fallback_template_name: Optional[str] = Field(None, description="Nome do template alternativo quando conta MCP já existir")
     mcp_fallback_variables_mapping: Optional[Union[dict, list]] = Field(default_factory=list, description="Mapeamento de variáveis do template alternativo MCP")
     mcp_fallback_button_actions: Optional[Dict[str, Any]] = Field(None, description="Ações de botões (funis) do template alternativo MCP")
+    mcp_fallback_email_template_id: Optional[int] = Field(None, description="ID do template de e-mail alternativo quando alguma ação MCP cair no fallback de conta já existente")
+    mcp_fallback_email_subject: Optional[str] = Field(None, description="Assunto opcional do e-mail alternativo MCP")
 
     # Encaminhamento de vendas para o LucroAds
     lucroads_active: Optional[bool] = Field(False, description="Encaminhar payload bruto da venda para o LucroAds")
@@ -162,7 +164,7 @@ class WebhookEventMappingBase(BaseModel):
                 return {}
         return v
 
-    @field_validator('funnel_id', 'template_id', 'followup_template_id', 'mcp_fallback_template_id', mode='before')
+    @field_validator('funnel_id', 'template_id', 'followup_template_id', 'mcp_fallback_template_id', 'mcp_fallback_email_template_id', mode='before')
     @classmethod
     def coerce_empty_string_to_none(cls, v):
         if v == "" or str(v).strip().lower() in ["none", "null", "undefined"]:

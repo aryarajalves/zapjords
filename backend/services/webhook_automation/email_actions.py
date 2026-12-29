@@ -14,7 +14,9 @@ async def process_webhook_email_actions(
     has_email_action: bool,
     email_template_id: int,
     email_funnel_id: int,
-    has_whatsapp_action: bool
+    has_whatsapp_action: bool,
+    email_subject_override: str = None,
+    use_template_subject_if_override_empty: bool = False,
 ) -> bool:
     """
     Processa ações de envio de template único de e-mail e matrícula em funil de e-mail marketing.
@@ -41,7 +43,10 @@ async def process_webhook_email_actions(
                     ).first()
 
                     if email_cfg:
-                        subject = getattr(mapping, "email_subject", None) or email_tpl.subject
+                        if use_template_subject_if_override_empty:
+                            subject = (email_subject_override or "").strip() or email_tpl.subject
+                        else:
+                            subject = (email_subject_override or "").strip() or getattr(mapping, "email_subject", None) or email_tpl.subject
                         from services.email_service import send_single_email, extract_template_invite_config
                         email_res = await send_single_email(
                             config=email_cfg,

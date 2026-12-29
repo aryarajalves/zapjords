@@ -7,6 +7,7 @@ import { buildTemplateOption } from '../templateOptionMeta';
 import { HEADER_VAR_OPTIONS, BODY_VAR_OPTIONS } from '../../constants';
 import MediaHeaderUploader from '../../../../components/BulkSender/common/MediaHeaderUploader';
 import ButtonActionsSection from '../../../../components/BulkSender/steps/ButtonActionsSection';
+import McpFallbackEmailSection from './McpFallbackEmailSection';
 
 function extractVarsFromTemplate(templateObj) {
   if (!templateObj || !Array.isArray(templateObj.components)) return [];
@@ -50,11 +51,17 @@ export default function McpFallbackTemplateSection({
   updateMapping,
   templates = [],
   funnels = [],
+  emailTemplates = [],
   customFieldsMapping = {},
+  activeAction = undefined,
 }) {
   const actions = Array.isArray(mapping.mcp_actions) ? mapping.mcp_actions : [];
-  const hasAnyFallbackEnabled = actions.some((a) => a && a.enabled !== false && a.on_already_exists?.enabled);
+  const isFallbackCheckboxChecked =
+    activeAction !== undefined
+      ? Boolean(activeAction && activeAction.enabled !== false && activeAction.on_already_exists?.enabled)
+      : actions.some((a) => a && a.enabled !== false && a.on_already_exists?.enabled);
   const hasSavedFallbackTpl = Boolean(mapping.mcp_fallback_template_id || mapping.mcp_fallback_template_name);
+  const hasSavedFallbackEmail = Boolean(mapping.mcp_fallback_email_template_id);
 
   const selectedFallbackTpl = useMemo(
     () =>
@@ -84,7 +91,7 @@ export default function McpFallbackTemplateSection({
 
   const templateOptions = useMemo(() => (templates || []).map(buildTemplateOption), [templates]);
 
-  if (!hasAnyFallbackEnabled && !hasSavedFallbackTpl) {
+  if (!isFallbackCheckboxChecked) {
     return null;
   }
 
@@ -99,10 +106,12 @@ export default function McpFallbackTemplateSection({
   const mcpOptions = [
     ...activeMcpActions.flatMap((act) => {
       const prefix = String(act.output_prefix || act.tool_name).trim();
-      return ['email', 'password', 'login_url'].map((field) => ({
-        value: `${prefix}.${field}`,
-        label: `MCP (${prefix}): {{${prefix}.${field}}}`,
-      }));
+      return [
+        { value: `${prefix}.email`, label: `MCP (${prefix}): {{${prefix}.email}}` },
+        { value: `${prefix}.password`, label: `MCP (${prefix}): {{${prefix}.password}}` },
+        { value: `${prefix}.password_or_hint`, label: `MCP (${prefix}): Senha ou aviso conta existente ({{${prefix}.password_or_hint}})` },
+        { value: `${prefix}.login_url`, label: `MCP (${prefix}): {{${prefix}.login_url}}` },
+      ];
     }),
     ...(activeMcpActions.length > 0
       ? [
@@ -173,7 +182,9 @@ export default function McpFallbackTemplateSection({
   };
 
   return (
-    <div className="bg-amber-500/[0.04] border border-amber-500/25 rounded-2xl p-4 space-y-4">
+    <div className="space-y-4">
+      {(templates.length > 0 || hasSavedFallbackTpl) && (
+      <div className="bg-amber-500/[0.04] border border-amber-500/25 rounded-2xl p-4 space-y-4">
       <div>
         <h5 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
           <FiMessageSquare size={14} /> Template Alternativo do WhatsApp (Conta já Existente)
@@ -277,6 +288,18 @@ export default function McpFallbackTemplateSection({
             funnels={funnels || []}
           />
         </div>
+      )}
+      </div>
+      )}
+
+      {(emailTemplates.length > 0 || hasSavedFallbackEmail) && (
+        <McpFallbackEmailSection
+          mapping={mapping}
+          mIndex={mIndex}
+          updateMapping={updateMapping}
+          emailTemplates={emailTemplates}
+          activeMcpActions={activeMcpActions}
+        />
       )}
     </div>
   );

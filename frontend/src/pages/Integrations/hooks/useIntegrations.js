@@ -323,6 +323,8 @@ export function useIntegrations(activeClient) {
         email_template_id: m.email_template_id || null,
         email_funnel_id: m.email_funnel_id || null,
         email_subject: m.email_subject || '',
+        mcp_fallback_email_template_id: m.mcp_fallback_email_template_id || null,
+        mcp_fallback_email_subject: m.mcp_fallback_email_subject || '',
         lucroads_active: Boolean(m.lucroads_active),
         private_note: "true",
         publish_external_event: true,

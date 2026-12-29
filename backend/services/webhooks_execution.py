@@ -223,6 +223,7 @@ async def execute_webhook_resend_logic(
         from services.mcp_client_service import (
             McpExecutionError,
             execute_mapping_mcp_actions,
+            resolve_mcp_fallback_email,
             resolve_mcp_fallback_template,
         )
         try:
@@ -237,6 +238,9 @@ async def execute_webhook_resend_logic(
 
         effective_vars_mapping = mapping.variables_mapping or {}
         effective_button_actions = mapping.button_actions
+        effective_email_template_id = getattr(mapping, "email_template_id", None)
+        effective_email_subject = getattr(mapping, "email_subject", None)
+        used_fb_email = False
         if parsed_data.get("_mcp_fallback_used"):
             template_name, fb_tpl_id, fb_vars, used_fb_tpl = resolve_mcp_fallback_template(
                 db=db,
@@ -245,6 +249,14 @@ async def execute_webhook_resend_logic(
                 template_name=template_name,
                 template_id=mapping.template_id,
                 variables_mapping=effective_vars_mapping,
+            )
+            effective_email_template_id, effective_email_subject, used_fb_email = resolve_mcp_fallback_email(
+                db=db,
+                client_id=integration.client_id,
+                mapping=mapping,
+                variables=parsed_data,
+                email_template_id=effective_email_template_id,
+                email_subject=effective_email_subject,
             )
             if used_fb_tpl:
                 effective_vars_mapping = fb_vars
@@ -268,6 +280,8 @@ async def execute_webhook_resend_logic(
             pdata_fb["mcp_fallback_details"] = parsed_data.get("_mcp_fallback_details") or []
             if used_fb_tpl:
                 pdata_fb["mcp_fallback_template_name"] = template_name
+            if used_fb_email:
+                pdata_fb["mcp_fallback_email_template_id"] = effective_email_template_id
             history.processed_data = pdata_fb
             from sqlalchemy.orm.attributes import flag_modified
             flag_modified(history, "processed_data")
@@ -375,7 +389,10 @@ async def execute_webhook_resend_logic(
                 logger.error(f"RESEND_KANBAN | Erro ao processar Kanban: {k_err}")
 
         # 2. Ignorar se não houver template nem funil definido
-        has_email_action = bool(getattr(mapping, "email_active", False) and (getattr(mapping, "email_template_id", None) or getattr(mapping, "email_funnel_id", None)))
+        has_email_action = bool(
+            (getattr(mapping, "email_active", False) or used_fb_email)
+            and (effective_email_template_id or getattr(mapping, "email_funnel_id", None))
+        )
         if has_email_action:
             try:
                 from services.webhook_automation.email_actions import process_webhook_email_actions
@@ -387,9 +404,11 @@ async def execute_webhook_resend_logic(
                     phone=phone,
                     variables=parsed_data,
                     has_email_action=True,
-                    email_template_id=getattr(mapping, "email_template_id", None),
+                    email_template_id=effective_email_template_id,
                     email_funnel_id=getattr(mapping, "email_funnel_id", None),
-                    has_whatsapp_action=bool(template_name or funnel_id)
+                    has_whatsapp_action=bool(template_name or funnel_id),
+                    email_subject_override=effective_email_subject,
+                    use_template_subject_if_override_empty=used_fb_email,
                 )
                 if not template_name and not funnel_id:
                     count += 1

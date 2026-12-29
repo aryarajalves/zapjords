@@ -27,10 +27,12 @@ const VariablesSection = ({
   const mcpOptions = [
     ...activeMcpActions.flatMap(act => {
       const prefix = String(act.output_prefix || act.tool_name).trim();
-      return ['email', 'password', 'login_url'].map(field => ({
-        value: `${prefix}.${field}`,
-        label: `MCP (${prefix}): {{${prefix}.${field}}}`
-      }));
+      return [
+        { value: `${prefix}.email`, label: `MCP (${prefix}): {{${prefix}.email}}` },
+        { value: `${prefix}.password`, label: `MCP (${prefix}): {{${prefix}.password}}` },
+        { value: `${prefix}.password_or_hint`, label: `MCP (${prefix}): Senha ou aviso conta existente ({{${prefix}.password_or_hint}})` },
+        { value: `${prefix}.login_url`, label: `MCP (${prefix}): {{${prefix}.login_url}}` },
+      ];
     }),
     ...(activeMcpActions.length > 0
       ? [
