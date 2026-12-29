@@ -1,5 +1,5 @@
 import React from 'react';
-import { FiSearch, FiRefreshCw, FiZap } from 'react-icons/fi';
+import { FiSearch, FiRefreshCw, FiZap, FiTrendingUp, FiSliders, FiChevronDown } from 'react-icons/fi';
 import { getEventLabel } from '../../constants';
 import HistoryFilterDropdown from './components/HistoryFilterDropdown';
 
@@ -51,6 +51,8 @@ const HistoryControls = ({
   isSyncingAll,
   handleRetryManychat,
   isRetryingManychat = false,
+  handleSyncLucroAds,
+  isSyncingLucroAds = false,
   selectedHistoryIds = [],
   setWebhookHistoryStatusFilter,
   webhookHistoryMappingFilter,
@@ -70,6 +72,17 @@ const HistoryControls = ({
   totalFilteredCount = 0,
   eventTypes = [],
 }) => {
+  const [showMoreConfig, setShowMoreConfig] = React.useState(false);
+
+  const activeFiltersCount = [
+    Boolean(stressTestFilter),
+    Boolean(webhookHistoryMappingFilter),
+    Boolean(webhookHistoryDeliveryFilter),
+    Boolean(webhookHistoryManychatFilter),
+    Boolean(webhookHistoryDateFilter || webhookHistoryDateEndFilter),
+    Boolean(webhookHistoryStatusFilter),
+    selectedHistoryIdsLength > 0,
+  ].filter(Boolean).length;
 
   return (
     <div className="px-8 py-4 bg-gray-50/90 dark:bg-[#0f172a]/90 border-b border-gray-100 dark:border-white/5 flex flex-col gap-3.5 backdrop-blur-sm">
@@ -138,18 +151,66 @@ const HistoryControls = ({
           </button>
 
           <button
+            type="button"
+            onClick={() => handleSyncLucroAds?.(integrationId, selectedHistoryIds)}
+            disabled={isSyncingLucroAds || webhookHistoryLength === 0}
+            className="flex items-center gap-2 text-[11px] font-bold bg-emerald-500/10 hover:bg-emerald-600 text-emerald-400 hover:text-white px-4 py-2.5 rounded-xl border border-emerald-500/25 hover:border-emerald-500 transition-all active:scale-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-emerald-500/10 group"
+            title={
+              selectAllFiltered
+                ? `Enviar todos os ${totalFilteredCount} registro(s) filtrados para o LucroAds`
+                : selectedHistoryIdsLength > 0
+                  ? `Enviar os ${selectedHistoryIdsLength} registro(s) selecionado(s) para o LucroAds`
+                  : 'Enviar histórico (respeitando filtros ativos) em lote para o LucroAds'
+            }
+          >
+            <FiTrendingUp size={13} className={isSyncingLucroAds ? 'animate-pulse' : ''} />
+            {isSyncingLucroAds
+              ? 'ENVIANDO LUCROADS...'
+              : selectAllFiltered
+                ? `ENVIAR LUCROADS (${totalFilteredCount})`
+                : selectedHistoryIdsLength > 0
+                  ? `ENVIAR LUCROADS (${selectedHistoryIdsLength})`
+                  : 'ENVIAR LUCROADS'}
+          </button>
+
+          <button
             onClick={() => handleSyncAllHistory(integrationId)}
             disabled={isSyncingAll || webhookHistoryLength === 0}
-            className="flex items-center gap-2 text-[11px] font-bold bg-blue-500/10 hover:bg-blue-600 text-blue-400 hover:text-white px-4 py-2.5 rounded-xl border border-blue-500/20 hover:border-blue-500 transition-all active:scale-95 disabled:opacity-50 shadow-lg shadow-blue-500/10 group"
+            className="flex items-center gap-2 text-[11px] font-bold bg-blue-500/10 hover:bg-blue-600 text-blue-400 hover:text-white px-4 py-2.5 rounded-xl border border-blue-500/20 hover:border-blue-500 transition-all active:scale-95 disabled:opacity-50 shadow-lg shadow-blue-500/10 group cursor-pointer disabled:cursor-not-allowed"
           >
             <FiRefreshCw size={13} className={`${isSyncingAll ? 'animate-spin' : 'group-hover:rotate-180'} transition-transform duration-500`} />
             {isSyncingAll ? 'SINCRONIZANDO TUDO...' : 'SINCRONIZAR TUDO'}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowMoreConfig((prev) => !prev)}
+            aria-expanded={showMoreConfig}
+            className={`flex items-center gap-2 text-[11px] font-bold px-3.5 py-2.5 rounded-xl border transition-all active:scale-95 cursor-pointer ${
+              showMoreConfig || activeFiltersCount > 0
+                ? 'bg-slate-700/60 hover:bg-slate-700 text-white border-white/20'
+                : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-white/10'
+            }`}
+            title={showMoreConfig ? 'Ocultar filtros e seleção em massa' : 'Mostrar filtros e seleção em massa'}
+          >
+            <FiSliders size={13} />
+            <span>MAIS CONFIGURAÇÕES</span>
+            {activeFiltersCount > 0 && (
+              <span className="bg-blue-500/25 text-blue-300 text-[10px] font-black px-1.5 py-0.5 rounded-full border border-blue-500/30">
+                {activeFiltersCount}
+              </span>
+            )}
+            <FiChevronDown
+              size={13}
+              className={`transition-transform duration-200 ${showMoreConfig ? 'rotate-180' : ''}`}
+            />
+          </button>
         </div>
       </div>
 
-      {/* Linha 2: Seleção em Massa e Filtros Secundários */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
+      {/* Linha 2: Seleção em Massa e Filtros Secundários (recolhida por padrão) */}
+      {showMoreConfig && (
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-white/5">
         <div 
           className={`flex items-center gap-3 px-3.5 py-1.5 rounded-xl border border-white/5 transition-all ${
             webhookHistoryLength === 0 ? 'opacity-40 cursor-not-allowed bg-white/[0.02]' : 'bg-white/5 hover:bg-white/10 cursor-pointer group'
@@ -296,6 +357,7 @@ const HistoryControls = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks
 import json
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 import uuid
 import re
@@ -10,7 +11,14 @@ from core.deps import get_current_user, get_validated_client_id
 from core.logger import logger
 from services.webhooks import parse_webhook_payload
 from services.leads import upsert_webhook_lead
+from services.lucroads_service import (
+    forward_batch_to_lucroads,
+    get_lucroads_config,
+    get_lucroads_sync_status,
+    run_lucroads_history_sync_job,
+)
 from services.utils.feedback_matcher import parse_feedback_filter_to_set
+from services.webhook_history_filters import apply_webhook_history_filters
 
 router = APIRouter()
 
@@ -236,4 +244,122 @@ async def test_webhook_integration(
         )
     
     return {"message": "Webhook de teste gerado e processamento iniciado!", "history_id": history.id}
+
+
+class SyncLucroAdsHistoryRequest(BaseModel):
+    history_ids: Optional[List[int]] = None
+    status: Optional[str] = None
+    search: Optional[str] = None
+    mapping: Optional[str] = None
+    manychat_status: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    stress_test: Optional[str] = None
+    limit: int = Field(500, ge=1, le=2000)
+
+
+@router.post("/{integration_id}/history/sync-lucroads", summary="Sincronizar histórico de webhooks com o LucroAds em fila (background)")
+async def sync_history_to_lucroads(
+    integration_id: str,
+    req: SyncLucroAdsHistoryRequest,
+    background_tasks: BackgroundTasks,
+    x_client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    try:
+        uuid_obj = uuid.UUID(integration_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Formato de UUID inválido.")
+
+    integration = db.query(models.WebhookIntegration).filter(
+        models.WebhookIntegration.id == uuid_obj,
+        models.WebhookIntegration.client_id == x_client_id,
+    ).first()
+    if not integration:
+        raise HTTPException(status_code=404, detail="Integração não encontrada.")
+
+    url, secret = get_lucroads_config(client_id=x_client_id, db=db)
+    if not url or not secret:
+        raise HTTPException(
+            status_code=400,
+            detail="Configure a URL Base e o Segredo do LucroAds em Configurações → Avançado → LucroAds antes de sincronizar.",
+        )
+
+    existing_job = get_lucroads_sync_status(integration_id, x_client_id)
+    if existing_job and existing_job.get("status") == "running":
+        return existing_job
+
+    query = db.query(models.WebhookHistory).filter(
+        models.WebhookHistory.integration_id == uuid_obj
+    )
+
+    clean_ids = None
+    filters_dict = None
+    if req.history_ids:
+        clean_ids = [int(i) for i in req.history_ids if isinstance(i, int)]
+        if not clean_ids:
+            return {"status": "empty", "total": 0, "scanned": 0, "sent": 0, "failed": 0, "skipped": 0, "batches": 0}
+        query = query.filter(models.WebhookHistory.id.in_(clean_ids))
+    else:
+        filters_dict = {
+            "status": req.status,
+            "search": req.search,
+            "mapping": req.mapping,
+            "manychat_status": req.manychat_status,
+            "date_from": req.date_from,
+            "date_to": req.date_to,
+            "stress_test": req.stress_test or "exclude",
+        }
+        query = apply_webhook_history_filters(query, **filters_dict)
+
+    total_candidates = int(query.count() or 0)
+    if total_candidates == 0:
+        return {
+            "status": "empty",
+            "total": 0,
+            "scanned": 0,
+            "sent": 0,
+            "failed": 0,
+            "skipped": 0,
+            "batches": 0,
+            "message": "Nenhum registro encontrado no histórico para os filtros selecionados.",
+        }
+
+    background_tasks.add_task(
+        run_lucroads_history_sync_job,
+        integration_id=str(uuid_obj),
+        client_id=x_client_id,
+        platform=integration.platform,
+        total_candidates=total_candidates,
+        history_ids=clean_ids,
+        filters=filters_dict,
+    )
+
+    logger.info(
+        f"🚀 [LUCROADS_SYNC] Sincronização em fila iniciada | client_id={x_client_id} "
+        f"| integration_id={integration_id} | candidatos={total_candidates}"
+    )
+    return {
+        "status": "queued",
+        "integration_id": str(uuid_obj),
+        "total": total_candidates,
+        "scanned": 0,
+        "sent": 0,
+        "failed": 0,
+        "skipped": 0,
+        "batches": 0,
+    }
+
+
+@router.get("/{integration_id}/history/sync-lucroads/status", summary="Consultar progresso da sincronização em fila com o LucroAds")
+def get_sync_history_to_lucroads_status(
+    integration_id: str,
+    x_client_id: int = Depends(get_validated_client_id),
+    current_user: models.User = Depends(get_current_user),
+):
+    job = get_lucroads_sync_status(integration_id, x_client_id)
+    if not job:
+        return {"status": "idle", "integration_id": integration_id, "total": 0}
+    return job
 

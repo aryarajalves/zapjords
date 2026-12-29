@@ -18,6 +18,7 @@ from core.logger import logger
 from database import SessionLocal
 from rabbitmq_client import rabbitmq
 from services.leads import upsert_webhook_lead
+from services.lucroads_service import forward_event_to_lucroads
 from services.manychat import sync_to_manychat, sync_to_manychat_and_update_history
 from services.webhooks import (
     compute_dynamic_manychat_tag,
@@ -401,6 +402,7 @@ async def handle_external_webhook(
             "custom_fields": custom_vars,
             "manychat_enabled": getattr(mapping, "manychat_active", False) if mapping else False,
             "kanban_enabled": getattr(mapping, "kanban_active", False) if mapping else False,
+            "lucroads_enabled": bool(getattr(mapping, "lucroads_active", False)) if mapping else False,
             "private_note_enabled": bool(getattr(mapping, "private_note", None)) if mapping else False,
             "chatwoot_label": getattr(mapping, "chatwoot_label", []) if mapping else [],
             "free_message_enabled": getattr(mapping, "send_as_free_message", False) if mapping else False,
@@ -553,6 +555,17 @@ async def handle_external_webhook(
             variables=final_vars,
             history_id=history.id
         )
+
+        # LucroAds Forward (Background - assíncrono / não bloqueante)
+        if getattr(mapping, "lucroads_active", False):
+            background_tasks.add_task(
+                forward_event_to_lucroads,
+                platform=integration.platform,
+                raw_payload=payload,
+                history_id=history.id,
+                integration_id=str(integration.id),
+                client_id=integration.client_id,
+            )
 
         # Retomar funis suspensos no nó de aguardar ação (WaitEvent) para o mesmo contato
         if final_vars.get("phone"):

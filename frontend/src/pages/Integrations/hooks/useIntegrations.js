@@ -323,6 +323,7 @@ export function useIntegrations(activeClient) {
         email_template_id: m.email_template_id || null,
         email_funnel_id: m.email_funnel_id || null,
         email_subject: m.email_subject || '',
+        lucroads_active: Boolean(m.lucroads_active),
         private_note: "true",
         publish_external_event: true,
         auto_create_invite: Boolean(m.auto_create_invite),

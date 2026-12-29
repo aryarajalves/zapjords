@@ -336,6 +336,9 @@ class WebhookEventMapping(Base):
     mcp_fallback_template_name = Column(String, nullable=True)
     mcp_fallback_variables_mapping = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     mcp_fallback_button_actions = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
+
+    # Encaminhamento de vendas (JSON bruto) para o LucroAds
+    lucroads_active = Column(Boolean, default=False, nullable=False, server_default=text("false"))
     
     is_active = Column(Boolean, default=True)
     cost_per_message = Column(Float, default=0.0)

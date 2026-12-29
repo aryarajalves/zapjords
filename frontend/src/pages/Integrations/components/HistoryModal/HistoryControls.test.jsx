@@ -74,6 +74,7 @@ describe('HistoryControls Component', () => {
     
     expect(screen.getByText('ATUALIZAR')).toBeInTheDocument();
     expect(screen.getByText('SINCRONIZAR TUDO')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /MAIS CONFIGURAÇÕES/i }));
     expect(screen.getByText('TESTE DE ESCALA')).toBeInTheDocument();
   });
 
@@ -93,6 +94,7 @@ describe('HistoryControls Component', () => {
 
   it('permite alternar o filtro de Mapeamento', () => {
     render(<HistoryControls {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: /MAIS CONFIGURAÇÕES/i }));
     const select = screen.getByDisplayValue('TODOS');
     fireEvent.change(select, { target: { value: 'mapped' } });
     expect(defaultProps.setWebhookHistoryMappingFilter).toHaveBeenCalledWith('mapped');
@@ -100,6 +102,7 @@ describe('HistoryControls Component', () => {
 
   it('abre dropdown pesquisável do ManyChat em portal e filtra por COM ERRO', () => {
     render(<HistoryControls {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: /MAIS CONFIGURAÇÕES/i }));
     const trigger = screen.getByLabelText('Filtrar por status do ManyChat');
     fireEvent.click(trigger);
 
@@ -115,6 +118,7 @@ describe('HistoryControls Component', () => {
 
   it('permite filtrar apenas erros do ManyChat exceto falta de número', () => {
     render(<HistoryControls {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: /MAIS CONFIGURAÇÕES/i }));
     const trigger = screen.getByLabelText('Filtrar por status do ManyChat');
     fireEvent.click(trigger);
 
@@ -130,6 +134,7 @@ describe('HistoryControls Component', () => {
 
   it('fecha o dropdown do ManyChat ao pressionar ESC', () => {
     render(<HistoryControls {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: /MAIS CONFIGURAÇÕES/i }));
     const trigger = screen.getByLabelText('Filtrar por status do ManyChat');
     fireEvent.click(trigger);
 
@@ -173,6 +178,7 @@ describe('HistoryControls Component', () => {
       />
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /MAIS CONFIGURAÇÕES/i }));
     const startInput = screen.getByLabelText('Filtrar por data inicial');
     const endInput = screen.getByLabelText('Filtrar por data final');
     fireEvent.change(startInput, { target: { value: '2026-12-20' } });

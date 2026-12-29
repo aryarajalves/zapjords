@@ -328,7 +328,8 @@ def create_webhook_integration(
                     email_active=getattr(mapping, 'email_active', False),
                     email_template_id=getattr(mapping, 'email_template_id', None),
                     email_funnel_id=getattr(mapping, 'email_funnel_id', None),
-                    email_subject=getattr(mapping, 'email_subject', None)
+                    email_subject=getattr(mapping, 'email_subject', None),
+                    lucroads_active=bool(getattr(mapping, 'lucroads_active', False))
                 )
                 db.add(db_mapping)
 
@@ -549,7 +550,8 @@ def update_webhook_integration(
                     email_active=getattr(mapping, 'email_active', False),
                     email_template_id=getattr(mapping, 'email_template_id', None),
                     email_funnel_id=getattr(mapping, 'email_funnel_id', None),
-                    email_subject=getattr(mapping, 'email_subject', None)
+                    email_subject=getattr(mapping, 'email_subject', None),
+                    lucroads_active=bool(getattr(mapping, 'lucroads_active', False))
                 )
                 db.add(db_mapping)
 

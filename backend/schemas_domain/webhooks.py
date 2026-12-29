@@ -93,6 +93,9 @@ class WebhookEventMappingBase(BaseModel):
     mcp_fallback_template_name: Optional[str] = Field(None, description="Nome do template alternativo quando conta MCP já existir")
     mcp_fallback_variables_mapping: Optional[Union[dict, list]] = Field(default_factory=list, description="Mapeamento de variáveis do template alternativo MCP")
     mcp_fallback_button_actions: Optional[Dict[str, Any]] = Field(None, description="Ações de botões (funis) do template alternativo MCP")
+
+    # Encaminhamento de vendas para o LucroAds
+    lucroads_active: Optional[bool] = Field(False, description="Encaminhar payload bruto da venda para o LucroAds")
     
     is_active: Optional[bool] = Field(True, description="Indica se o mapeamento está ativo")
 
@@ -233,7 +236,7 @@ class WebhookEventMappingBase(BaseModel):
             return bool(v)
         return False
 
-    @field_validator('bussola_auto_create_invite', 'bussola_allow_multiple_profiles', mode='before')
+    @field_validator('bussola_auto_create_invite', 'bussola_allow_multiple_profiles', 'lucroads_active', mode='before')
     @classmethod
     def validate_bussola_booleans(cls, v):
         if isinstance(v, bool):

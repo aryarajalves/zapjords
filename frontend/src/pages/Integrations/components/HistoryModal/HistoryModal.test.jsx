@@ -164,13 +164,15 @@ describe('HistoryModal Component', () => {
 
     expect(screen.getByText(/3 registro\(s\)/i)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: /MAIS CONFIGURAÇÕES/i }));
+
     const deliverySelect = screen.getByLabelText('Filtrar por entrega no WhatsApp');
     fireEvent.change(deliverySelect, { target: { value: 'delivered' } });
     expect(setDeliveryFilter).toHaveBeenCalledWith('delivered');
 
-    const dateInput = screen.getByLabelText('Filtrar por data de recebimento');
+    const dateInput = screen.getByLabelText('Filtrar por data inicial');
     fireEvent.change(dateInput, { target: { value: '2026-11-15' } });
     expect(setDateFilter).toHaveBeenCalledWith('2026-11-15');
-    expect(defaultProps.fetchHistory).toHaveBeenCalledWith('int-123', '', '', false, '2026-11-15');
+    expect(defaultProps.fetchHistory).toHaveBeenCalledWith('int-123', '', '', false, '2026-11-15', { dateTo: '' });
   });
 });

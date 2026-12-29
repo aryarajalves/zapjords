@@ -7,6 +7,8 @@ import HistoryItemCard from './HistoryItemCard';
 import SyncAllProgressPopup from './SyncAllProgressPopup';
 import ResendProgressPopup from './ResendProgressPopup';
 import ManychatRetryProgressBar from './components/ManychatRetryProgressBar';
+import LucroAdsSyncProgressBar from './components/LucroAdsSyncProgressBar';
+import { useLucroAdsHistorySync } from '../../hooks/useLucroAdsHistorySync';
 
 const HistoryModal = ({
   isOpen,
@@ -51,6 +53,12 @@ const HistoryModal = ({
   const [localDateFilter, setLocalDateFilter] = React.useState('');
   const [localDateEndFilter, setLocalDateEndFilter] = React.useState('');
   const [localSelectAllFiltered, setLocalSelectAllFiltered] = React.useState(false);
+  const {
+    isSyncingLucroAds,
+    lucroAdsSyncProgress,
+    setLucroAdsSyncProgress,
+    handleSyncLucroAds,
+  } = useLucroAdsHistorySync(integration?.id, isOpen);
 
   if (!isOpen || !integration) return null;
 
@@ -101,6 +109,19 @@ const HistoryModal = ({
           isSyncingAll={isSyncingAll}
           handleRetryManychat={historyPagination?.handleRetryManychat}
           isRetryingManychat={historyPagination?.isRetryingManychat || false}
+          handleSyncLucroAds={(intId, ids) =>
+            handleSyncLucroAds(intId, ids, {
+              selectAllFiltered,
+              status: webhookHistoryStatusFilter,
+              search: webhookHistorySearch,
+              mapping: webhookHistoryMappingFilter,
+              manychatStatus: webhookHistoryManychatFilter,
+              dateFrom: webhookHistoryDateFilter,
+              dateTo: webhookHistoryDateEndFilter,
+              stressTest: stressTestFilter,
+            })
+          }
+          isSyncingLucroAds={isSyncingLucroAds}
           selectedHistoryIds={selectedHistoryIds}
           setWebhookHistoryStatusFilter={setWebhookHistoryStatusFilter}
           webhookHistoryMappingFilter={webhookHistoryMappingFilter}
@@ -125,6 +146,12 @@ const HistoryModal = ({
           progress={historyPagination?.manychatRetryProgress}
           integrationId={integration.id}
           onDismiss={() => historyPagination?.setManychatRetryProgress?.(null)}
+        />
+
+        <LucroAdsSyncProgressBar
+          progress={lucroAdsSyncProgress}
+          integrationId={integration.id}
+          onDismiss={() => setLucroAdsSyncProgress(null)}
         />
 
         <div className="flex-1 overflow-y-auto p-8 bg-gray-50/30 dark:bg-[#0b1120]/20">

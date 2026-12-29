@@ -71,7 +71,8 @@ const MappingsConfig = ({ formData, setFormData, templates, funnels, chatwootLab
           email_active: false,
           email_template_id: null,
           email_funnel_id: null,
-          email_subject: ''
+          email_subject: '',
+          lucroads_active: false
         }
       ]
     });

@@ -208,7 +208,9 @@ async def update_settings(
         "PLATFORM_API_URL",
         "PLATFORM_API_TOKEN",
         "BUSSOLA_API_URL",
-        "BUSSOLA_API_KEY"
+        "BUSSOLA_API_KEY",
+        "LUCROADS_WEBHOOK_URL",
+        "LUCROADS_WEBHOOK_SECRET"
     }
     
     saved_count = 0
@@ -935,5 +937,26 @@ async def get_platform_courses(
             "courses": [],
             "message": f"Não foi possível buscar cursos da plataforma: {str(e)}"
         }
+
+
+class TestLucroAdsRequest(BaseModel):
+    url: Optional[str] = None
+    secret: Optional[str] = None
+
+
+@router.post("/test-lucroads-connection")
+async def test_lucroads_connection_route(
+    req: TestLucroAdsRequest,
+    x_client_id: int = Depends(get_validated_client_id),
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    from services.lucroads_service import test_lucroads_connection
+    return await test_lucroads_connection(
+        client_id=x_client_id,
+        raw_url=req.url,
+        raw_secret=req.secret,
+        db=db,
+    )
 
 

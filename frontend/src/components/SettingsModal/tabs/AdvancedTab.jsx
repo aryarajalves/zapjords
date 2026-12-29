@@ -4,6 +4,7 @@ import React from 'react';
 import ManyChatTokensSection from './AdvancedTab/ManyChatTokensSection';
 import PlatformSettingsSection from './AdvancedTab/PlatformSettingsSection';
 import BussolaSettingsSection from './AdvancedTab/BussolaSettingsSection';
+import LucroAdsSettingsSection from './AdvancedTab/LucroAdsSettingsSection';
 import AgentFlowSection from './AdvancedTab/AgentFlowSection';
 import MemoryLogsModal from './AdvancedTab/MemoryLogsModal';
 import ChatLogsModal from './AdvancedTab/ChatLogsModal';
@@ -33,6 +34,13 @@ const AdvancedTab = ({
 
                     {/* App Bússola Astrológica */}
                     <BussolaSettingsSection
+                        formData={formData}
+                        handleChange={handleChange}
+                        visibleFields={visibleFields}
+                    />
+
+                    {/* LucroAds (Encaminhamento de Vendas por Cliente) */}
+                    <LucroAdsSettingsSection
                         formData={formData}
                         handleChange={handleChange}
                         visibleFields={visibleFields}
