@@ -500,3 +500,192 @@ async def test_run_lucroads_history_sync_job_paginates_cursor_and_skips_non_sale
     mock_batch.assert_awaited_once()
     LUCROADS_SYNC_JOBS.pop(integ_id, None)
 
+
+def _make_hotmart_payload(transaction: str, product_name: str, is_ob: bool = False, parent_tx: str = None, event: str = "PURCHASE_APPROVED"):
+    purchase = {
+        "transaction": transaction,
+        "status": "APPROVED",
+        "price": {"value": 47.0 if is_ob else 97.0, "currency_value": "BRL"},
+        "origin": {
+            "utm_source": "FB",
+            "utm_campaign": "Campanha Real|123",
+            "sck": "FB|123|456|789",
+        },
+    }
+    if is_ob:
+        purchase["order_bump"] = {
+            "is_order_bump": True,
+            "parent_purchase_transaction": parent_tx,
+        }
+    return {
+        "event": event,
+        "creation_date": 1735564380000,
+        "data": {
+            "product": {"id": 222 if is_ob else 111, "name": product_name},
+            "buyer": {
+                "name": "Comprador Real",
+                "email": "comprador@teste.com",
+                "checkout_phone": "5551992358086",
+            },
+            "purchase": purchase,
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_realtime_lucroads_forwards_order_bumps_c2_c3_even_without_ob_mapping():
+    """
+    Teste de regressão (cenário real de produção):
+    Integração Hotmart tem apenas gatilho de `compra_aprovada` com `lucroads_active=True`
+    (sem gatilho de `compra_aprovada_ob`).
+    Quando chegam C1 (HP0279528929C1), C2 (HP0279528929C2) e C3 (HP0279528929C3) no mesmo segundo:
+      - C1, C2 e C3 devem TODOS ser salvos no WebhookHistory e encaminhados em tempo real ao LucroAds.
+      - Evento não-venda (CLUB_FIRST_ACCESS) NÃO deve ser encaminhado ao LucroAds.
+    """
+    import json
+    from fastapi import BackgroundTasks
+    from sqlalchemy.orm import sessionmaker
+    import models
+    from routers.webhooks_public import GLOBAL_DEDUPLICATION_LOCKS, GLOBAL_WEBHOOK_LOCKS, handle_external_webhook
+
+    GLOBAL_WEBHOOK_LOCKS.clear()
+    GLOBAL_DEDUPLICATION_LOCKS.clear()
+
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    models.Base.metadata.create_all(bind=engine)
+    TestSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    db = TestSession()
+
+    try:
+        client = models.Client(name="Crassus Teste")
+        db.add(client)
+        db.flush()
+
+        integration = models.WebhookIntegration(
+            client_id=client.id,
+            name="Bussula - Hotmart",
+            platform="hotmart",
+            status="active",
+            custom_slug="bussula-hotmart-reg",
+        )
+        db.add(integration)
+        db.flush()
+
+        # Apenas o gatilho do produto principal tem lucroads_active=True (nenhum gatilho para compra_aprovada_ob!)
+        mapping_main = models.WebhookEventMapping(
+            integration_id=integration.id,
+            event_type="compra_aprovada",
+            product_name="Bússola Astrológica",
+            is_active=True,
+            lucroads_active=True,
+            update_contact_on_trigger=False,
+        )
+        db.add(mapping_main)
+        db.commit()
+
+        payloads = [
+            _make_hotmart_payload("HP0279528929C1", "Bússola Astrológica", is_ob=False),
+            _make_hotmart_payload("HP0279528929C2", "Order Bump Guia Extra", is_ob=True, parent_tx="HP0279528929C1"),
+            _make_hotmart_payload("HP0279528929C3", "Order Bump Guia Extra", is_ob=True, parent_tx="HP0279528929C1"),
+            {"event": "CLUB_FIRST_ACCESS", "data": {"buyer": {"email": "comprador@teste.com"}}},
+        ]
+
+        forwarded_txs = []
+        with patch("routers.webhooks_public.rabbitmq.publish_event", new_callable=AsyncMock), \
+             patch("routers.webhooks_public.forward_event_to_lucroads") as mock_forward:
+            for p in payloads:
+                body_bytes = json.dumps(p).encode("utf-8")
+                req = MagicMock()
+                req.method = "POST"
+                req.headers = {"content-type": "application/json"}
+                req.query_params = {}
+                req.body = AsyncMock(return_value=body_bytes)
+                bg = BackgroundTasks()
+
+                await handle_external_webhook(
+                    integration_uuid="bussula-hotmart-reg",
+                    request=req,
+                    background_tasks=bg,
+                    db=db,
+                )
+
+                for task in bg.tasks:
+                    if task.func is mock_forward:
+                        raw = task.kwargs["raw_payload"]
+                        tx = raw.get("data", {}).get("purchase", {}).get("transaction")
+                        forwarded_txs.append(tx)
+
+        assert forwarded_txs == ["HP0279528929C1", "HP0279528929C2", "HP0279528929C3"]
+        histories = db.query(models.WebhookHistory).filter(
+            models.WebhookHistory.integration_id == integration.id
+        ).all()
+        # C1, C2, C3 e CLUB_FIRST_ACCESS todos salvos sem C3 ser engolido pela deduplicação de C2
+        assert len(histories) == 4
+    finally:
+        db.close()
+        engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_realtime_lucroads_does_not_forward_when_integration_has_lucroads_disabled():
+    """Se nenhum gatilho ativo da integração tiver lucroads_active=True, nem C1 nem C2 são enviados."""
+    import json
+    from fastapi import BackgroundTasks
+    from sqlalchemy.orm import sessionmaker
+    import models
+    from routers.webhooks_public import GLOBAL_DEDUPLICATION_LOCKS, GLOBAL_WEBHOOK_LOCKS, handle_external_webhook
+
+    GLOBAL_WEBHOOK_LOCKS.clear()
+    GLOBAL_DEDUPLICATION_LOCKS.clear()
+
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    models.Base.metadata.create_all(bind=engine)
+    TestSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    db = TestSession()
+
+    try:
+        client = models.Client(name="Cliente Sem LucroAds")
+        db.add(client)
+        db.flush()
+
+        integration = models.WebhookIntegration(
+            client_id=client.id,
+            name="Hotmart Sem LucroAds",
+            platform="hotmart",
+            status="active",
+            custom_slug="hotmart-no-lucroads",
+        )
+        db.add(integration)
+        db.flush()
+
+        mapping_main = models.WebhookEventMapping(
+            integration_id=integration.id,
+            event_type="compra_aprovada",
+            is_active=True,
+            lucroads_active=False,
+            update_contact_on_trigger=False,
+        )
+        db.add(mapping_main)
+        db.commit()
+
+        forwarded_count = 0
+        with patch("routers.webhooks_public.rabbitmq.publish_event", new_callable=AsyncMock), \
+             patch("routers.webhooks_public.forward_event_to_lucroads") as mock_forward:
+            for p in [
+                _make_hotmart_payload("HP999C1", "Produto A", is_ob=False),
+                _make_hotmart_payload("HP999C2", "Order Bump B", is_ob=True, parent_tx="HP999C1"),
+            ]:
+                req = MagicMock()
+                req.method = "POST"
+                req.headers = {"content-type": "application/json"}
+                req.query_params = {}
+                req.body = AsyncMock(return_value=json.dumps(p).encode("utf-8"))
+                bg = BackgroundTasks()
+                await handle_external_webhook("hotmart-no-lucroads", req, bg, db)
+                forwarded_count += sum(1 for t in bg.tasks if t.func is mock_forward)
+
+        assert forwarded_count == 0
+    finally:
+        db.close()
+        engine.dispose()
+

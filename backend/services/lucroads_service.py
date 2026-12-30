@@ -372,17 +372,26 @@ async def test_lucroads_connection(
                 "message": f"Conexão e segredo validados com sucesso (HTTP {resp.status_code}).",
             }
         if resp.status_code == 401:
+            logger.warning(f"⚠️ [LUCROADS_TEST] HTTP 401 (segredo inválido) para client_id={client_id} | endpoint={endpoint}")
             return {
                 "success": False,
                 "status": 401,
                 "endpoint": endpoint,
                 "error": "Segredo inválido (HTTP 401). Verifique se o X-ZAPJORDS-SECRET é idêntico ao do LucroAds.",
             }
+        redirect_hint = ""
+        if resp.status_code in (301, 302, 307, 308):
+            loc = resp.headers.get("location") or ""
+            redirect_hint = f" (Verifique se deve usar https://; destino: {loc})" if loc else " (Verifique se deve usar https:// em vez de http://)"
+        logger.warning(
+            f"⚠️ [LUCROADS_TEST] HTTP {resp.status_code} para client_id={client_id} "
+            f"| endpoint={endpoint}{redirect_hint}"
+        )
         return {
             "success": False,
             "status": resp.status_code,
             "endpoint": endpoint,
-            "error": f"LucroAds retornou HTTP {resp.status_code}: {(resp.text or '')[:200]}",
+            "error": f"LucroAds retornou HTTP {resp.status_code}: {(resp.text or '')[:200]}{redirect_hint}",
         }
     except Exception as exc:
         logger.error(f"❌ [LUCROADS_TEST] Erro ao testar conexão para client_id={client_id}: {exc}")
@@ -412,6 +421,40 @@ def is_valid_lucroads_payload(platform: str, payload: Any) -> bool:
         if ev_name and not ev_name.startswith("PURCHASE_"):
             return False
     return True
+
+
+def should_forward_webhook_to_lucroads(db, integration, mapping, payload: Any) -> bool:
+    """
+    Define se um webhook recebido em tempo real deve ser encaminhado ao LucroAds:
+    1. Se o gatilho casado (`mapping`) tiver `lucroads_active=True`, sempre encaminha.
+    2. Se o payload for um evento válido de venda (ex.: Hotmart `PURCHASE_*` com `transaction`,
+       como Order Bumps C2/C3/C4, Upsells, Reembolsos, Chargebacks ou Boletos/Pix sem gatilho
+       próprio) E a integração tiver ao menos 1 gatilho ativo com `lucroads_active=True`,
+       também encaminha — evitando perder C2/C3/C4 ou estornos em tempo real.
+    """
+    if mapping is not None and getattr(mapping, "lucroads_active", False) is True:
+        return True
+
+    if not integration or not is_valid_lucroads_payload(getattr(integration, "platform", ""), payload):
+        return False
+
+    try:
+        active_lucroads_mapping = (
+            db.query(models.WebhookEventMapping)
+            .filter(
+                models.WebhookEventMapping.integration_id == integration.id,
+                models.WebhookEventMapping.is_active == True,
+                models.WebhookEventMapping.lucroads_active == True,
+            )
+            .first()
+        )
+        return bool(
+            active_lucroads_mapping
+            and getattr(active_lucroads_mapping, "lucroads_active", False) is True
+        )
+    except Exception as exc:
+        logger.warning(f"⚠️ [LUCROADS] Erro ao verificar opt-in da integração {getattr(integration, 'id', None)}: {exc}")
+        return False
 
 
 def get_lucroads_sync_status(integration_id: str, client_id: int) -> Optional[Dict[str, Any]]:

@@ -18,7 +18,11 @@ from core.logger import logger
 from database import SessionLocal
 from rabbitmq_client import rabbitmq
 from services.leads import upsert_webhook_lead
-from services.lucroads_service import forward_event_to_lucroads
+from services.lucroads_service import (
+    _extract_transaction_id,
+    forward_event_to_lucroads,
+    should_forward_webhook_to_lucroads,
+)
 from services.manychat import sync_to_manychat, sync_to_manychat_and_update_history
 from services.webhooks import (
     compute_dynamic_manychat_tag,
@@ -197,15 +201,17 @@ async def handle_external_webhook(
 
         logger.info(f"📥 [WEBHOOK] {integration.name} ({integration.platform}) | Evento: {event_type}")
 
-        # 2.1. Extração rápida do telefone e produto para verificação de duplicidade
+        # 2.1. Extração rápida do telefone, produto e transação para verificação de duplicidade
         phone = extracted_data.get("phone")
         dedup_product = str(extracted_data.get("product_name") or "").strip().lower()
+        dedup_tx = (_extract_transaction_id(payload) or "").strip()
         is_test_webhook = bool(extracted_data.get("is_test") is True)
         
         # Deduplicação inteligente de webhooks concorrentes (janela de 60 segundos para qualquer plataforma)
+        # Inclui transaction_id quando disponível para nunca mesclar Order Bumps distintos (C1, C2, C3, C4)
         # Webhooks de teste (ex: LiveFlow test=true) não entram na trava de deduplicação para permitir testes repetidos
         if phone and not is_test_webhook:
-            dedup_lock_key = f"webhook_dedup_{integration.id}_{phone}_{event_type}_{dedup_product}"
+            dedup_lock_key = f"webhook_dedup_{integration.id}_{phone}_{event_type}_{dedup_product}_{dedup_tx}"
             is_duplicate = False
             orig_history_id = None
             
@@ -229,6 +235,9 @@ async def handle_external_webhook(
                 for rh in recent_histories:
                     r_data = rh.processed_data or {}
                     r_product = str(r_data.get("product_name") or "").strip().lower()
+                    r_tx = (_extract_transaction_id(rh.payload) or "").strip() if isinstance(rh.payload, dict) else ""
+                    if dedup_tx and r_tx and r_tx != dedup_tx:
+                        continue
                     if r_data.get("phone") == phone and r_product == dedup_product:
                         is_duplicate = True
                         orig_history_id = rh.id
@@ -265,6 +274,15 @@ async def handle_external_webhook(
             raw_prod = extracted_data.get("product_name")
             raw_name = extracted_data.get("name")
             if not is_refund_eligible_for_lead(db, integration.id, phone, raw_email, raw_prod, raw_name):
+                if should_forward_webhook_to_lucroads(db, integration, None, payload):
+                    background_tasks.add_task(
+                        forward_event_to_lucroads,
+                        platform=integration.platform,
+                        raw_payload=payload,
+                        history_id=None,
+                        integration_id=str(integration.id),
+                        client_id=integration.client_id,
+                    )
                 logger.warning(f"🚫 [REFUND_DUPLICATE_BLOCK] {event_type.capitalize()} ignorado para {phone or raw_email} no produto '{raw_prod}'. Não há compra ativa pendente de estorno.")
                 return {"status": "ignored", "reason": "duplicate_refund_no_active_purchase"}
 
@@ -386,6 +404,12 @@ async def handle_external_webhook(
         final_vars = apply_custom_mapping_to_parsed_data(payload, extracted_data, integration.custom_fields_mapping)
         custom_vars = extract_nested_custom_fields(payload, integration.custom_fields_mapping) if integration.custom_fields_mapping else {}
         
+        # Avalia se deve encaminhar ao LucroAds ANTES do `if not mapping:` para não perder
+        # Order Bumps (C2/C3/C4 -> compra_aprovada_ob), upsells, reembolsos ou boletos sem gatilho próprio.
+        lucroads_should_forward = (not is_test_webhook) and should_forward_webhook_to_lucroads(
+            db, integration, mapping, payload
+        )
+
         # Update History with processed data
         processed_dict = final_vars.copy()
         processed_dict.update({
@@ -402,7 +426,7 @@ async def handle_external_webhook(
             "custom_fields": custom_vars,
             "manychat_enabled": getattr(mapping, "manychat_active", False) if mapping else False,
             "kanban_enabled": getattr(mapping, "kanban_active", False) if mapping else False,
-            "lucroads_enabled": bool(getattr(mapping, "lucroads_active", False)) if mapping else False,
+            "lucroads_enabled": lucroads_should_forward,
             "private_note_enabled": bool(getattr(mapping, "private_note", None)) if mapping else False,
             "chatwoot_label": getattr(mapping, "chatwoot_label", []) if mapping else [],
             "free_message_enabled": getattr(mapping, "send_as_free_message", False) if mapping else False,
@@ -455,6 +479,22 @@ async def handle_external_webhook(
             except Exception as ws_err:
                 logger.warning(f"Erro ao emitir evento WS de webhook de teste ignorado: {ws_err}")
             return {"status": "ignored", "reason": "test_webhook_ignored", "history_id": history.id}
+
+        # LucroAds Forward (Background - assíncrono / não bloqueante)
+        # Executado antes do check de `if not mapping:` para garantir envio de Order Bumps (C2/C3/C4) e estornos.
+        if lucroads_should_forward:
+            logger.info(
+                f"📤 [LUCROADS] Encaminhamento em tempo real agendado | integration={integration.name} "
+                f"| event={event_type} | transaction={dedup_tx or '-'} | mapping={'sim' if mapping else 'nao'}"
+            )
+            background_tasks.add_task(
+                forward_event_to_lucroads,
+                platform=integration.platform,
+                raw_payload=payload,
+                history_id=history.id,
+                integration_id=str(integration.id),
+                client_id=integration.client_id,
+            )
 
         if not mapping:
             logger.info(f"⏭️ [SKIP] Nenhum mapeamento configurado para {event_type} na integração {integration.name}")
@@ -555,17 +595,6 @@ async def handle_external_webhook(
             variables=final_vars,
             history_id=history.id
         )
-
-        # LucroAds Forward (Background - assíncrono / não bloqueante)
-        if getattr(mapping, "lucroads_active", False):
-            background_tasks.add_task(
-                forward_event_to_lucroads,
-                platform=integration.platform,
-                raw_payload=payload,
-                history_id=history.id,
-                integration_id=str(integration.id),
-                client_id=integration.client_id,
-            )
 
         # Retomar funis suspensos no nó de aguardar ação (WaitEvent) para o mesmo contato
         if final_vars.get("phone"):
