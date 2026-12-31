@@ -98,6 +98,10 @@ class WebhookEventMappingBase(BaseModel):
 
     # Encaminhamento de vendas para o LucroAds
     lucroads_active: Optional[bool] = Field(False, description="Encaminhar payload bruto da venda para o LucroAds")
+
+    # Fixação do gatilho no topo da lista
+    is_pinned: Optional[bool] = Field(False, description="Fixar gatilho no topo da lista")
+    pinned_at: Optional[datetime] = Field(None, description="Data/hora em que o gatilho foi fixado")
     
     is_active: Optional[bool] = Field(True, description="Indica se o mapeamento está ativo")
 

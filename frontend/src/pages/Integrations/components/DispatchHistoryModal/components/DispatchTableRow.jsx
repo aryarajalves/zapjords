@@ -73,6 +73,7 @@ const DispatchTableRow = ({
   handleUnblockDispatchContact,
   onOpenBlockModal,
   onOpenUnblockModal,
+  onOpenEmailPreview,
   isBlocking = {}
 }) => {
   const isSelected = selectedDispatchIds.includes(item.id);
@@ -123,6 +124,16 @@ const DispatchTableRow = ({
                 <FiActivity size={14} /> <span>Pipeline</span>
               </button>
             ) : null}
+            {item.sent_as === 'EMAIL' && onOpenEmailPreview && (
+              <button
+                type="button"
+                onClick={() => onOpenEmailPreview(item)}
+                className="p-2 bg-sky-500/10 hover:bg-sky-500 text-sky-400 hover:text-white rounded-lg transition-all active:scale-95 flex items-center gap-1.5 font-black text-[9px] uppercase tracking-wider cursor-pointer"
+                title="Ver conteúdo do e-mail disparado"
+              >
+                <FiEye size={13} /> <span>Ver E-mail</span>
+              </button>
+            )}
             {item.sent_as !== 'EMAIL' && (
               <button
                 type="button"

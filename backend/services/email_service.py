@@ -225,14 +225,24 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
                 if res.status_code in (200, 201, 202):
                     msg_id = res.json().get("messageId")
                     logger.info(f"📧 [EMAIL-BREVO] E-mail enviado para {to_email} | MessageId: {msg_id}")
-                    return {"success": True, "message_id": msg_id}
+                    return {
+                        "success": True,
+                        "message_id": msg_id,
+                        "rendered_subject": subject,
+                        "rendered_html": body_html,
+                    }
                 else:
                     err_msg = res.json().get("message") or res.text
                     logger.error(f"❌ [EMAIL-BREVO] Erro {res.status_code}: {err_msg}")
-                    return {"success": False, "error": f"Brevo: {err_msg}"}
+                    return {
+                        "success": False,
+                        "error": f"Brevo: {err_msg}",
+                        "rendered_subject": subject,
+                        "rendered_html": body_html,
+                    }
         except Exception as e:
             logger.error(f"❌ [EMAIL-BREVO] Exceção: {e}")
-            return {"success": False, "error": str(e)}
+            return {"success": False, "error": str(e), "rendered_subject": subject, "rendered_html": body_html}
 
     # 1. RESEND (API HTTP)
     elif provider == "resend":
@@ -256,14 +266,24 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
                 )
                 if res.status_code in (200, 201):
                     logger.info(f"📧 [EMAIL-RESEND] E-mail enviado para {to_email}")
-                    return {"success": True, "message_id": res.json().get("id")}
+                    return {
+                        "success": True,
+                        "message_id": res.json().get("id"),
+                        "rendered_subject": subject,
+                        "rendered_html": body_html,
+                    }
                 else:
                     err_msg = res.json().get("message") or res.text
                     logger.error(f"❌ [EMAIL-RESEND] Erro {res.status_code}: {err_msg}")
-                    return {"success": False, "error": f"Resend: {err_msg}"}
+                    return {
+                        "success": False,
+                        "error": f"Resend: {err_msg}",
+                        "rendered_subject": subject,
+                        "rendered_html": body_html,
+                    }
         except Exception as e:
             logger.error(f"❌ [EMAIL-RESEND] Exceção: {e}")
-            return {"success": False, "error": str(e)}
+            return {"success": False, "error": str(e), "rendered_subject": subject, "rendered_html": body_html}
 
     # 2. AMAZON SES (via Boto3 / API / SMTP)
     elif provider == "ses":
@@ -292,10 +312,20 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
             )
             message_id = response.get("MessageId")
             logger.info(f"📧 [EMAIL-SES] E-mail enviado para {to_email} | MessageID: {message_id}")
-            return {"success": True, "message_id": message_id}
+            return {
+                "success": True,
+                "message_id": message_id,
+                "rendered_subject": subject,
+                "rendered_html": body_html,
+            }
         except Exception as e_ses:
             logger.error(f"❌ [EMAIL-SES] Erro ao enviar via Amazon SES: {e_ses}")
-            return {"success": False, "error": f"Amazon SES: {str(e_ses)}"}
+            return {
+                "success": False,
+                "error": f"Amazon SES: {str(e_ses)}",
+                "rendered_subject": subject,
+                "rendered_html": body_html,
+            }
 
     # 3. ENVIO DIRETO / SENDMAIL LOCAL (SEM CREDENCIAIS SMTP)
     elif provider in ("direct", "sendmail", "local"):
@@ -320,10 +350,20 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
             server.sendmail(from_email, [to_email], msg.as_string())
             server.quit()
             logger.info(f"📧 [EMAIL-DIRECT] E-mail enviado diretamente para {to_email} via MX {mx_record}")
-            return {"success": True, "message_id": f"direct_{to_email}"}
+            return {
+                "success": True,
+                "message_id": f"direct_{to_email}",
+                "rendered_subject": subject,
+                "rendered_html": body_html,
+            }
         except Exception as e_direct:
             logger.error(f"❌ [EMAIL-DIRECT] Erro no envio direto: {e_direct}")
-            return {"success": False, "error": f"Envio Direto: {str(e_direct)}"}
+            return {
+                "success": False,
+                "error": f"Envio Direto: {str(e_direct)}",
+                "rendered_subject": subject,
+                "rendered_html": body_html,
+            }
 
     # 4. SMTP CUSTOMIZADO (ou Fallback SMTP da SES)
     else:
@@ -357,7 +397,17 @@ async def send_single_email(config, to_email: str, subject: str, body_html: str,
             server.sendmail(from_email, [to_email], msg.as_string())
             server.quit()
             logger.info(f"📧 [EMAIL-SMTP] E-mail enviado para {to_email}")
-            return {"success": True, "message_id": f"smtp_{to_email}"}
+            return {
+                "success": True,
+                "message_id": f"smtp_{to_email}",
+                "rendered_subject": subject,
+                "rendered_html": body_html,
+            }
         except Exception as e_smtp:
             logger.error(f"❌ [EMAIL-SMTP] Erro ao enviar via SMTP: {e_smtp}")
-            return {"success": False, "error": f"SMTP: {str(e_smtp)}"}
+            return {
+                "success": False,
+                "error": f"SMTP: {str(e_smtp)}",
+                "rendered_subject": subject,
+                "rendered_html": body_html,
+            }

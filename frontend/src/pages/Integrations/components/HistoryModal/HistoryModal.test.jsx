@@ -76,7 +76,10 @@ describe('HistoryModal Component', () => {
     expect(defaultProps.setWebhookHistorySearch).toHaveBeenCalledWith('');
     expect(defaultProps.setWebhookHistoryStatusFilter).toHaveBeenCalledWith('');
     expect(defaultProps.setWebhookHistoryMappingFilter).toHaveBeenCalledWith('');
-    expect(defaultProps.fetchHistory).toHaveBeenCalledWith('int-123', '', '');
+    expect(defaultProps.fetchHistory).toHaveBeenCalledWith('int-123', '', '', false, '', {
+      dateFrom: '',
+      dateTo: '',
+    });
   });
 
   it('exibe estado vazio de integração sem webhooks mas mantém barra de controles visível', () => {

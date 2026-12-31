@@ -57,6 +57,13 @@ async def process_webhook_email_actions(
                             invite_config=extract_template_invite_config(email_tpl)
                         )
                         is_success = bool(email_res.get("success"))
+                        email_processed_data = dict(variables or {})
+                        email_processed_data.update({
+                            "email_to": contact_email,
+                            "email_template_name": email_tpl.name,
+                            "email_subject_rendered": email_res.get("rendered_subject") or subject,
+                            "email_body_html_rendered": email_res.get("rendered_html") or email_tpl.body_html,
+                        })
                         st_email = models.ScheduledTrigger(
                             scheduled_time=datetime.now(timezone.utc),
                             status="completed" if is_success else "failed",
@@ -77,7 +84,7 @@ async def process_webhook_email_actions(
                             event_type=history.event_type,
                             integration_id=mapping.integration_id,
                             is_bulk=False,
-                            processed_data=variables
+                            processed_data=email_processed_data
                         )
                         db.add(st_email)
                         db.commit()

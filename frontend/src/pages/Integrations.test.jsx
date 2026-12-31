@@ -129,6 +129,9 @@ describe('Integrations Page Interactions', () => {
     const historicoBtn = within(integrationRow).getByText(/Histórico/i);
     fireEvent.click(historicoBtn);
 
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Mais Configurações$/i })).toBeInTheDocument(), { timeout: 20000 });
+    fireEvent.click(screen.getByRole('button', { name: /^Mais Configurações$/i }));
+
     await waitFor(() => expect(screen.getByText(/Selecionar Todos os Registros/i)).toBeInTheDocument(), { timeout: 20000 });
 
     // Clicar em Selecionar Todos
@@ -186,6 +189,9 @@ describe('Integrations Page Interactions', () => {
     const integrationRow = screen.getByText('Test Integration').closest('tr');
     const historicoBtn = within(integrationRow).getByRole('button', { name: /Histórico/i });
     fireEvent.click(historicoBtn);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Mais Configurações$/i })).toBeInTheDocument(), { timeout: 20000 });
+    fireEvent.click(screen.getByRole('button', { name: /^Mais Configurações$/i }));
 
     await waitFor(() => expect(screen.getByText(/Mapeamento:/i)).toBeInTheDocument(), { timeout: 20000 });
 

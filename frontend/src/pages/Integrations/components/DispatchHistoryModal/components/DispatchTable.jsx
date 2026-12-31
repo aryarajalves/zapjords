@@ -18,6 +18,7 @@ const DispatchTable = ({
   handleUnblockDispatchContact,
   onOpenBlockModal,
   onOpenUnblockModal,
+  onOpenEmailPreview,
   isBlocking
 }) => {
   const items = Array.isArray(dispatchHistory) ? dispatchHistory : [];
@@ -63,6 +64,7 @@ const DispatchTable = ({
             handleUnblockDispatchContact={handleUnblockDispatchContact}
             onOpenBlockModal={onOpenBlockModal}
             onOpenUnblockModal={onOpenUnblockModal}
+            onOpenEmailPreview={onOpenEmailPreview}
             isBlocking={isBlocking}
           />
         ))}

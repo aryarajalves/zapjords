@@ -238,11 +238,19 @@ class WebhookIntegration(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     client = relationship("Client", backref="webhook_integrations")
-    mappings = relationship("WebhookEventMapping", back_populates="integration", cascade="all, delete-orphan", order_by="WebhookEventMapping.id")
+    mappings = relationship(
+        "WebhookEventMapping",
+        back_populates="integration",
+        cascade="all, delete-orphan",
+        order_by="desc(WebhookEventMapping.is_pinned), desc(WebhookEventMapping.pinned_at), WebhookEventMapping.id",
+    )
     history = relationship("WebhookHistory", back_populates="integration", cascade="all, delete-orphan")
 
 class WebhookEventMapping(Base):
     __tablename__ = "webhook_event_mappings"
+    __table_args__ = (
+        Index("ix_webhook_event_mappings_integ_pinned", "integration_id", "is_pinned", "pinned_at"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     integration_id = Column(PG_UUID(as_uuid=True), ForeignKey("webhook_integrations.id"), nullable=False, index=True)
@@ -341,6 +349,10 @@ class WebhookEventMapping(Base):
 
     # Encaminhamento de vendas (JSON bruto) para o LucroAds
     lucroads_active = Column(Boolean, default=False, nullable=False, server_default=text("false"))
+
+    # Fixação do gatilho no topo da lista
+    is_pinned = Column(Boolean, default=False, nullable=False, server_default=text("false"))
+    pinned_at = Column(DateTime(timezone=True), nullable=True)
     
     is_active = Column(Boolean, default=True)
     cost_per_message = Column(Float, default=0.0)

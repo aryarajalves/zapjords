@@ -9,7 +9,8 @@ import {
   DispatchTable,
   DispatchPagination,
   DispatchModalFooter,
-  BlockContactConfirmModal
+  BlockContactConfirmModal,
+  EmailPreviewModal
 } from './components';
 
 const DispatchHistoryModal = ({
@@ -72,6 +73,7 @@ const DispatchHistoryModal = ({
     item: null,
     count: 0
   });
+  const [emailPreviewItem, setEmailPreviewItem] = useState(null);
 
   useEffect(() => {
     if (isOpen && integration?.id) {
@@ -237,6 +239,7 @@ const DispatchHistoryModal = ({
                     handleUnblockDispatchContact={handleUnblockDispatchContact}
                     onOpenBlockModal={handleOpenBlockModal}
                     onOpenUnblockModal={handleOpenUnblockModal}
+                    onOpenEmailPreview={setEmailPreviewItem}
                     isBlocking={isBlocking}
                   />
 
@@ -271,6 +274,13 @@ const DispatchHistoryModal = ({
               ? isBulkBlocking
               : (blockConfirmModal.item ? isBlocking[blockConfirmModal.item.id] : false)
           }
+        />
+
+        {/* Modal de Prévia de E-mail Disparado */}
+        <EmailPreviewModal
+          isOpen={Boolean(emailPreviewItem)}
+          onClose={() => setEmailPreviewItem(null)}
+          item={emailPreviewItem}
         />
 
       </div>

@@ -547,3 +547,12 @@ Permite configurar um template alternativo do WhatsApp (com mapeamento próprio 
 ```bash
 docker exec zapvoice_app python /app/scripts/database/add_mcp_fallback_template_columns.py
 ```
+
+## 2026-12-30 — Fixar gatilhos no topo (`webhook_event_mappings`)
+- **Tabela afetada:** `webhook_event_mappings`
+- **Colunas adicionadas:**
+  - `is_pinned` (`BOOLEAN NOT NULL DEFAULT FALSE`)
+  - `pinned_at` (`TIMESTAMP WITH TIME ZONE NULL` / `DATETIME NULL` no SQLite)
+- **Índice:** `ix_webhook_event_mappings_integ_pinned (integration_id, is_pinned, pinned_at)`
+- **Auto-migração:** aplicada automaticamente no startup por `auto_migrate()` em `backend/database.py`
+- **Script rastreável:** `backend/scripts/add_is_pinned_to_webhook_event_mappings.py`

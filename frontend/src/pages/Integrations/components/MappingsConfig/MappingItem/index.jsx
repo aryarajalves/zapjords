@@ -19,6 +19,8 @@ export default function MappingItem({
   toggleMapping,
   updateMapping,
   removeMapping,
+  onTogglePin,
+  isPinning,
   templates,
   funnels,
   chatwootLabels,
@@ -78,7 +80,11 @@ export default function MappingItem({
   ];
 
   return (
-    <div className="group bg-white dark:bg-[#1e293b]/40 rounded-2xl border border-gray-100 dark:border-white/5 overflow-hidden hover:border-blue-500/30 transition-all duration-300">
+    <div className={`group bg-white dark:bg-[#1e293b]/40 rounded-2xl border overflow-hidden transition-all duration-300 ${
+      mapping.is_pinned
+        ? 'border-amber-500/35 hover:border-amber-400/50'
+        : 'border-gray-100 dark:border-white/5 hover:border-blue-500/30'
+    }`}>
       <MappingItemHeader
         mapping={mapping}
         mIndex={mIndex}
@@ -86,6 +92,8 @@ export default function MappingItem({
         toggleMapping={toggleMapping}
         updateMapping={updateMapping}
         removeMapping={removeMapping}
+        onTogglePin={onTogglePin}
+        isPinning={isPinning}
         templates={templates}
       />
 

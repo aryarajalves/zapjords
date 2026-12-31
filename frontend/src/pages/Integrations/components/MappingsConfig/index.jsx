@@ -2,6 +2,8 @@ import React from 'react';
 import { FiPlus, FiZap, FiShare2, FiChevronLeft, FiChevronRight, FiFilter } from 'react-icons/fi';
 import { toast } from 'react-hot-toast';
 import MappingItem from './MappingItem';
+import { API_URL } from '../../../../config';
+import { fetchWithAuth } from '../../../../AuthContext';
 import { EVENT_TYPES } from '../../constants';
 import { applyInviteAutoEnable } from './inviteAutoEnable';
 import { getTemplateVarsFromTpl } from './abVariablesUtils';
@@ -14,6 +16,7 @@ const MappingsConfig = ({ formData, setFormData, templates, funnels, chatwootLab
   const [pageSize, setPageSize]   = React.useState(5);
   const [page, setPage]           = React.useState(0);
   const [filterEvent, setFilterEvent] = React.useState('');
+  const [pinningIndex, setPinningIndex] = React.useState(null);
 
   const toggleMapping = (index) => {
     const isExpanded = expandedMappings[index] !== false;
@@ -74,7 +77,9 @@ const MappingsConfig = ({ formData, setFormData, templates, funnels, chatwootLab
           email_subject: '',
           mcp_fallback_email_template_id: null,
           mcp_fallback_email_subject: '',
-          lucroads_active: false
+          lucroads_active: false,
+          is_pinned: false,
+          pinned_at: null
         }
       ]
     });
@@ -180,11 +185,61 @@ const MappingsConfig = ({ formData, setFormData, templates, funnels, chatwootLab
     return getTemplateVarsFromTpl(tpl);
   };
 
-  // Filtro + índices reais para edição
+  const handleTogglePin = async (index) => {
+    const target = (formData.mappings || [])[index];
+    if (!target) return;
+
+    const nextPinned = !Boolean(target.is_pinned);
+    const nextPinnedAt = nextPinned ? new Date().toISOString() : null;
+    const isPersistedId = Boolean(formData.id) && Number.isInteger(Number(target.id)) && Number(target.id) > 0 && Number(target.id) < 1e12;
+
+    if (isPersistedId) {
+      setPinningIndex(index);
+      try {
+        const res = await fetchWithAuth(
+          `${API_URL}/webhook-integrations/${formData.id}/mappings/${target.id}/pin`,
+          { method: 'PATCH' },
+          formData.client_id
+        );
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || 'Não foi possível fixar o gatilho.');
+        }
+        const updated = await res.json();
+        updateMapping(index, {
+          is_pinned: Boolean(updated.is_pinned),
+          pinned_at: updated.pinned_at || null,
+        });
+        if (updated.is_pinned) setPage(0);
+        toast.success(updated.is_pinned ? 'Gatilho fixado no topo!' : 'Gatilho desafixado do topo.');
+      } catch (err) {
+        toast.error(err.message || 'Erro ao fixar gatilho.');
+      } finally {
+        setPinningIndex(null);
+      }
+    } else {
+      updateMapping(index, { is_pinned: nextPinned, pinned_at: nextPinnedAt });
+      if (nextPinned) setPage(0);
+      toast.success(nextPinned ? 'Gatilho fixado no topo! Salve para confirmar.' : 'Gatilho desafixado do topo.');
+    }
+  };
+
+  // Filtro + ordenação (fixados primeiro) mantendo índices reais para edição
   const allMappings = formData.mappings || [];
   const filteredIndices = allMappings
     .map((m, i) => ({ m, i }))
-    .filter(({ m }) => !filterEvent || m.event_type === filterEvent);
+    .filter(({ m }) => !filterEvent || m.event_type === filterEvent)
+    .sort((a, b) => {
+      const aPinned = Boolean(a.m.is_pinned);
+      const bPinned = Boolean(b.m.is_pinned);
+      if (aPinned !== bPinned) return aPinned ? -1 : 1;
+      if (aPinned && bPinned) {
+        const aTime = a.m.pinned_at ? new Date(a.m.pinned_at).getTime() : 0;
+        const bTime = b.m.pinned_at ? new Date(b.m.pinned_at).getTime() : 0;
+        if (aTime !== bTime) return bTime - aTime;
+      }
+      return a.i - b.i;
+    });
 
   const totalPages  = Math.max(1, Math.ceil(filteredIndices.length / pageSize));
   const safePage    = Math.min(page, totalPages - 1);
@@ -302,6 +357,8 @@ const MappingsConfig = ({ formData, setFormData, templates, funnels, chatwootLab
               toggleMapping={toggleMapping}
               updateMapping={updateMapping}
               removeMapping={removeMapping}
+              onTogglePin={handleTogglePin}
+              isPinning={pinningIndex === mIndex}
               templates={templates}
               funnels={funnels}
               emailTemplates={emailTemplates}

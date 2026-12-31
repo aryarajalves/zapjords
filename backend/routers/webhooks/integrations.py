@@ -331,7 +331,9 @@ def create_webhook_integration(
                     email_template_id=getattr(mapping, 'email_template_id', None),
                     email_funnel_id=getattr(mapping, 'email_funnel_id', None),
                     email_subject=getattr(mapping, 'email_subject', None),
-                    lucroads_active=bool(getattr(mapping, 'lucroads_active', False))
+                    lucroads_active=bool(getattr(mapping, 'lucroads_active', False)),
+                    is_pinned=bool(getattr(mapping, 'is_pinned', False)),
+                    pinned_at=getattr(mapping, 'pinned_at', None) if bool(getattr(mapping, 'is_pinned', False)) else None
                 )
                 db.add(db_mapping)
 
@@ -555,7 +557,9 @@ def update_webhook_integration(
                     email_template_id=getattr(mapping, 'email_template_id', None),
                     email_funnel_id=getattr(mapping, 'email_funnel_id', None),
                     email_subject=getattr(mapping, 'email_subject', None),
-                    lucroads_active=bool(getattr(mapping, 'lucroads_active', False))
+                    lucroads_active=bool(getattr(mapping, 'lucroads_active', False)),
+                    is_pinned=bool(getattr(mapping, 'is_pinned', False)),
+                    pinned_at=getattr(mapping, 'pinned_at', None) if bool(getattr(mapping, 'is_pinned', False)) else None
                 )
                 db.add(db_mapping)
 
@@ -665,6 +669,48 @@ def toggle_pin_webhook_integration(
     integration.history_count = cnt or 0
 
     return integration
+
+@router.patch("/{integration_id}/mappings/{mapping_id}/pin", response_model=schemas.WebhookEventMapping, summary="Fixar ou desafixar gatilho no topo da lista")
+def toggle_pin_webhook_mapping(
+    integration_id: str,
+    mapping_id: int,
+    x_client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    from datetime import datetime, timezone
+
+    try:
+        uuid_obj = uuid.UUID(integration_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid UUID format")
+
+    integration = db.query(models.WebhookIntegration).filter(
+        models.WebhookIntegration.id == uuid_obj,
+        models.WebhookIntegration.client_id == x_client_id
+    ).first()
+    if not integration:
+        raise HTTPException(status_code=404, detail="Integration not found")
+
+    mapping = db.query(models.WebhookEventMapping).filter(
+        models.WebhookEventMapping.id == mapping_id,
+        models.WebhookEventMapping.integration_id == uuid_obj
+    ).first()
+    if not mapping:
+        raise HTTPException(status_code=404, detail="Gatilho não encontrado")
+
+    if mapping.is_pinned:
+        mapping.is_pinned = False
+        mapping.pinned_at = None
+        logger.info(f"📌 [WEBHOOKS] Gatilho #{mapping.id} (integração {integration_id}) desafixado do topo.")
+    else:
+        mapping.is_pinned = True
+        mapping.pinned_at = datetime.now(timezone.utc)
+        logger.info(f"📌 [WEBHOOKS] Gatilho #{mapping.id} (integração {integration_id}) fixado no topo.")
+
+    db.commit()
+    db.refresh(mapping)
+    return mapping
 
 @router.patch("/{integration_id}/custom-fields-mapping", summary="Atualizar apenas o mapeamento de campos customizados")
 def update_custom_fields_mapping(

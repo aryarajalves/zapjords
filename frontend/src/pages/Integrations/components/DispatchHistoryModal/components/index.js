@@ -8,3 +8,4 @@ export { default as DispatchTable } from './DispatchTable';
 export { default as DispatchPagination } from './DispatchPagination';
 export { default as DispatchModalFooter } from './DispatchModalFooter';
 export { default as BlockContactConfirmModal } from './BlockContactConfirmModal';
+export { default as EmailPreviewModal } from './EmailPreviewModal';
