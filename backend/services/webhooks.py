@@ -289,12 +289,9 @@ async def process_webhook_automation(client_id: int, mapping: any, variables: di
         else:
             status = "processing"
 
-        # Checagem de Blacklist
-        from services.blocked_contacts_service import is_contact_blocked
-        is_contact_blacklisted = is_contact_blocked(db, client_id, phone)
-        if is_contact_blacklisted:
-            status = "cancelled"
-            logger.info(f"🚫 [WEBHOOK_BLOCKED] Contato {phone} está na Blacklist. Disparo agendado como cancelado.")
+        # Integrações de webhook ignoram a Blacklist (ex.: compra aprovada/acesso).
+        # A Blacklist continua ativa normalmente apenas nos Disparos em Massa.
+        is_contact_blacklisted = False
 
         # 10. Criação do ScheduledTrigger principal de WhatsApp
         st, webhook_conversation_id = build_and_schedule_whatsapp_trigger(

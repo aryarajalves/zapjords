@@ -58,10 +58,8 @@ async def execute_webhook_resend_logic(
         logger.warning(f"⚠️ [RESEND_FAILED] Webhook #{history_id} não possui telefone no payload.")
         return {"status": "failed", "message": f"Nenhum telefone encontrado no payload do webhook {history_id}."}
 
-    from services.blocked_contacts_service import is_contact_blocked
-    if is_contact_blocked(db, x_client_id, phone):
-        logger.warning(f"🚫 [RESEND_BLOCKED] Contato {phone} está bloqueado na Blacklist.")
-        return {"status": "blocked", "message": f"O contato ({phone}) está bloqueado na Blacklist e não pode receber novos disparos."}
+    # Reenvio manual de webhook ignora a Blacklist (mesma regra da integração webhook).
+    # A Blacklist continua ativa apenas nos Disparos em Massa.
 
     # Encontrar mapeamentos correspondentes
     detected_feedback = parsed_data.get("feedback_filter_detected")

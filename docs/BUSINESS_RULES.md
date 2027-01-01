@@ -31,6 +31,7 @@ Este documento centraliza as definições de comportamento do sistema e os requi
 
 ### 5. Gestão de Blacklist e Retentativas
 - **Isolamento de Blacklist**: A lista de contatos bloqueados é 100% isolada por cliente (`client_id`), sem compartilhamento global.
+- **Escopo da Blacklist (decisão de 01/01/2027)**: A Blacklist vale **exclusivamente para Disparos em Massa** (WhatsApp e E-mail Marketing). **Integrações de Webhook** (em todos os eventos: compra aprovada, pix gerado, carrinho abandonado, formulários, etc., incluindo follow-up e botão **Reenviar** no Histórico do Webhook) **ignoram a Blacklist** e disparam normalmente (`skip_block_check=True`), garantindo que clientes que compraram ou interagiram diretamente recebam seus acessos e mensagens.
 - **Política de Retentativa**: Em caso de falha temporária da Meta, o sistema deve tentar o reenvio **5 vezes**, com um intervalo de **5 segundos** entre cada tentativa.
 
 ### 6. Integração com ManyChat

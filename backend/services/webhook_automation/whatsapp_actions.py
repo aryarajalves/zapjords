@@ -88,6 +88,7 @@ def build_and_schedule_whatsapp_trigger(
         integration_id=mapping.integration_id,
         funnel_id=funnel_id,
         is_bulk=False,
+        skip_block_check=True,
         idempotency_key=idempotency_key,
         conversation_id=webhook_conversation_id,
         chatwoot_contact_id=webhook_contact_id,

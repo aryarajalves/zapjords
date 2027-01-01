@@ -28,6 +28,7 @@ export const EVENT_TYPES = [
   { value: 'voto_enquete', label: 'Voto em Enquete (ZapGroup)' },
   { value: 'lead_extraido', label: 'Lead Extraído (ZapGroup)' },
   { value: 'leitura_concluida', label: 'Leitura Concluída (Quiz Bússola)' },
+  { value: 'quiz_oferta', label: 'Quiz — Viu a Oferta (Quiz Bússola)' },
   { value: 'lead_registered', label: 'Novo Inscrito (LiveFlow)' },
   { value: 'saw_offer', label: 'Viu a Oferta (LiveFlow)' },
   { value: 'clicked_offer', label: 'Clicou na Oferta (LiveFlow)' },
@@ -72,8 +73,8 @@ export const PLATFORM_EVENT_TYPES = {
   yayforms:  ['formulario','form_submission','inscricao','outros'],
   checkout_jords: ['compra_aprovada','cartao_recusado','compra_cancelada','reembolso','chargeback','carrinho_abandonado','checkout_pre_populado','pix_gerado','pix_expirado','boleto_impresso','inscricao','outros'],
   zapgroup:  ['voto_enquete','lead_extraido','compra_aprovada','carrinho_abandonado','checkout_pre_populado','inscricao','outros'],
-  bussola_quiz: ['leitura_concluida','checkout_pre_populado','compra_aprovada','carrinho_abandonado','inscricao','outros'],
-  quiz_bussola: ['leitura_concluida','checkout_pre_populado','compra_aprovada','carrinho_abandonado','inscricao','outros'],
+  bussola_quiz: ['leitura_concluida','quiz_oferta','checkout_pre_populado','compra_aprovada','carrinho_abandonado','inscricao','outros'],
+  quiz_bussola: ['leitura_concluida','quiz_oferta','checkout_pre_populado','compra_aprovada','carrinho_abandonado','inscricao','outros'],
   liveflow:  ['lead_registered','saw_offer','clicked_offer','clicked_whatsapp','watched_end','sent_chat_message','outros'],
   outra:     ['compra_aprovada','cartao_recusado','reembolso','carrinho_abandonado','checkout_pre_populado','pix_gerado','boleto_impresso','inscricao','outros'],
 };

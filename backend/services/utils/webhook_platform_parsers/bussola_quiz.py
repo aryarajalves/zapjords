@@ -26,6 +26,7 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
 
     # 2. Telefone / WhatsApp
     phone_raw = (
+        payload.get("whatsapp_digitos") or
         payload.get("phone") or
         payload.get("whatsapp") or
         gv(["data", "buyer", "phone"]) or
@@ -48,12 +49,15 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
         result["email"] = str(email).strip()
 
     # 4. Tipo de Evento
-    tipo = str(payload.get("tipo") or "").strip().lower()
+    tipo = str(payload.get("tipo") or payload.get("evento") or "").strip().lower()
     event_raw = str(payload.get("event") or "").strip().upper()
 
     if tipo == "leitura_concluida" or event_raw == "LEITURA_CONCLUIDA":
         result["event_type"] = "leitura_concluida"
         result["raw_status"] = "Leitura Concluída"
+    elif tipo == "quiz_oferta" or event_raw == "QUIZ_OFERTA":
+        result["event_type"] = "quiz_oferta"
+        result["raw_status"] = "Quiz — Viu a Oferta"
     elif tipo in ("compra_aprovada", "approved") or event_raw in ("PURCHASE_APPROVED", "COMPRA_APROVADA"):
         result["event_type"] = "compra_aprovada"
         result["raw_status"] = "Compra Aprovada"
@@ -75,7 +79,7 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
 
     # 5. Produto / Área do Quiz
     quiz = payload.get("quiz") or {}
-    area = quiz.get("area") or ""
+    area = quiz.get("area") or payload.get("assunto") or ""
     product_name = payload.get("product_name") or payload.get("produto")
     if not product_name:
         if area:
@@ -92,12 +96,14 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
     )
     result["mensagem"] = str(mensagem) if mensagem else ""
 
-    # 7. ID da Leitura
-    leitura_id = payload.get("leitura_id") or ""
+    # 7. ID da Leitura / ID de Anônimo (aid)
+    leitura_id = payload.get("leitura_id") or payload.get("aid") or ""
     result["leitura_id"] = str(leitura_id)
 
     # 8. Data / Hora de Brasília do evento
     data_hora = (
+        payload.get("disparado_em") or
+        payload.get("chegou_em") or
         payload.get("data_hora_brasilia") or
         payload.get("data_hora") or
         payload.get("timestamp") or
@@ -106,12 +112,12 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
     if data_hora:
         result["event_time"] = str(data_hora)
 
-    # 9. Dados de Nascimento
+    # 9. Dados de Nascimento (suporta objeto aninhado legado e campos planos data_nasc/hora_nasc)
     nasc = payload.get("nascimento") or gv(["data", "custom_fields", "nascimento"]) or {}
     nasc_data = ""
     nasc_hora = ""
     nasc_completo = ""
-    if isinstance(nasc, dict):
+    if isinstance(nasc, dict) and nasc:
         ano = nasc.get("ano")
         mes = nasc.get("mes")
         dia = nasc.get("dia")
@@ -142,13 +148,27 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
         result["nascimento_data"] = nasc_data
         result["nascimento_completo"] = nasc_completo
         result["nascimento_precisao"] = str(precisao) if precisao else ""
-    elif isinstance(nasc, str):
-        result["nascimento_data"] = nasc
-        result["nascimento_completo"] = nasc
+    elif isinstance(nasc, str) and nasc.strip():
+        nasc_data = nasc.strip()
+        result["nascimento_data"] = nasc_data
+        result["nascimento_completo"] = nasc_data
+    else:
+        flat_data = str(payload.get("data_nasc") or "").strip()
+        flat_hora = str(payload.get("hora_nasc") or "").strip()
+        if flat_data:
+            nasc_data = flat_data
+            result["nascimento_data"] = flat_data
+        if flat_hora:
+            nasc_hora = flat_hora
+            result["nascimento_hora"] = flat_hora
+        if flat_data and flat_hora:
+            result["nascimento_completo"] = f"{flat_data} {flat_hora}"
+        elif flat_data:
+            result["nascimento_completo"] = flat_data
 
-    # 10. Dados de Cidade
+    # 10. Dados de Cidade (suporta objeto aninhado legado e campo plano cidade_nasc)
     cidade = payload.get("cidade") or gv(["data", "custom_fields", "cidade"]) or {}
-    if isinstance(cidade, dict):
+    if isinstance(cidade, dict) and cidade:
         cidade_nome = str(cidade.get("nome") or "").strip()
         cidade_uf = str(cidade.get("uf") or "").strip()
         cidade_completa = f"{cidade_nome} - {cidade_uf}" if cidade_nome and cidade_uf else (cidade_nome or cidade_uf)
@@ -161,15 +181,63 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
             result["cidade_lng"] = str(cidade.get("lng"))
         if cidade.get("tz"):
             result["cidade_tz"] = str(cidade.get("tz"))
-    elif isinstance(cidade, str):
-        result["cidade_nome"] = cidade
-        result["cidade"] = cidade
+    elif isinstance(cidade, str) and cidade.strip():
+        result["cidade_nome"] = cidade.strip()
+        result["cidade"] = cidade.strip()
+    elif payload.get("cidade_nasc"):
+        cidade_raw = str(payload.get("cidade_nasc")).strip()
+        result["cidade"] = cidade_raw
+        if "," in cidade_raw:
+            c_parts = [p.strip() for p in cidade_raw.split(",", 1)]
+            result["cidade_nome"] = c_parts[0]
+            result["cidade_uf"] = c_parts[1]
+        else:
+            result["cidade_nome"] = cidade_raw
 
     # 11. Dados do Quiz
     if isinstance(quiz, dict):
-        result["quiz_area"] = str(quiz.get("area") or "")
+        result["quiz_area"] = str(quiz.get("area") or payload.get("assunto") or "")
         result["quiz_espelho"] = str(quiz.get("espelho") or "")
         result["quiz_quebra"] = str(quiz.get("quebra") or "")
+
+    # 11.1. Campos estendidos do evento quiz_oferta (perfil, etapa, UTMs e teste A/B)
+    extra_keys = (
+        "origem_disparo",
+        "webhook",
+        "aid",
+        "sexo",
+        "idade",
+        "data_nasc",
+        "signo",
+        "hora_nasc",
+        "cidade_nasc",
+        "assunto",
+        "etapa_atual",
+        "progresso_pct",
+        "viu_oferta",
+        "clicou_comprar",
+        "comprou",
+        "canal",
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "utm_content",
+        "sck",
+        "ab_teste",
+        "ab_variante",
+        "chegou_em",
+        "disparado_em",
+    )
+    extra_vars = {}
+    for key in extra_keys:
+        if key in payload and payload[key] is not None:
+            val = payload[key]
+            if isinstance(val, bool):
+                extra_vars[key] = "Sim" if val else "Não"
+                result[key] = val
+            else:
+                extra_vars[key] = str(val).strip()
+                result[key] = extra_vars[key]
 
     # 12. Objeto da Carta
     carta = payload.get("carta") or {}
@@ -275,6 +343,7 @@ def parse_bussola_quiz(payload: dict, result: dict) -> None:
         "feedback_pulou": feedback_pulou_str,
         "pulou": feedback_pulou_str,
         "feedback_filter_detected": feedback_filter_detected,
+        **extra_vars,
     }
 
     # Mescla variáveis adicionais dentro de data.custom_fields se existirem
