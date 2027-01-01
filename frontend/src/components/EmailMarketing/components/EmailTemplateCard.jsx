@@ -1,7 +1,7 @@
 import React from 'react';
-import { FiEdit2, FiTrash2 } from 'react-icons/fi';
+import { FiEdit2, FiTrash2, FiCopy } from 'react-icons/fi';
 
-export default function EmailTemplateCard({ template, onEdit, onDelete }) {
+export default function EmailTemplateCard({ template, onEdit, onDuplicate, onDelete, isDuplicating = false }) {
   const plainTextPreview = template.body_html
     ? template.body_html.replace(/<[^>]*>?/gm, '').trim()
     : '';
@@ -19,18 +19,31 @@ export default function EmailTemplateCard({ template, onEdit, onDelete }) {
           {plainTextPreview || 'Sem conteúdo'}
         </div>
       </div>
-      <div className="flex items-center justify-between pt-4 mt-4 border-t border-gray-100 dark:border-gray-700">
-        <button
-          type="button"
-          onClick={() => onEdit(template)}
-          className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-        >
-          <FiEdit2 /> Editar
-        </button>
+      <div className="flex items-center justify-between pt-4 mt-4 border-t border-gray-100 dark:border-gray-700 gap-2">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onEdit(template)}
+            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            <FiEdit2 /> Editar
+          </button>
+          {onDuplicate && (
+            <button
+              type="button"
+              onClick={() => onDuplicate(template)}
+              disabled={isDuplicating}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              title="Duplicar template"
+            >
+              <FiCopy /> {isDuplicating ? 'Duplicando...' : 'Duplicar'}
+            </button>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => onDelete(template)}
-          className="text-xs font-semibold text-red-500 hover:underline flex items-center gap-1"
+          className="text-xs font-semibold text-red-500 hover:underline flex items-center gap-1 cursor-pointer"
         >
           <FiTrash2 /> Excluir
         </button>

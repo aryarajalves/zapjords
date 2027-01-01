@@ -87,6 +87,8 @@ export default function EmailTemplatesTab() {
                 key={tmpl.id}
                 template={tmpl}
                 onEdit={handleOpenEditModal}
+                onDuplicate={templatesManager.handleDuplicateTemplate}
+                isDuplicating={templatesManager.duplicatingId === tmpl.id}
                 onDelete={templatesManager.openDeleteModal}
               />
             ))}

@@ -79,6 +79,41 @@ describe('EmailTemplatesTab and Submodules Unit Tests', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('EmailTemplateCard renderiza botão Duplicar, aciona onDuplicate e exibe estado Duplicando...', () => {
+    const template = {
+      id: 11,
+      name: 'Compra Aprovada - Bússola',
+      subject: 'Bem-vindo!',
+      body_html: '<p>Conteúdo</p>'
+    };
+
+    const onDuplicate = vi.fn();
+    const { rerender } = render(
+      <EmailTemplateCard
+        template={template}
+        onEdit={vi.fn()}
+        onDuplicate={onDuplicate}
+        onDelete={vi.fn()}
+        isDuplicating={false}
+      />
+    );
+
+    const dupBtn = screen.getByRole('button', { name: /Duplicar/i });
+    fireEvent.click(dupBtn);
+    expect(onDuplicate).toHaveBeenCalledWith(template);
+
+    rerender(
+      <EmailTemplateCard
+        template={template}
+        onEdit={vi.fn()}
+        onDuplicate={onDuplicate}
+        onDelete={vi.fn()}
+        isDuplicating={true}
+      />
+    );
+    expect(screen.getByRole('button', { name: /Duplicando\.\.\./i })).toBeDisabled();
+  });
+
   it('EmailTemplatesTab renderiza o cabeçalho e botão Novo Template', () => {
     render(<EmailTemplatesTab />);
 

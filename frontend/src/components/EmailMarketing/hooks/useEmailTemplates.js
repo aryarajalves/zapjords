@@ -41,6 +41,7 @@ export function useEmailTemplates({ activeClient }) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [templateToDelete, setTemplateToDelete] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -233,6 +234,28 @@ export function useEmailTemplates({ activeClient }) {
     }
   };
 
+  const handleDuplicateTemplate = async (template) => {
+    if (!template || duplicatingId !== null) return;
+    try {
+      setDuplicatingId(template.id);
+      const res = await fetch(`${API_URL}/email/templates/${template.id}/duplicate`, {
+        method: 'POST',
+        headers: getHeaders()
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || "Erro ao duplicar template de e-mail.");
+      }
+      toast.success(`Template duplicado: "${data.name || `${template.name} (Cópia)`}"`);
+      setPage(1);
+      await fetchTemplates(1, limit);
+    } catch (err) {
+      toast.error(err.message || "Erro ao duplicar template de e-mail.");
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
   return {
     templates,
     loading,
@@ -253,8 +276,10 @@ export function useEmailTemplates({ activeClient }) {
     setIsDeleteModalOpen,
     templateToDelete,
     deleteLoading,
+    duplicatingId,
     openDeleteModal,
     confirmDeleteTemplate,
+    handleDuplicateTemplate,
     fetchTemplates
   };
 }

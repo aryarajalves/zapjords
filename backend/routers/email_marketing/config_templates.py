@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 import models
 from core.deps import get_current_user, get_db, get_validated_client_id
 from core.encryption import encrypt_token, decrypt_token
+from core.logger import logger
 from services.bussola_invite_service import extract_bussola_invite_columns
 from .schemas import EmailConfigSchema, TestEmailPayload, EmailTemplateSchema
 
@@ -221,6 +222,46 @@ def update_email_template(
     db.commit()
     db.refresh(tmpl)
     return tmpl
+
+
+@router.post("/templates/{template_id}/duplicate", summary="Duplicar Template de E-mail")
+def duplicate_email_template(
+    template_id: int,
+    client_id: int = Depends(get_validated_client_id),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    original = db.query(models.EmailTemplate).filter_by(
+        id=template_id,
+        client_id=client_id,
+        is_active=True
+    ).first()
+    if not original:
+        raise HTTPException(status_code=404, detail="Template de e-mail não encontrado.")
+
+    base_name = (original.name or "Template").strip()
+    copy_name = f"{base_name} (Cópia)"
+    course_access_copy = list(original.invite_course_access) if isinstance(original.invite_course_access, list) else original.invite_course_access
+
+    duplicated = models.EmailTemplate(
+        client_id=client_id,
+        name=copy_name,
+        subject=original.subject,
+        body_html=original.body_html,
+        auto_create_invite=True if original.auto_create_invite is None else bool(original.auto_create_invite),
+        bussola_auto_create_invite=True if original.bussola_auto_create_invite is None else bool(original.bussola_auto_create_invite),
+        invite_role=original.invite_role or "aluno",
+        invite_duration_hours=int(original.invite_duration_hours or 0),
+        invite_course_access=course_access_copy,
+        bussola_custom_api_key=original.bussola_custom_api_key,
+        **extract_bussola_invite_columns(original),
+        is_active=True
+    )
+    db.add(duplicated)
+    db.commit()
+    db.refresh(duplicated)
+    logger.info(f"📋 [EMAIL_TEMPLATES] Template #{original.id} duplicado para #{duplicated.id} ('{duplicated.name}') no client_id={client_id}")
+    return duplicated
 
 
 @router.delete("/templates/{template_id}", summary="Excluir Template de E-mail")
