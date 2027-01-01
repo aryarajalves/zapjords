@@ -100,6 +100,7 @@ export default function TriggerTabContent({
                   value={mapping.product_name}
                   onChange={(val) => updateMapping(mIndex, 'product_name', val)}
                   products={discoveredProducts || []}
+                  integrationId={integrationId}
                 />
               </div>
             </div>

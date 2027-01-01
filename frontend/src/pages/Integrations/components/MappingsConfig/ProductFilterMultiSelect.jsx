@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { FiChevronDown, FiCheck, FiX, FiSearch, FiPackage } from 'react-icons/fi';
+import { FiChevronDown, FiCheck, FiX, FiSearch, FiPackage, FiRefreshCw } from 'react-icons/fi';
+import { toast } from 'react-hot-toast';
+import { API_URL } from '../../../../config';
+import { fetchWithAuth } from '../../../../AuthContext';
 
 export const parseProductFilterToArray = (val) => {
   if (!val) return [];
@@ -35,19 +38,47 @@ export const formatProductFilterDisplay = (val) => {
   return arr.join(' ou ');
 };
 
-export default function ProductFilterMultiSelect({ value, onChange, products = [] }) {
+export default function ProductFilterMultiSelect({ value, onChange, products = [], integrationId = null }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [localProducts, setLocalProducts] = useState(products || []);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const containerRef = useRef(null);
+
+  useEffect(() => {
+    setLocalProducts(products || []);
+  }, [products]);
 
   const selectedArray = useMemo(() => parseProductFilterToArray(value), [value]);
 
   const allOptions = useMemo(() => {
-    const merged = [...(products || []), ...selectedArray]
+    const merged = [...(localProducts || []), ...selectedArray]
       .map((x) => String(x || '').trim())
       .filter(Boolean);
     return Array.from(new Set(merged));
-  }, [products, selectedArray]);
+  }, [localProducts, selectedArray]);
+
+  const handleDiscoverProducts = async () => {
+    if (!integrationId || isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      const res = await fetchWithAuth(
+        `${API_URL}/webhook-integrations/${integrationId}/discover-products`,
+        { method: 'POST' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || 'Não foi possível atualizar a lista de produtos.');
+      }
+      const discovered = Array.isArray(data.discovered_products) ? data.discovered_products : [];
+      setLocalProducts(discovered);
+      toast.success(`Lista atualizada: ${discovered.length} produto(s) encontrado(s).`);
+    } catch (err) {
+      toast.error(err.message || 'Erro ao atualizar produtos.');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const filteredOptions = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -125,7 +156,7 @@ export default function ProductFilterMultiSelect({ value, onChange, products = [
 
       {isOpen && (
         <div className="absolute z-50 left-0 right-0 mt-1 bg-white dark:bg-[#0f172a] border border-gray-200 dark:border-white/10 rounded-xl shadow-2xl overflow-hidden">
-          <div className="p-2 border-b border-gray-100 dark:border-white/10">
+          <div className="p-2 border-b border-gray-100 dark:border-white/10 space-y-1.5">
             <div className="relative">
               <FiSearch size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
@@ -136,6 +167,17 @@ export default function ProductFilterMultiSelect({ value, onChange, products = [
                 className="w-full pl-8 pr-3 py-1.5 bg-gray-50 dark:bg-[#0b1120] border border-gray-200 dark:border-white/10 rounded-lg text-xs text-gray-900 dark:text-white placeholder-gray-400 outline-none focus:border-blue-500/50"
               />
             </div>
+            {integrationId && (
+              <button
+                type="button"
+                onClick={handleDiscoverProducts}
+                disabled={isRefreshing}
+                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/15 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <FiRefreshCw size={11} className={isRefreshing ? 'animate-spin' : ''} />
+                <span>{isRefreshing ? 'Atualizando produtos...' : 'Atualizar lista do histórico'}</span>
+              </button>
+            )}
           </div>
 
           <div role="listbox" className="max-h-56 overflow-y-auto overflow-x-hidden no-scrollbar p-1.5 space-y-0.5">

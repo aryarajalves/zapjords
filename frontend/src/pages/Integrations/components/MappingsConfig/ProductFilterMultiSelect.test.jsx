@@ -1,11 +1,23 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { fetchWithAuth } from '../../../../AuthContext';
 import ProductFilterMultiSelect, {
   formatProductFilterDisplay,
   parseProductFilterToArray,
 } from './ProductFilterMultiSelect';
+
+vi.mock('../../../../AuthContext', () => ({
+  fetchWithAuth: vi.fn(),
+}));
+
+vi.mock('react-hot-toast', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 
 describe('ProductFilterMultiSelect', () => {
   const products = [
@@ -74,6 +86,38 @@ describe('ProductFilterMultiSelect', () => {
     expect(formatProductFilterDisplay('Bússola Astrológica')).toBe('Bússola Astrológica');
     expect(formatProductFilterDisplay('["Bussola Astrologica","Bússola Astrológica"]')).toBe(
       'Bussola Astrologica ou Bússola Astrológica'
+    );
+  });
+
+  it('atualiza a lista ao clicar em "Atualizar lista do histórico" quando integrationId é informado', async () => {
+    vi.mocked(fetchWithAuth).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        discovered_products: [
+          'Bússola Astrológica',
+          'Aprofunde-se: Trânsitos + Guia + Comunidade',
+        ],
+      }),
+    });
+
+    render(
+      <ProductFilterMultiSelect
+        value={null}
+        onChange={vi.fn()}
+        products={['Bússola Astrológica']}
+        integrationId="integ-123"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Todos os Produtos / Grupos'));
+    fireEvent.click(screen.getByRole('button', { name: /Atualizar lista do histórico/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Aprofunde-se: Trânsitos + Guia + Comunidade')).toBeTruthy();
+    });
+    expect(fetchWithAuth).toHaveBeenCalledWith(
+      expect.stringContaining('/webhook-integrations/integ-123/discover-products'),
+      { method: 'POST' }
     );
   });
 });

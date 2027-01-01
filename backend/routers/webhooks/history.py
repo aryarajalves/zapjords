@@ -406,7 +406,11 @@ async def sync_webhook_history(
 
     payload = history.payload
     parsed_data = parse_webhook_payload(integration.platform, payload)
-    from services.webhooks_utils import apply_custom_mapping_to_parsed_data, extract_nested_custom_fields
+    from services.webhooks_utils import (
+        apply_custom_mapping_to_parsed_data,
+        extract_nested_custom_fields,
+        register_discovered_product,
+    )
     final_vars = apply_custom_mapping_to_parsed_data(payload, parsed_data, integration.custom_fields_mapping)
     custom_vars = extract_nested_custom_fields(payload, integration.custom_fields_mapping) if integration.custom_fields_mapping else {}
     
@@ -420,6 +424,7 @@ async def sync_webhook_history(
     parsed_data["price"] = final_vars.get("price")
     parsed_data["payment_method"] = final_vars.get("payment_method")
     
+    register_discovered_product(db, integration, parsed_data.get("product_name"))
     history.processed_data = parsed_data
     history.event_type = parsed_data.get("event_type", "").lower()
     

@@ -82,6 +82,10 @@ async def execute_webhook_resend_logic(
     # Filtra por produto (suporta 1 produto ou lista JSON de múltiplos produtos com lógica OU)
     incoming_product = parsed_data.get("product_name")
     if incoming_product:
+        from services.webhooks_utils import register_discovered_product
+        if register_discovered_product(db, integration, incoming_product):
+            db.commit()
+    if incoming_product:
         specific_prod_mappings = [m for m in all_mappings if mapping_matches_product(m.product_name, incoming_product)]
         if specific_prod_mappings:
             specific_prod_mappings.sort(key=lambda m: len(parse_mapping_products(m.product_name)))

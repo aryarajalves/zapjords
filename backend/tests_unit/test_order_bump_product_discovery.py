@@ -61,3 +61,32 @@ def test_rotas_de_integracao_nao_excluem_order_bump_da_descoberta():
     src_read = inspect.getsource(webhooks_integrations.read_webhook_integration)
     assert "not is_bump" not in src_list
     assert "not is_bump" not in src_read
+
+
+@pytest.mark.regression
+def test_register_discovered_product_limpa_preco_e_evita_duplicados():
+    """Regressão: sync e resend registram produtos (incluindo Order Bump) sem duplicar e sem preço."""
+    from services.webhooks_utils import register_discovered_product
+
+    integ = SimpleNamespace(discovered_products=["Bússola Astrológica"])
+    added = register_discovered_product(
+        None,
+        integ,
+        "Aprofunde-se: Trânsitos + Guia + Comunidade (R$ 27,00) | Bússola Astrológica",
+    )
+    assert added is True
+    assert integ.discovered_products == [
+        "Aprofunde-se: Trânsitos + Guia + Comunidade",
+        "Bússola Astrológica",
+    ]
+    assert register_discovered_product(None, integ, "Bússola Astrológica") is False
+
+
+@pytest.mark.regression
+def test_sync_e_resend_chamam_register_discovered_product():
+    """Regressão: history/sync e history/resend devem atualizar discovered_products automaticamente."""
+    from routers.webhooks import history as webhooks_history
+    from services import webhooks_execution
+
+    assert "register_discovered_product" in inspect.getsource(webhooks_history.sync_webhook_history)
+    assert "register_discovered_product" in inspect.getsource(webhooks_execution.execute_webhook_resend_logic)
