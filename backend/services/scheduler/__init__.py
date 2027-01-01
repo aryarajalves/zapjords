@@ -24,6 +24,7 @@ from services.scheduler.recurring_processor import (
     process_recurring_triggers,
 )
 from services.scheduler.email_processor import (
+    execute_scheduled_webhook_email_trigger,
     process_scheduled_email_dispatches,
 )
 
@@ -55,6 +56,7 @@ __all__ = [
     "resolve_lead_variables",
     "process_calendar_reminders",
     "process_recurring_triggers",
+    "execute_scheduled_webhook_email_trigger",
     "process_scheduled_email_dispatches",
     "scheduler_task",
     "rabbitmq",
@@ -157,6 +159,10 @@ async def scheduler_task():
                     }
                     await rabbitmq.publish("zapvoice_bulk_sends", payload)
                 
+                # Trigger Individual de E-mail Marketing (agendado pelo webhook com atraso)
+                elif trigger.sent_as == "EMAIL":
+                    await execute_scheduled_webhook_email_trigger(db, trigger)
+
                 # Trigger Individual (Apenas se tiver telefone de contato)
                 elif trigger.contact_phone:
                     payload = {

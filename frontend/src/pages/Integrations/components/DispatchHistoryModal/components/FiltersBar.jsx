@@ -68,9 +68,9 @@ const FiltersBar = ({
   };
 
   return (
-    <div className="px-6 pt-4 pb-0 shrink-0">
+    <div className="px-5 pt-2.5 pb-0 shrink-0">
       {/* Linha Principal Sempre Visível */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-end gap-2.5 bg-white/[0.02] border border-white/5 p-3 rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-end gap-2 bg-white/[0.02] border border-white/5 p-2 rounded-xl">
         {/* Campo Buscar */}
         <div className="flex-1 min-w-[180px]">
           <label className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-1 block px-1">

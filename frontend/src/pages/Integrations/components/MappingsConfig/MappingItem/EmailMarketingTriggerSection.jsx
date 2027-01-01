@@ -121,7 +121,10 @@ export default function EmailMarketingTriggerSection({
           </div>
 
           <div className="p-2.5 bg-purple-500/10 border border-purple-500/20 rounded-xl text-[11px] text-purple-300 leading-relaxed">
-            ℹ️ O e-mail será enviado para o endereço informado no checkout do webhook utilizando suas credenciais configuradas de E-mail Marketing.
+            ℹ️ O e-mail será enviado para o endereço informado no checkout do webhook utilizando suas credenciais configuradas de E-mail Marketing.{' '}
+            {Number(mapping.delay_minutes) > 0
+              ? `Respeita o atraso configurado no gatilho (${mapping.delay_minutes} minuto${Number(mapping.delay_minutes) === 1 ? '' : 's'}).`
+              : 'Para atrasar o envio, ajuste o campo de atraso do gatilho acima.'}
           </div>
         </div>
       ) : (

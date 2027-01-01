@@ -5,7 +5,7 @@ const DispatchStatsBar = ({ dispatchStats }) => {
   if (!dispatchStats) return null;
 
   return (
-    <div className="px-8 py-3 grid grid-cols-2 md:grid-cols-5 gap-3 shrink-0 bg-[#0f172a]/30 border-b border-white/5">
+    <div className="px-5 py-2 grid grid-cols-2 md:grid-cols-5 gap-2 shrink-0 bg-[#0f172a]/30 border-b border-white/5">
       {/* Card 1: Total Dispatches */}
       <div className="bg-[#1e293b]/40 backdrop-blur-md border border-white/5 hover:border-indigo-500/30 rounded-xl py-2 px-3 flex items-center gap-2.5 transition-all duration-300 hover:-translate-y-0.5 group">
         <div className="p-1.5 bg-indigo-500/10 rounded-lg text-indigo-400 group-hover:bg-indigo-500/20 transition-all duration-300">

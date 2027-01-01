@@ -154,8 +154,8 @@ const DispatchHistoryModal = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
-      <div className="bg-[#1e293b] border border-white/5 rounded-[2.5rem] w-full max-w-6xl h-full max-h-[90vh] flex flex-col shadow-[0_0_100px_rgba(30,58,138,0.2)] overflow-hidden animate-in zoom-in-95 duration-300">
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
+      <div className="bg-[#1e293b] border border-white/5 rounded-2xl w-full max-w-[96vw] 2xl:max-w-[1440px] h-full max-h-[95vh] flex flex-col shadow-[0_0_100px_rgba(30,58,138,0.2)] overflow-hidden animate-in zoom-in-95 duration-300">
         
         {/* Header */}
         <DispatchModalHeader integrationName={integration.name} />
@@ -220,8 +220,8 @@ const DispatchHistoryModal = ({
               />
 
               {/* Table List */}
-              <div className="flex-1 overflow-auto px-8 pb-8 custom-scrollbar">
-                <div className="pt-2">
+              <div className="flex-1 min-h-[260px] overflow-auto px-5 pb-4 custom-scrollbar">
+                <div className="pt-1">
                   <DispatchTable
                     dispatchHistory={dispatchHistory}
                     selectedDispatchIds={selectedDispatchIds}

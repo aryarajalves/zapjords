@@ -2,12 +2,146 @@ from services.blocked_contacts_service import is_email_blocked
 from datetime import datetime, timezone
 import models
 from sqlalchemy import and_, or_
+from sqlalchemy.orm.attributes import flag_modified
 from database import SessionLocal
 from rabbitmq_client import rabbitmq
 from core.logger import setup_logger
 from services.email_service import send_single_email, extract_template_invite_config
 
 logger = setup_logger(__name__)
+
+
+async def execute_scheduled_webhook_email_trigger(db, trigger):
+    """
+    Executa um ScheduledTrigger individual de e-mail (sent_as='EMAIL') que foi
+    agendado com atraso pelo fluxo de webhooks.
+    Suporta envio de template único (com persistência da prévia renderizada) e
+    matrícula em funil de e-mail marketing.
+    """
+    pdata = dict(trigger.processed_data or {})
+    contact_email = (pdata.get("email_to") or pdata.get("email") or "").strip()
+    action_type = pdata.get("email_action_type") or (
+        "funnel" if pdata.get("email_funnel_id") else "template"
+    )
+
+    try:
+        if not contact_email:
+            raise ValueError("E-mail do destinatário não encontrado no agendamento.")
+
+        # Ação 1: Matrícula em Funil de E-mail Marketing
+        if action_type == "funnel" and pdata.get("email_funnel_id"):
+            from services.email_funnel_service import enroll_contact_in_funnel
+            funnel_id = int(pdata["email_funnel_id"])
+            lead = db.query(models.WebhookLead).filter(
+                models.WebhookLead.client_id == trigger.client_id,
+                models.WebhookLead.email == contact_email
+            ).first()
+            await enroll_contact_in_funnel(
+                db=db,
+                client_id=trigger.client_id,
+                funnel_id=funnel_id,
+                contact_email=contact_email,
+                contact_name=pdata.get("name") or trigger.contact_name,
+                lead_id=lead.id if lead else None,
+                start_immediately=True
+            )
+            trigger.status = "completed"
+            trigger.failure_reason = None
+            trigger.total_sent = 1
+            trigger.total_delivered = 1
+            trigger.total_failed = 0
+            db.commit()
+            logger.info(
+                f"✅ [EMAIL_SCHEDULER] Trigger #{trigger.id} matriculou {contact_email} no funil #{funnel_id}."
+            )
+        else:
+            # Ação 2: Envio de Template de E-mail Único
+            email_template_id = pdata.get("email_template_id")
+            if not email_template_id:
+                raise ValueError("ID do template de e-mail não encontrado no agendamento.")
+
+            email_tpl = db.query(models.EmailTemplate).filter(
+                models.EmailTemplate.id == int(email_template_id),
+                models.EmailTemplate.client_id == trigger.client_id,
+                models.EmailTemplate.is_active == True
+            ).first()
+            if not email_tpl:
+                trigger.status = "failed"
+                trigger.failure_reason = f"Template de e-mail #{email_template_id} não encontrado ou inativo"
+                trigger.total_sent = 0
+                trigger.total_delivered = 0
+                trigger.total_failed = 1
+                db.commit()
+                logger.warning(f"⚠️ [EMAIL_SCHEDULER] Trigger #{trigger.id}: {trigger.failure_reason}")
+            else:
+                email_cfg = db.query(models.EmailConfig).filter(
+                    models.EmailConfig.client_id == trigger.client_id
+                ).first()
+                if not email_cfg:
+                    trigger.status = "failed"
+                    trigger.failure_reason = "Nenhuma configuração SMTP de e-mail ativa para o cliente"
+                    trigger.total_sent = 0
+                    trigger.total_delivered = 0
+                    trigger.total_failed = 1
+                    db.commit()
+                    logger.warning(f"⚠️ [EMAIL_SCHEDULER] Trigger #{trigger.id}: {trigger.failure_reason}")
+                else:
+                    subject = (pdata.get("email_subject_override") or "").strip() or email_tpl.subject
+                    email_res = await send_single_email(
+                        config=email_cfg,
+                        to_email=contact_email,
+                        subject=subject,
+                        body_html=email_tpl.body_html,
+                        recipient_name=pdata,
+                        invite_config=extract_template_invite_config(email_tpl)
+                    )
+                    is_success = bool(email_res.get("success"))
+                    pdata.update({
+                        "email_to": contact_email,
+                        "email_template_name": email_tpl.name,
+                        "email_subject_rendered": email_res.get("rendered_subject") or subject,
+                        "email_body_html_rendered": email_res.get("rendered_html") or email_tpl.body_html,
+                    })
+                    trigger.processed_data = pdata
+                    if hasattr(trigger, "_sa_instance_state"):
+                        flag_modified(trigger, "processed_data")
+                    trigger.status = "completed" if is_success else "failed"
+                    trigger.failure_reason = None if is_success else str(
+                        email_res.get("error") or "Falha no envio de e-mail"
+                    )
+                    trigger.total_sent = 1 if is_success else 0
+                    trigger.total_delivered = 1 if is_success else 0
+                    trigger.total_failed = 0 if is_success else 1
+                    db.commit()
+                    if is_success:
+                        logger.info(
+                            f"✅ [EMAIL_SCHEDULER] Trigger #{trigger.id} enviou e-mail '{subject}' para {contact_email}."
+                        )
+                    else:
+                        logger.error(
+                            f"❌ [EMAIL_SCHEDULER] Trigger #{trigger.id} falhou ao enviar e-mail para "
+                            f"{contact_email}: {trigger.failure_reason}"
+                        )
+    except Exception as e_mail:
+        logger.error(
+            f"❌ [EMAIL_SCHEDULER] Erro inesperado ao executar trigger de e-mail #{trigger.id}: {e_mail}",
+            exc_info=True
+        )
+        trigger.status = "failed"
+        trigger.failure_reason = f"Erro no envio de e-mail agendado: {str(e_mail)}"
+        trigger.total_sent = 0
+        trigger.total_delivered = 0
+        trigger.total_failed = 1
+        db.commit()
+
+    try:
+        await rabbitmq.publish_event("trigger_updated", {
+            "trigger_id": trigger.id,
+            "client_id": trigger.client_id,
+            "status": trigger.status,
+        })
+    except Exception as ws_err:
+        logger.warning(f"⚠️ Erro ao publicar evento WS do trigger de e-mail #{trigger.id}: {ws_err}")
 
 
 async def process_scheduled_email_dispatches(db_session=None):

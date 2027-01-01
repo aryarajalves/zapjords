@@ -80,7 +80,7 @@ const DispatchTableRow = ({
 
   return (
     <tr className={`group transition-all duration-300 ${isSelected ? 'bg-indigo-500/10' : 'bg-white/5 hover:bg-white/[0.08]'}`}>
-      <td className="px-6 py-5 rounded-l-[1.5rem] first:border-l border-y border-white/5">
+      <td className="px-4 py-2.5 rounded-l-xl first:border-l border-y border-white/5">
         <input
           type="checkbox"
           checked={isSelected}
@@ -90,7 +90,7 @@ const DispatchTableRow = ({
       </td>
 
       {/* 1. Destinatário */}
-      <td className="px-6 py-5 border-y border-white/5">
+      <td className="px-4 py-2.5 border-y border-white/5">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 text-xs font-bold font-mono">
             {item.sent_as === 'EMAIL' ? '✉️' : (item.contact_phone?.slice(-2) || '??')}
@@ -110,28 +110,28 @@ const DispatchTableRow = ({
       </td>
 
       {/* 2. Status / Ações */}
-      <td className="px-6 py-5 border-y border-white/5">
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
+      <td className="px-4 py-2.5 border-y border-white/5">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {getStatusBadge(item.total_failed > 0 ? 'failed' : item.status)}
             {item.funnel_id ? (
               <button
                 type="button"
                 onClick={() => { setSelectedDispatch(item); setIsPipelineModalOpen(true); }}
-                className="p-2 bg-indigo-500/10 hover:bg-indigo-50 text-indigo-400 hover:text-white rounded-lg transition-all active:scale-95 flex items-center gap-1.5 font-black text-[9px] uppercase tracking-wider"
+                className="px-2 py-1 bg-indigo-500/10 hover:bg-indigo-50 text-indigo-400 hover:text-white rounded-lg transition-all active:scale-95 flex items-center gap-1 font-black text-[9px] uppercase tracking-wider whitespace-nowrap"
                 title="Ver Pipeline"
               >
-                <FiActivity size={14} /> <span>Pipeline</span>
+                <FiActivity size={12} /> <span>Pipeline</span>
               </button>
             ) : null}
             {item.sent_as === 'EMAIL' && onOpenEmailPreview && (
               <button
                 type="button"
                 onClick={() => onOpenEmailPreview(item)}
-                className="p-2 bg-sky-500/10 hover:bg-sky-500 text-sky-400 hover:text-white rounded-lg transition-all active:scale-95 flex items-center gap-1.5 font-black text-[9px] uppercase tracking-wider cursor-pointer"
+                className="px-2 py-1 bg-sky-500/10 hover:bg-sky-500 text-sky-400 hover:text-white rounded-lg transition-all active:scale-95 flex items-center gap-1 font-black text-[9px] uppercase tracking-wider whitespace-nowrap cursor-pointer"
                 title="Ver conteúdo do e-mail disparado"
               >
-                <FiEye size={13} /> <span>Ver E-mail</span>
+                <FiEye size={12} /> <span>Ver E-mail</span>
               </button>
             )}
             {item.sent_as !== 'EMAIL' && (
@@ -191,7 +191,7 @@ const DispatchTableRow = ({
       </td>
 
       {/* 3. Evento / Template */}
-      <td className="px-6 py-5 border-y border-white/5">
+      <td className="px-4 py-2.5 border-y border-white/5">
         <div className="flex flex-col">
           <div className="flex items-center gap-2">
             <span className="text-white font-bold text-sm tracking-tight">{getEventLabel(item.event_type, 'Disparo').toUpperCase()}</span>
@@ -304,15 +304,15 @@ const DispatchTableRow = ({
       </td>
 
       {/* 4. Execução / Timestamps */}
-      <td className="px-6 py-5 rounded-r-[1.5rem] last:border-r border-y border-white/5 text-right">
-        <div className="flex flex-col gap-1.5 items-end text-right">
-          <div className="flex items-center gap-1.5 opacity-60">
+      <td className="px-4 py-2.5 rounded-r-xl last:border-r border-y border-white/5 text-right whitespace-nowrap">
+        <div className="flex flex-col gap-1 items-end text-right">
+          <div className="flex items-center gap-1.5 opacity-60 whitespace-nowrap">
             <span className="text-[9px] font-black uppercase text-gray-400 tracking-tighter">Chegou:</span>
             <span className="text-gray-400 text-[11px] font-mono">{new Date(item.created_at).toLocaleString()}</span>
           </div>
-          <div className="flex items-center gap-1.5 pt-1 border-t border-white/5">
+          <div className="flex items-center gap-1.5 pt-0.5 border-t border-white/5 whitespace-nowrap">
             <span className="text-[9px] font-black uppercase text-blue-500 tracking-tighter">Disparo:</span>
-            <span className="text-blue-300 text-[12px] font-bold font-mono">{new Date(item.scheduled_time).toLocaleString()}</span>
+            <span className="text-blue-300 text-[11px] font-bold font-mono">{new Date(item.scheduled_time).toLocaleString()}</span>
           </div>
           <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mt-1 flex items-center gap-1.5">
             <div className={`w-1.5 h-1.5 rounded-full ${
