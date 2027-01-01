@@ -57,9 +57,8 @@ def discover_integration_products(
         if not payload: continue
         parsed = parse_webhook_payload(integration.platform, payload)
         product_name = parsed.get("product_name")
-        is_bump = parsed.get("order_bump") or parsed.get("e_order_bump")
 
-        if product_name and not is_bump:
+        if product_name:
             parts = [p.strip() for p in str(product_name).split('|')]
             for p in parts:
                 p_clean = re.sub(r'\s*\([^)]*?(R\$|\$|€|£|BRL|USD|EUR|US\$|R\$ )[\d\.,\s]+[^)]*?\)', '', p)
